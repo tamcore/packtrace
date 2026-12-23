@@ -29,9 +29,17 @@ Start with a short export and compare it with the [supported data](#supported-da
 1. Compare the displayed state of charge (SoC) channel with the dashboard on a short drive and confirm both signed counters update. Park before using your phone.
 2. After charging, unplug and export **All sensors** as text. For a useful cell comparison, capture readings under low, stable load. Check the export for millivolt precision.
 3. Drive normally without plugging in. Stop with a comfortable reserve near a charger and repeat the export before charging. Measure a recharge in a separate pair.
-4. Alternatively record one continuous session with [Car Scanner data recording](https://www.carscanner.info/records/). Display the three required numeric channels. Disconnect to save, then on iOS swipe left on the recording and choose More → Share → CSV. You can also [drop the native .brc file](brc.md#drop-a-recording) on the start page, but it contains more private data than a CSV.
+4. Alternatively record one continuous session with [Car Scanner data recording](https://www.carscanner.info/records/). Display only the [signals that you need](#record-only-the-signals-that-you-need). Disconnect to save, then on iOS swipe left on the recording and choose More → Share → CSV. You can also [drop the native .brc file](brc.md#drop-a-recording) on the start page, but it contains more private data than a CSV.
 
 For tests that you want to trend, follow the [measurement protocol](protocol.md). Add `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current` to a recording to enable the integrated cross-check. Add `[8C.BMS] Total accumulated charge (Ah)` and `[8C.BMS] Total accumulated discharge (Ah)` for the [charge cross-check](analysis.md#charge-cross-check).
+
+### Record only the signals that you need
+
+Car Scanner reads one signal after the other. With all sensors selected, one round can take minutes, and a key signal can be missing for that time. The interval then becomes ambiguous, because its key signals are more than 30 s apart. After more than 10 minutes without a complete set and without recorded motion, the recording is split.
+
+- **For a capacity measurement**, record only the three key signals of the [table](#supported-data) and the odometer. Add only the four voltage, current and Ah signals above if you want the cross-checks.
+- **For the cell groups and temperatures**, export **All sensors** as text in a separate snapshot while parked, before or after the recording. In a recording, the groups can be many minutes apart, so their spread also contains the change of the voltage in this time.
+- **Record a real change.** A recording at rest or a very short drive has nothing to measure. The displayed charge must change by at least 1 point, and a projection needs a discharge of 70 points.
 
 ## Supported data
 
@@ -45,10 +53,11 @@ UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. CS
 
 One recording can hold several sessions, for example a drive, a DC stop and a return drive. Packtrace splits it into intervals and never treats a mixed interval as one capacity measurement:
 
-- **External charging** is net input while the odometer stands still. **Regeneration** is input while the odometer advanced within the last 120 s. Without an odometer channel the counters set the direction and the interval says so. Packtrace infers charging from these signals because it does not yet read a dedicated charging-state channel.
-- A charge must raise displayed charge by at least 3 percentage points. Shorter input joins the surrounding drive. 1 kWh or more of such input without motion makes the drive ambiguous.
+- **External charging** is net input while the odometer stands still. **Regeneration** is input while the odometer advanced within the last 120 s. Without a usable odometer reading in the interval, the counters set the direction and the interval says so. If the first odometer reading comes later than the start, the interval says so only if there was input before it, because this input can be regeneration or external charging. A discharge without input has the same direction with or without motion. Packtrace infers charging from these signals because it does not yet read a dedicated charging-state channel.
+- A charge must raise displayed charge by at least 3 percentage points. Shorter input joins the surrounding drive. 1 kWh or more of such input without recorded motion makes the drive ambiguous. A smaller input counts as regeneration, and the interval says that it has no recorded motion.
 - A counter reset or reversal splits the recording. Every counter sample is checked, also one between two complete sets of key signals, so a reversal that recovers before the next set still excludes that stretch. So do more than 10 minutes without samples, unless the odometer advanced across them. A stationary stretch of 10 minutes or longer becomes its own parked interval. A shorter stop joins a neighbouring drive or charge.
 - Changes before the first and after the last complete epoch become partial intervals at the ends of the table. They are always excluded and keep any conflict or failed range check from those samples.
+- An interval whose displayed charge changes by 1 point or less can be [too small to measure](analysis.md#changes-that-are-too-small).
 - Each interval passes the same charge, energy and projection checks as a single session. A failed interval stays listed as excluded with its reason. The counter and charge changes of all intervals add up exactly to the first and last samples of the whole recording. A reset row shows no net energy because the counter jump is not energy.
 - A [single wrong charge reading](analysis.md#single-wrong-charge-readings) is excluded if the profile has a net capacity and the energy counters rule it out. The report counts and lists it.
 - Conflicting samples with one timestamp, coverage below 50 %, an odometer that moves backwards or a rebound of more than 3 points against the energy flow make an interval ambiguous. Identical duplicates are ignored.

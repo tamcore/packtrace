@@ -64,6 +64,15 @@ In a recording, a current sample older than 5 s at the start or end of an interv
 
 Reports from before this block show the values they have and a note. They did not store the capture time, the currents and the cell limits of the vehicle. The stored analysis stays unchanged. **Recalculate** shows all rows if the original files are still stored.
 
+### Voltage summary and cell groups
+
+The vehicle reports the highest and the lowest cell voltage. If one of them differs from the group readings by more than 11 mV, the report warns that the voltage summary differs.
+
+- **Snapshot:** always compared.
+- **Recording:** compared only if the limit of the vehicle and the last sample of every cell group are at most **5 s** apart. Packtrace uses the same limit to pair voltage and current, because the cell voltage changes with the load within seconds. If one group is older, Packtrace makes no statement. The [test conditions](#test-conditions) still show both values.
+
+Reports from before this rule compared samples of any age. The stored analysis stays unchanged and keeps its warning. For every recording, the warning now adds that the readings are from different times and do not show an error alone. **Recalculate** applies the rule.
+
 ## Cell-group and temperature spread
 
 Above each map, HTML and PDF name the lowest and the highest channel, the average and both deviations. All tied channels are named. More than five are counted first and listed as ranges, for example "12 groups at 3.780 V, 8 mV below the average: 1–7, 9, 11–14". The average covers only channels with a reading, inside the declared count of the profile. A missing channel never counts as zero, and the report states how many positions have no reading. If the profile declares no count, the report states only the number of channels in the export.
@@ -87,6 +96,15 @@ The steps are not a health threshold. Packtrace has no source for a limit and gi
 
 The figures are calculated when a report is shown. Older reports show them without recalculation, and the stored analysis stays unchanged.
 
+## Changes that are too small
+
+A short recording at rest is not wrong, but it has nothing to measure. Packtrace says so and recommends a longer drive or charge, or a snapshot of all sensors. It gives this reason only if both are true:
+
+- The displayed charge changes by 1 point or less, the coarsest step of this channel.
+- The net energy fits this change. The true change can be up to 1 point more or less than the shown change, at 1.43 % of the net capacity C per point. For 77 kWh and an unchanged display this allows up to 1.1 kWh in each direction. Without a net capacity, Packtrace uses the limit for 77 kWh, because nothing then proves a contradiction.
+
+More energy, or a larger change against the energy, stays "inconsistent energy or charge change". The checks did not change. Such an interval was excluded before and stays excluded. Only the reason is new.
+
 ## Conflicting charge channels
 
 Two snapshots whose displayed charge and BMS or normalized charge differ by more than 10 points do not fail. The report measures both counters and shows **Unresolved** for the charge window, with no projection. Packtrace never picks the channel that gives a convenient result. All channel values stay visible at both ends.
@@ -98,7 +116,8 @@ Enter the charge that the dashboard showed at the start and the end in **Dashboa
 An interval of a recording gets the status **unresolved** when the last values of these channels differ by more than 10 points at its start or its end. Select it in the interval table to see its counters, all channel values and the cross-check, and to enter dashboard readings for exactly this interval. The other intervals do not change, and the report never opens on an unresolved interval by itself.
 
 - The counters still need to pass their checks. A counter reset, a pause, a partial end or more net energy than the [plausibility limit](#what-the-numbers-mean) stays excluded.
-- A parked interval with less than 1 kWh net stays excluded as too small to measure.
+- An interval without recorded motion and with less than 1 kWh net stays excluded as too small to measure.
+- The last values of two channels can be from different times. If all sensors are recorded, check the dashboard before you trust the difference.
 - An interval that is also doubtful, for example because of conflicting duplicates, is ambiguous. Confirm it first, then enter the readings.
 
 **Change in `segments/4`.** Up to `segments/3`, such an interval was excluded, and a recording without another usable interval was rejected. Interval boundaries and all other figures are the same. A saved report keeps its result, algorithm version, confirmations and dashboard readings. **Recalculate** shows the new status. Confirmations and readings belong to one algorithm version. If you need them in the recalculated view of an older recording, enter them there again.

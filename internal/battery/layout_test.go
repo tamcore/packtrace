@@ -157,8 +157,8 @@ func TestLayoutErrors(t *testing.T) {
 		"wide columns":    {"time" + strings.Repeat(",", maxColumns), tooMany},
 		"long columns":    {longHeader + strings.Repeat(";", maxColumns), tooMany},
 		"multi-line row":  {wide + strings.Repeat("\"\n\""+strings.Repeat(",", 99), 30), tooMany},
-		"column limit ok": {"time" + strings.Repeat(",", maxColumns-1), "missing or stale"},
-		"quoted commas":   {"time,\"" + strings.Repeat(",", maxColumns) + "\"", "missing or stale"},
+		"column limit ok": {"time" + strings.Repeat(",", maxColumns-1), "fewer than two complete sets"},
+		"quoted commas":   {"time,\"" + strings.Repeat(",", maxColumns) + "\"", "fewer than two complete sets"},
 	} {
 		_, err := Analyze([]string{c.src})
 		if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), secret) {

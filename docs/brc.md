@@ -2,7 +2,7 @@
 
 Packtrace can import the file in which Car Scanner saves a recording, without a CSV export. [Drop it on the start page](#drop-a-recording) or upload it in the form of an open vehicle. Packtrace finds the format from the content, never from the file name, and reads it on the server without any other service. A `.brc` file gives the same signals, intervals, energy and warnings as the CSV of the same recording.
 
-**Only format version 2 is supported.** The vendor publishes no description of the format. The description below comes from recordings of one vehicle, made with one installation of the app with English labels, compared with their CSV exports. If Packtrace rejects a file, export the recording as CSV and upload that file.
+**Only format version 2 is supported.** The vendor publishes no description of the format. The description below comes from recordings of one vehicle, made with one installation of the app with English labels, compared with their CSV exports. If Packtrace rejects a file, export the recording as CSV, open the vehicle and upload the CSV there. The start page takes no CSV.
 
 ## Drop a recording
 

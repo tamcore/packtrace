@@ -151,6 +151,28 @@ func TestShiftedRecordingIsNeverSaved(t *testing.T) {
 	nothingKept(t, h, db, c)
 }
 
+// The start page takes no CSV, so the advice must lead to the form of the vehicle.
+func TestUnsupportedVersionAsksForCSV(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	for name, src := range map[string]string{
+		"only the start": string(brctest.Raw(nil).Text(brctest.Magic).U32(3)),
+		"version 1":      string(brctest.Header(1, brctest.Model, recorded)),
+		"version 3":      string(brctest.Header(3, brctest.Model, recorded).Fault(recorded, brctest.Fault)),
+	} {
+		for _, req := range append(everyUpload(t, c, src), dropped(t, src)) {
+			w := check(t, h, req, http.StatusUnprocessableEntity)
+			contains(t, w.Body.String(), "Packtrace supports only format version 2",
+				"Export the recording as CSV in Car Scanner, open the vehicle and upload the CSV there")
+			noCanary(t, name, w.Body.String())
+			if len(w.Result().Cookies()) != 0 {
+				t.Error(name, "changed the session")
+			}
+		}
+	}
+	nothingKept(t, h, db, c)
+}
+
 func TestConflictingVINStoresNothing(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, siblingVIN)

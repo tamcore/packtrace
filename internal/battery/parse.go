@@ -22,7 +22,8 @@ type readings struct {
 	excess map[Signal]bool // channels beyond the declared count, never part of values
 	stamp  time.Time
 	bad    bool
-	lag    float64 // s from the older Ah counter sample to the epoch of a recording
+	lag    float64  // s from the older Ah counter sample to the epoch of a recording
+	apart  []Signal // cell limits of the vehicle that a recording sampled too long before or after the groups
 }
 
 func fresh(p *profile) readings {

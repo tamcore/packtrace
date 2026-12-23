@@ -26,7 +26,7 @@ A projection scales measured counter energy to the displayed 0–100 % window. I
 
 - **Load.** Drive at a steady, moderate load, for example a mix of country roads and motorway below 110 km/h. Avoid DC fast charging, towing and long idle periods with climate control.
 - **Regeneration.** Regeneration is normal. The charge counter records it as input. Packtrace keeps output and input separate and reports net output. Strong, frequent regeneration makes the displayed charge move back. A rebound of more than 3 points makes an interval ambiguous.
-- **Sampling.** For a recording, poll the three key signals and, if possible, `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current`. Keep the interval between voltage and current samples at 60 s or less, and keep both within 5 s of each other. Without them, no integrated cross-check is possible. Write down the export precision. Values rounded to whole volts or amperes give a wider bound.
+- **Sampling.** For a recording, poll [only the signals that you need](capture.md#record-only-the-signals-that-you-need): the three key signals, the odometer and, if possible, `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current`. Keep the interval between voltage and current samples at 60 s or less, and keep both within 5 s of each other. Without them, no integrated cross-check is possible. Write down the export precision. Values rounded to whole volts or amperes give a wider bound.
 - **Stop.** Stop at 10 % displayed or lower, near a charger. Rest for 30 minutes if possible, then take the end snapshot before you plug in. A window of 70 points or more enables a projection. Wider windows give smaller errors.
 
 ## After the test

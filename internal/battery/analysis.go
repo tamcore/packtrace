@@ -1,6 +1,7 @@
 package battery
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -79,9 +80,7 @@ func (s readings) point() Point {
 			p.Coarse = false
 		}
 	}
-	hi, h := s.values[CellHigh]
-	lo, l := s.values[CellLow]
-	p.Mismatch = p.Cells.Count > 0 && ((h && math.Abs(hi-p.Cells.Max) > 0.011) || (l && math.Abs(lo-p.Cells.Min) > 0.011))
+	p.Mismatch = p.Cells.Count > 0 && (s.differs(CellHigh, p.Cells.Max) || s.differs(CellLow, p.Cells.Min))
 	return p
 }
 
@@ -122,7 +121,7 @@ func (r Report) Warnings() []string {
 		w = append(w, "Cell readings appear rounded to 10 mV. Smaller differences are unresolved.")
 	}
 	if p.Mismatch {
-		w = append(w, "The BMS voltage summary differs from the individual group readings.")
+		w = append(w, r.summaryWarning())
 	}
 	if r.Native != nil {
 		w = append(w, r.Native.warnings()...)
@@ -132,10 +131,25 @@ func (r Report) Warnings() []string {
 	return append(append(w, r.manualWarnings()...), r.intervalWarnings()...)
 }
 
+// summaryWarning qualifies recordings, because older reports compared samples of any age.
+func (r Report) summaryWarning() string {
+	const text = "The BMS voltage summary differs from the individual group readings."
+	if r.CSV {
+		return text + " A recording reads them at different times, so this alone does not show an error."
+	}
+	return text
+}
+
 func (r Report) intervalWarnings() []string {
 	if r.Selected < 0 {
-		w := []string{"No interval passed every check. Review and confirm one before using any figures."}
-		if slices.ContainsFunc(r.Intervals, func(iv Interval) bool { return iv.Status == Unresolved }) {
+		has := func(status string) bool {
+			return slices.ContainsFunc(r.Intervals, func(iv Interval) bool { return iv.Status == status })
+		}
+		w := []string{"No interval passed every check."}
+		if has(Ambiguous) {
+			w[0] += " Review and confirm one before using any figures."
+		}
+		if has(Unresolved) {
 			w = append(w, "Select an unresolved interval to see its counters and enter dashboard readings.")
 		}
 		return w
@@ -154,9 +168,13 @@ func (r Report) intervalWarnings() []string {
 
 var (
 	errCount  = errors.New("select one export or two ordered snapshots")
-	errOneCSV = errors.New("upload one recording at a time")
+	errOneCSV = errors.New("a recording needs no second file. Upload one recording alone")
 	// errSequence marks files that do not belong together in this order, for any vehicle.
 	errSequence = errors.New("chronological order")
+
+	errInconsistent = errors.New("inconsistent energy or charge change")
+	errSmall        = errors.New("the charge and energy changes show no contradiction, but are too small for a " +
+		"measurement")
 )
 
 // Analyze accepts one snapshot, two ordered snapshots or one recording.
@@ -179,8 +197,11 @@ func analyze(files []string, p *profile) (Report, error) {
 			return Report{}, err
 		}
 	}
-	header, _, _ := strings.Cut(files[0], "\n")
-	if isRecording(header) {
+	recorded := func(f string) bool {
+		header, _, _ := strings.Cut(f, "\n")
+		return isRecording(header)
+	}
+	if slices.ContainsFunc(files, recorded) {
 		if len(files) != 1 {
 			return Report{}, errOneCSV
 		}
@@ -198,11 +219,23 @@ func analyze(files []string, p *profile) (Report, error) {
 		return Report{}, err
 	}
 	r, err := between(first, last)
+	err = pairAdvice(err)
 	if err != nil && p.unknown && !errors.Is(err, errSequence) {
 		r, err = readingsOnly(first, last, err), nil
 	}
 	r.Excess = excess(first, last)
 	return r, err
+}
+
+// pairAdvice adds what to do with two snapshots that give no measurement.
+func pairAdvice(err error) error {
+	switch {
+	case errors.Is(err, errSmall):
+		return fmt.Errorf("%w. Take the end snapshot after a longer drive or charge", err)
+	case errors.Is(err, errInconsistent):
+		return fmt.Errorf("%w. Use one uninterrupted session", err)
+	}
+	return err
 }
 
 // excess describes the channels of all files that do not fit the declared counts.
@@ -281,15 +314,25 @@ func measured(a, b readings) (Report, error) {
 	return r, nil
 }
 
-// limitsPack is the net kWh of the pack for which the plausibility limits were chosen. They scale with the pack.
-const limitsPack = 77.0
+const (
+	// limitsPack is the net kWh of the pack for which the plausibility limits were chosen. They scale with the pack.
+	limitsPack = 77.0
+	mostEnergy = 1.1 // kWh per point for limitsPack
+)
 
 // excessive reports more net energy than a pack of the given size holds. An unknown size has no limit.
 func excessive(net, size float64) bool { return size > 0 && math.Abs(net) > 95*size/limitsPack }
 
 // tooMuch reports more net energy than a pack of the given size needs for a change in charge.
 func tooMuch(net, change, size float64) bool {
-	return math.Abs(net) > (1.1*math.Abs(change)+3)*size/limitsPack
+	return math.Abs(net) > (mostEnergy*math.Abs(change)+3)*size/limitsPack
+}
+
+// trivial reports a drop in charge of at most 1 point whose net energy fits after rounding. An unknown size proves no
+// contradiction, so it gets the limit of limitsPack.
+func trivial(net, drop, size float64) bool {
+	perPoint := mostEnergy * cmp.Or(size, limitsPack) / limitsPack
+	return math.Abs(drop) <= rounding && net <= perPoint*(rounding+drop) && -net <= perPoint*(rounding-drop)
 }
 
 // window applies the charge and projection checks to one pair of charge readings. A pack of unknown size gets no
@@ -297,7 +340,10 @@ func tooMuch(net, change, size float64) bool {
 func window(drawn, returned, drop, size float64) (string, string, error) {
 	net := drawn - returned
 	if math.Abs(drop) < 1 || net*drop <= 0 || excessive(net, size) || size > 0 && tooMuch(net, drop, size) {
-		return "", "", errors.New("inconsistent energy or charge change. Use one uninterrupted session")
+		if trivial(net, drop, size) {
+			return "", "", errSmall
+		}
+		return "", "", errInconsistent
 	}
 	kind := kindDischarge
 	if drop < 0 {
