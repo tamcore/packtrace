@@ -3,9 +3,17 @@ package server
 import (
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+const landing = "landing"
+
+// profileText matches the two places that name the profile. Both must say that nobody confirmed it.
+var profileText = regexp.MustCompile(`(?s)<h2>Vehicle profile</h2>.*?nobody confirmed it.*?</section>|` +
+	`skoda-enyaq-77@1 with signal mapping skoda-enyaq-en@1\. Automatic default: neither detected from the export ` +
+	`nor confirmed for this vehicle\.`)
 
 func TestVehicleNeutralCopy(t *testing.T) {
 	h, _ := app(t)
@@ -20,13 +28,17 @@ func TestVehicleNeutralCopy(t *testing.T) {
 	saved := check(t, h, upload(t, c, string(raw)), 303)
 	path := saved.Header().Get("Location")
 	for name, page := range map[string]string{
-		"start":        start.Body.String(),
+		landing:        start.Body.String(),
 		"empty":        empty.Body.String(),
 		"error":        bad.Body.String(),
 		"history":      check(t, h, visit("/", c), 200).Body.String(),
 		"original":     check(t, h, visit(path, c), 200).Body.String(),
 		"recalculated": check(t, h, visit(path+"/latest", c), 200).Body.String(),
 	} {
+		if found := len(profileText.FindAllString(page, -1)); (found == 1) != (name != landing) {
+			t.Errorf("%s names the profile %d times", name, found)
+		}
+		page = profileText.ReplaceAllString(page, "")
 		for _, model := range []string{"enyaq", "škoda", "skoda"} {
 			if strings.Contains(strings.ToLower(page), model) {
 				t.Errorf("%s assumes a vehicle model", name)

@@ -106,6 +106,29 @@ func (a appServer) close(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+// bound checks the session, size and binding of a small form.
+func (a appServer) bound(w http.ResponseWriter, r *http.Request) (store.Vehicle, bool) {
+	v, ok := a.vehicle(r)
+	if !ok {
+		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		return v, false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	if r.ParseForm() != nil {
+		http.Error(w, "Invalid request", 400)
+		return v, false
+	}
+	return v, sameSession(w, r)
+}
+
+func sameSession(w http.ResponseWriter, r *http.Request) bool {
+	if r.PostForm.Get("binding") != binding(r) {
+		http.Error(w, "Vehicle changed. Refresh first.", http.StatusConflict)
+		return false
+	}
+	return true
+}
+
 func binding(r *http.Request) string {
 	c, err := r.Cookie(cookieName)
 	if err != nil {

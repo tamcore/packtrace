@@ -16,7 +16,8 @@ import (
 )
 
 // Summary describes a verified database copy. Changed counts sampled reports that this build analyzes differently.
-type Summary struct{ Version, Reports, Recalculated, Changed int }
+// Unknown counts sampled reports whose profile this build does not contain.
+type Summary struct{ Version, Reports, Recalculated, Changed, Unknown int }
 
 const sample = 3
 
@@ -172,17 +173,28 @@ FROM sqlite_master ORDER BY type,name`)
 	return out, rows.Err()
 }
 
-// readableResults counts the reports and decodes every stored result, whichever version saved it.
+// profileColumn selects the stored profile, or the legacy marker on a schema without one.
+func profileColumn(version int) string {
+	if version < profileSchema {
+		return "'" + legacyProfile + "'"
+	}
+	return "profile"
+}
+
+// readableResults counts the reports and decodes every stored result and profile, whichever version saved it.
 func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
-	rows, err := db.QueryContext(ctx, "SELECT result FROM reports")
+	rows, err := db.QueryContext(ctx, "SELECT result,"+profileColumn(sum.Version)+" FROM reports")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var data []byte
-		if err = rows.Scan(&data); err != nil {
+		var data, profile []byte
+		if err = rows.Scan(&data, &profile); err != nil {
 			return err
+		}
+		if _, err = decodeProfile(profile); err != nil {
+			return errors.New("a stored profile is malformed")
 		}
 		if err = json.Unmarshal(data, new(battery.Report)); err != nil {
 			return errors.New("a stored result is malformed")
@@ -194,23 +206,25 @@ func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
 
 // recalculate demands the stored kind only from this build. Another engine version may legitimately differ.
 func recalculate(ctx context.Context, db *sql.DB, sum *Summary) error {
-	const q = `SELECT result,engine,first_export,second_export FROM reports WHERE length(first_export)>0
-ORDER BY created DESC LIMIT ?`
+	q := "SELECT result,engine,first_export,second_export," + profileColumn(sum.Version) +
+		" FROM reports WHERE length(first_export)>0 ORDER BY created DESC LIMIT ?"
 	rows, err := db.QueryContext(ctx, q, sample)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var data, a, b []byte
+		var data, a, b, profile []byte
 		var engine string
-		if err = rows.Scan(&data, &engine, &a, &b); err != nil {
+		if err = rows.Scan(&data, &engine, &a, &b, &profile); err != nil {
 			return err
 		}
-		err = reproduce(data, a, b)
+		err = reproduce(data, a, b, profile)
 		switch {
 		case err == nil:
 			sum.Recalculated++
+		case errors.Is(err, battery.ErrUnknownProfile):
+			sum.Unknown++
 		case engine == build():
 			return err
 		default:
@@ -220,16 +234,20 @@ ORDER BY created DESC LIMIT ?`
 	return rows.Err()
 }
 
-func reproduce(data, a, b []byte) error {
+func reproduce(data, a, b, profile []byte) error {
 	var stored battery.Report
 	if err := json.Unmarshal(data, &stored); err != nil {
+		return err
+	}
+	p, err := decodeProfile(profile)
+	if err != nil {
 		return err
 	}
 	files := []string{string(a)}
 	if b != nil {
 		files = append(files, string(b))
 	}
-	r, err := battery.Analyze(files)
+	r, err := battery.Shipped.Analyze(files, p)
 	if err != nil {
 		return fmt.Errorf("recalculation failed: %w", err)
 	}

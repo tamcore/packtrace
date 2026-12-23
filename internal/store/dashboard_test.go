@@ -22,7 +22,8 @@ func TestDashboardReadings(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, _ := VehicleFor("TEST0000000000001")
 	b, _ := VehicleFor("TEST0000000010001")
-	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, []string{"raw"}, "")
+	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, assumed(t),
+		[]string{"raw"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

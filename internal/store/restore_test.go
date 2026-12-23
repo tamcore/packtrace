@@ -83,6 +83,7 @@ func TestRestoreRejectsBeforeReplacing(t *testing.T) {
 		"wrong version":        editedBackup(t, "PRAGMA user_version=3"),
 		"broken result":        editedBackup(t, "UPDATE reports SET result=X'7B'"),
 		"broken older result":  editedBackup(t, "UPDATE reports SET engine='v0.0.1@old',result=X'5B5D'"),
+		"broken profile":       editedBackup(t, `UPDATE reports SET profile='{"Provenance":"default"}'`),
 		"broken unsampled row": editedBackup(t, "UPDATE reports SET result=X'7B',first_export=X''"),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -118,5 +119,6 @@ func TestRestoreUpgradesOlderBackup(t *testing.T) {
 		if _, raw, err := db.Get(ctx, a, id, true); err != nil || !slices.Equal(raw, rawPair()) {
 			t.Fatal(version, raw, err)
 		}
+		profileAfterUpgrade(t, db, a, id)
 	}
 }

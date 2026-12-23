@@ -5,7 +5,7 @@ Packtrace keeps a small registry as Go data in `internal/battery/profiles.go`. I
 - A **signal mapping** says how to read one export layout: source labels, accepted units, sign and plausible range for each signal. Several vehicles can share it.
 - A **vehicle variant** says what the vehicle is: make, model, model years, pack, expected cell groups and temperature sensors, and capacity references. It points to one mapping.
 
-Every import uses the default variant `skoda-enyaq-77@1`. Choosing another one is planned in [#34](https://github.com/tamcore/packtrace/issues/34).
+An import uses the [remembered profile](#remembered-profile) of the vehicle, or else the default variant `skoda-enyaq-77@1`. Matching and choosing a profile at import is planned in [#34](https://github.com/tamcore/packtrace/issues/34).
 
 ## Canonical readings
 
@@ -44,9 +44,63 @@ Extra channels often mean that the profile does not fit the vehicle. Packtrace w
 
 The default mapping reads channel numbers up to 999, the limit of the registry. The default variant declares 96 cell groups and 24 temperature sensors. An export with 108 cell groups therefore shows figures for groups 1–96 only and a warning that names the other 12. This is not support for such a pack: its figures are incomplete, and it needs its own variant with [evidence](#evidence-for-support). For a new mapping, set `Channels` higher than the largest known pack, because labels above that limit are ignored without a warning.
 
-A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Usable`, `Nominal` or `Undocumented`. See [energy terms](protocol.md#energy-terms). Reports do not use these references yet and show **No benchmark**. An `Undocumented` value must never become the basis of a percentage.
+A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Usable`, `Nominal` or `Undocumented`. See [energy terms](protocol.md#energy-terms). Reports store the usable reference in kWh but do not use it yet, and show **No benchmark**. An `Undocumented` value must never become the basis of a percentage.
 
-The only shipped variant is the Škoda Enyaq with a 77 kWh pack, 96 cell groups and 24 temperature sensors. The repository has no manufacturer source that says whether 77 kWh is gross, usable or nominal, so its kind is `Undocumented`. Its model years are unknown. The only real export was a snapshot: it confirms the labels, units and the negative discharge counter. The sign of `DC Battery Current` during a drive has no field evidence yet, so the [cross-check](analysis.md#integrated-cross-check) is withheld when it contradicts the counters. The sign of `DC Battery Current #2` is unverified.
+The only shipped variant is the Škoda Enyaq with a 77 kWh pack, 96 cell groups and 24 temperature sensors. Škoda states both capacities in its [technical specifications of the Enyaq iV](https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf) of 28 March 2022: "Battery capacity brutto (netto)" is 82 (77) kWh for the Enyaq iV 80 and 80x. The [sheet for the Enyaq iV 4×4](https://cdn.skoda-storyboard.com/2023/01/Technical_data_Enyaq_iV_4%C3%974_1e0ac647.pdf) of 17 January 2023 repeats the values for the 80x. The registry records 82 kWh as `Gross` and the net value of 77 kWh as `Usable`. Škoda does not define "netto" in these sheets. Its [press kit for the Enyaq Coupé iV](https://www.skoda-storyboard.com/en/press-kits/the-new-skoda-enyaq-coupe-iv-world-premiere-press-kit/electric-powertrain-four-power-variants-and-two-battery-sizes/) describes the 62 (58) kWh pack as "62 kWh, of which 58 kWh can be used". The sheets do not say how the value was measured. The model years of the variant stay unknown, because the sheets do not state them. The only real export was a snapshot: it confirms the labels, units and the negative discharge counter. The sign of `DC Battery Current` during a drive has no field evidence yet, so the [cross-check](analysis.md#integrated-cross-check) is withheld when it contradicts the counters. The sign of `DC Battery Current #2` is unverified.
+
+## Profile stored with a report
+
+Each new report stores a snapshot in the same database statement as the analysis and the original files:
+
+| Field | Content |
+| --- | --- |
+| `Variant` | ID and version of the vehicle variant |
+| `Mapping` | ID and version of the signal mapping |
+| `Capacity` | The usable new-pack capacity in kWh with value, unit, kind and source, or `null` when the variant has none. Gross, nominal, Ah and undocumented values are never stored here |
+| `Provenance` | How the report got the profile |
+
+| Provenance | Meaning |
+| --- | --- |
+| `default` | Automatic default. Nobody chose it and Packtrace did not check it against the export |
+| `detected` | Matched from evidence in the export. Reserved for #34, not used yet |
+| `confirmed` | A user confirmed it. Used now for a remembered profile |
+| `manual` | A user selected it for this import. Reserved for #34, not used yet |
+| `legacy` | The report is older than schema 8. No variant, mapping or capacity is stored |
+
+No provenance proves that the profile fits the vehicle. An export that Packtrace can read is not evidence for the pack.
+
+The snapshot never changes. A changed preference, a new registry version or a replaced pack does not alter it. The report page and the PDF, including the sanitized PDF, show the profile and its origin under **Validation and limits**. A variant ID names a model, not a single vehicle. The page does not show the stored capacity.
+
+**Recalculate** uses the variant and mapping stored with the report, never the current preference. If this release does not contain them, Packtrace does not use a similar profile instead. The report page explains the limit and hides **Recalculate**, and a direct request returns HTTP 422. The original report, its PDF and its files stay.
+
+**Legacy reports** stay readable. Packtrace does not assign a model to them, neither during the upgrade nor from the VIN. Before schema 8 there was only one set of rules, which is now `skoda-enyaq-77@1`. A recalculation of a legacy report uses exactly these rules and shows them as an unconfirmed default. This is not stored.
+
+## Remembered profile
+
+The history page shows under **Vehicle profile** which profile applies to the next import. **Remember this profile** stores the shown variant for this vehicle. **Clear remembered profile** returns to the automatic default. An import never changes this setting. With one shipped variant there is nothing to choose, so the only effect of remembering it is that new reports say `confirmed` instead of `default`.
+
+- The setting belongs to the full VIN. Another VIN with the same last four characters has its own.
+- It needs the same session, password and session-bound form value as an upload. After the password changes, old sessions cannot change it.
+- A vehicle without a password can be opened by anyone who knows the VIN. That person can also change this setting. Saved reports stay unchanged and each one shows its own profile.
+- It names one exact version. A newer version of the variant does not replace it.
+- If a release does not contain the remembered variant, imports stop with a message until a user clears it. Packtrace does not fall back to the default silently.
+- The access log records the request path and the VIN, as for every request, but not the profile.
+
+The operator can remove it, see [Delete a report or its sources](operations.md#delete-a-report-or-its-sources).
+
+## Comparable reports
+
+A history or trend ([#4](https://github.com/tamcore/packtrace/issues/4)) may put two reports of one vehicle in the same series only if all of these are true:
+
+1. `Variant` has the same ID and version.
+2. `Mapping` has the same ID and version. Another mapping can read another channel under the same signal name.
+3. Neither report is `legacy`. Legacy reports form their own series, because their model is unknown. They never join the series of a variant.
+
+For a figure relative to a new pack, two more rules apply. `Capacity` must be present in both reports with the same value, unit and kind, and the provenance must not be `default` or `legacy`.
+
+Different provenance does not split a series, because the same rules read the values. Show it for each report. A report that is left out needs a visible reason, for example "other vehicle variant". An ID with another version counts as different, even if the change looks small.
+
+These fields cannot show that a pack was replaced by one of the same variant. The stored `Algorithm` of intervals and the engine version are separate conditions for comparing methods.
 
 ## Add a profile
 
@@ -57,7 +111,7 @@ The only shipped variant is the Škoda Enyaq with a 77 kWh pack, 96 cell groups 
 5. Run `go test ./internal/battery`. The tests validate the registry. It rejects duplicate IDs, one label for two signals, unknown or incompatible units, a missing sign, a range that contradicts the sign, an unknown mapping and a capacity without kind or source.
 6. Update [vehicle compatibility](capture.md#vehicle-compatibility) with exactly what was tested.
 
-IDs use lower-case words joined by hyphens. Never change or remove a released entry, because saved reports will refer to it. Add the same ID with the next version.
+IDs use lower-case words joined by hyphens. Never change or remove a released entry, because saved reports refer to it. Add the same ID with the next version. A test compares every released entry with a stored digest. Add the digest of a new entry and never change an old one. Add new signals at the end of their block in `signals.go`, because the digest covers their numbers.
 
 ## Evidence for support
 

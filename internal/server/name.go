@@ -9,18 +9,8 @@ import (
 )
 
 func (a appServer) rename(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.vehicle(r)
+	v, ok := a.bound(w, r)
 	if !ok {
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 1024)
-	if r.ParseForm() != nil {
-		http.Error(w, "Invalid request", 400)
-		return
-	}
-	if r.PostForm.Get("binding") != binding(r) {
-		http.Error(w, "Vehicle changed. Refresh first.", http.StatusConflict)
 		return
 	}
 	name, err := report.Name(r.PostForm.Get("name"))

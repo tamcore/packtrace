@@ -23,8 +23,17 @@ func TestShippedRegistry(t *testing.T) {
 	if len(variants) != 1 || len(mappings) != 1 || v.Ref != defaultVariant || v.Years != nil {
 		t.Fatalf("%+v", variants)
 	}
-	if c := v.Capacities; len(c) != 1 || c[0].Value != 77 || c[0].Unit != unitKWh || c[0].Kind != Undocumented {
+	if len(v.Capacities) != 2 {
 		t.Fatalf("%+v", v.Capacities)
+	}
+	for i, want := range []Capacity{{82, unitKWh, Gross, ""}, {77, unitKWh, Usable, ""}} {
+		got := v.Capacities[i]
+		if !strings.Contains(got.Source, "https://") {
+			t.Error("no published source", got)
+		}
+		if got.Source = ""; got != want {
+			t.Errorf("%+v", got)
+		}
 	}
 }
 

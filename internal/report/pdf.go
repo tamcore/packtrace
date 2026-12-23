@@ -73,7 +73,7 @@ func (p page) header(e store.Entry) {
 
 func (p page) details(e store.Entry) {
 	if e.Start == nil {
-		p.label(14, 72, 10, "No new-pack reference is stored for this vehicle. Page 2 explains the limits.")
+		p.label(14, 72, 10, "Packtrace does not compare this report with a new-pack capacity. Page 2 explains the limits.")
 		charge := "Displayed charge: " + metricText(e.End.Display, "%")
 		if !p.sanitized {
 			charge = "Odometer: " + metricText(e.End.Distance, " km") + "     /     " + charge

@@ -7,8 +7,8 @@ Use this protocol for capacity tests that you want to compare over months. One t
 | Term | Meaning | Where it appears |
 | --- | --- | --- |
 | Nominal | Marketing or type-plate capacity. Often rounded and not a measured value. | Not used by Packtrace |
-| Gross | Total energy the cells hold when new, including reserves the vehicle never releases. | Not stored yet. Per-vehicle references are planned in #33. |
-| Usable | Energy the vehicle releases between displayed 100 % and 0 % when new. | Not stored yet. A future relative figure would use it as its basis. |
+| Gross | Total energy the cells hold when new, including reserves the vehicle never releases. | In the [profile registry](profiles.md) only. Never a basis for a figure. |
+| Usable | Energy the vehicle releases between displayed 100 % and 0 % when new. | Stored with the profile of a new report. No figure uses it yet. |
 | Displayed window | The span of the dashboard charge in one test, for example 100 → 10 %. | Report energy window |
 | Gateway maximum | The vehicle's own estimate of maximum energy content. Its window (usable or gross) is not documented. | Snapshot reports, marked vehicle-reported |
 

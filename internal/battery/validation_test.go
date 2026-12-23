@@ -29,7 +29,7 @@ func TestNoBenchmark(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := lines(r.Validation())
-		has(t, text, "No benchmark. No new-pack reference is stored for this vehicle.",
+		has(t, text, "No benchmark. Packtrace does not compare reports with a new-pack capacity.",
 			"not a certified state of health")
 		if strings.Contains(text, "77") || strings.Contains(text, "% of") {
 			t.Fatal("relative figure shown", text)

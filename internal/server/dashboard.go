@@ -38,8 +38,9 @@ func selection(e store.Entry) store.Bounds {
 }
 
 func (a appServer) view(r *http.Request, v store.Vehicle, e store.Entry, latest bool) ui.View {
+	_, err := a.profiles.Reusable(e.Profile)
 	return ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest,
-		Limits: e.Validation()}
+		Limits: e.Validation(), Fixed: err != nil}
 }
 
 func readings(form url.Values) (battery.Dashboard, error) {

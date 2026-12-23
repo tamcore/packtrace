@@ -8,8 +8,8 @@ import (
 // Line is one labelled statement shared by the HTML page and the PDF.
 type Line struct{ Label, Text string }
 
-// NoBenchmark explains why no relative figure is shown. Per-vehicle references are planned in #33.
-const NoBenchmark = "No benchmark. No new-pack reference is stored for this vehicle. " +
+// NoBenchmark explains why no relative figure is shown. Relative figures are planned in #35.
+const NoBenchmark = "No benchmark. Packtrace does not compare reports with a new-pack capacity. " +
 	"This is not a certified state of health."
 
 // Validation explains the energy window, channel provenance, cross-check, losses and benchmark.

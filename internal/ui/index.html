@@ -56,11 +56,12 @@
 <h1>{{.Label}}</h1><p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}} {{with .End.Distance}} · {{.}} km{{end}}</p></div>
 <div class="buttons">
 {{if $.Latest}}<a href="/reports/{{.ID}}">View original</a>
-{{else if not .Expired}}<a href="/reports/{{.ID}}/latest">Recalculate</a>{{end}}
+{{else if not (or .Expired $.Fixed)}}<a href="/reports/{{.ID}}/latest">Recalculate</a>{{end}}
 <a href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf?{{if and .Intervals (ge .Selected 0)}}interval={{.Selected}}&amp;{{end}}sanitized=1" title="Omits the report name, vehicle identifiers, dates and mileage">Sanitized PDF</a>
 <a class="button" href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf{{if and .Intervals (ge .Selected 0)}}?interval={{.Selected}}{{end}}">Download PDF ↓</a></div>
 </section>
 {{if .Expired}}<p class="hint">The operator removed the original inputs of this report. Recalculation is disabled. The saved analysis remains.</p>{{end}}
+{{if $.Fixed}}<p class="hint">This version of Packtrace does not contain the profile of this report. Recalculation is disabled. The original report stays unchanged.</p>{{end}}
 <details><summary>Rename report</summary>
 <form method="post" action="/reports/{{.ID}}/name">
 <input type="hidden" name="binding" value="{{$.Binding}}">
@@ -80,7 +81,7 @@
 {{end}}</div>
 <p class="hint">{{if .Start}}Output {{printf "%.2f" .Drawn}} kWh · Input {{printf "%.2f" .Returned}} kWh.
 Projections assume equal energy per displayed percentage point.{{else}}The gateway estimates maximum energy.
-No new-pack reference is stored for this vehicle. See Validation and limits.{{end}}</p>
+It is not compared with a new-pack capacity. See Validation and limits.{{end}}</p>
 {{if or (gt (len .Intervals) 1) (lt .Selected 0)}}
 <section class="card intervals"><h2>Intervals <em>{{len .Intervals}}</em></h2>
 <p>Each interval passes the charge and projection checks on its own. Exclusions and partial ends stay listed, so the rows add up to the counter changes from the first to the last sample. Reset rows show no net energy.</p>
@@ -132,6 +133,21 @@ No new-pack reference is stored for this vehicle. See Validation and limits.{{en
 </form>
 </section>
 <section class="card">
+<h2>Vehicle profile</h2>
+{{with .Next}}
+<p>New reports use <b>{{.Ref}}</b>{{if .Known}}: {{.Variant.Make}} {{.Variant.Model}}{{with .Variant.Pack}}, {{.}}{{end}}{{end}}.
+{{if .Remembered}}A user remembered this profile for the vehicle.{{else}}This is the automatic default. Packtrace did not detect it and nobody confirmed it.{{end}}</p>
+{{if not .Known}}<p>This version of Packtrace does not contain this profile. Clear it to import new reports.</p>{{end}}
+<form action="/profile" method="post">
+<input type="hidden" name="binding" value="{{$.Binding}}">
+<p class="hint">{{if .Remembered}}After clearing, new reports use the automatic default.{{else}}Remember it only if it matches the vehicle. This affects future imports only.{{end}} Saved reports keep their own profile.</p>
+{{if .Remembered}}<button class="secondary" name="action" value="clear">Clear remembered profile</button>
+{{else}}<input type="hidden" name="profile" value="{{.Ref}}">
+<button class="secondary" name="action" value="remember">Remember this profile</button>{{end}}
+</form>
+{{end}}
+</section>
+<section class="card">
 <h2>Vehicle password</h2>
 {{if .Protected}}
 <form action="/password" method="post">
@@ -146,7 +162,7 @@ No new-pack reference is stored for this vehicle. See Validation and limits.{{en
 <button class="secondary" name="action" value="remove" formnovalidate>Remove password</button>
 </form>
 {{else}}
-<p>Not protected. Anyone with the VIN can open this history. Ask the operator for a setup code, then use <b>Set or reset a password</b> on the start page.</p>
+<p>Not protected. Anyone with the VIN can open this history, add reports and change the profile for future imports. Ask the operator for a setup code, then use <b>Set or reset a password</b> on the start page.</p>
 {{end}}
 </section>
 </div>

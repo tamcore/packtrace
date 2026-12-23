@@ -26,6 +26,10 @@ func seedData(t *testing.T, dir string) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	p, err := battery.Shipped.Apply(battery.Shipped.Default, battery.ByDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
 	db, err := store.Open(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -34,8 +38,11 @@ func seedData(t *testing.T, dir string) (string, string) {
 	ids := make([]string, 0, 2)
 	for _, vin := range []string{vinA, vinB} {
 		v, _ := store.VehicleFor(vin)
-		id, err := db.Save(t.Context(), v, time.Now().Add(-48*time.Hour), r, []string{input}, "")
+		id, err := db.Save(t.Context(), v, time.Now().Add(-48*time.Hour), r, p, []string{input}, "")
 		if err != nil {
+			t.Fatal(err)
+		}
+		if err = db.Remember(t.Context(), v, p.Variant, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, id)
@@ -72,6 +79,9 @@ func TestOperatorCommands(t *testing.T) {
 	var log bytes.Buffer
 	steps := []step{
 		{"stats", 0, "under 30 days"},
+		{"delete --vin {b} --scope preference", 0, "Dry run: would forget the remembered profile skoda-enyaq-77@1"},
+		{"delete --vin {b} --scope preference --yes", 0, "Forgot"},
+		{"delete --vin {b} --scope preference --yes", 1, "no remembered profile"},
 		{"delete --vin {a}", 0, idA},
 		{"delete --vin {a} --report {idb} --yes", 1, "not found"},
 		{"delete --vin {a} --report {ida} --scope sources", 0, "Dry run"},
@@ -109,7 +119,8 @@ func TestOperatorCommands(t *testing.T) {
 func TestOperatorUsage(t *testing.T) {
 	dir := t.TempDir()
 	for _, line := range []string{"stats x", "retention", "retention --older-than soon", "retention --older-than -1d",
-		"backup", "restore", "delete", "delete --vin bad", "delete --vin " + vinA + " --report x --scope all",
+		"backup", "restore", "delete", "delete --vin bad", "delete --scope preference --report x --vin " + vinA,
+		"delete --vin " + vinA + " --report x --scope all",
 		"retention --bogus"} {
 		args := strings.Fields(line)
 		var out bytes.Buffer

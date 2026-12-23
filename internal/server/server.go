@@ -15,20 +15,27 @@ import (
 	"github.com/tamcore/packtrace/internal/report"
 	"github.com/tamcore/packtrace/internal/store"
 	"github.com/tamcore/packtrace/internal/ui"
-	"github.com/tamcore/packtrace/internal/version"
 )
 
 type appServer struct {
-	db     *store.Store
-	page   *template.Template
-	limit  *throttle
-	secure bool
-	argon  chan struct{}
+	db       *store.Store
+	page     *template.Template
+	limit    *throttle
+	secure   bool
+	argon    chan struct{}
+	profiles battery.Registry
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
-func New(db *store.Store, secure bool) http.Handler {
-	a := appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots)}
+func New(db *store.Store, secure bool) http.Handler { return handler(db, secure, battery.Shipped) }
+
+func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
+	return appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots),
+		profiles}
+}
+
+func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {
+	a := newApp(db, secure, profiles)
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", a.home)
 	m.HandleFunc("GET /static/app.css", ui.CSS)
@@ -45,6 +52,7 @@ func New(db *store.Store, secure bool) http.Handler {
 	m.HandleFunc("POST /close", a.close)
 	m.HandleFunc("POST /enroll", a.enroll)
 	m.HandleFunc("POST /password", a.password)
+	m.HandleFunc("POST /profile", a.prefer)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	m.HandleFunc("GET /readyz", a.ready)
 	handler := http.NewCrossOriginProtection().Handler(m)
@@ -78,8 +86,13 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 		http.Error(w, "History unavailable", 500)
 		return
 	}
+	next, err := a.choice(r.Context(), v)
+	if err != nil {
+		http.Error(w, "History unavailable", 500)
+		return
+	}
 	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list, Error: msg,
-		Protected: hash != ""}, status)
+		Protected: hash != "", Next: next}, status)
 }
 
 const limit = 16 << 20
@@ -125,23 +138,28 @@ func readFiles(r *http.Request) ([]string, error) {
 	return files, nil
 }
 
-func (a appServer) create(w http.ResponseWriter, r *http.Request) {
+// uploaded checks the session, size and binding of an upload form.
+func (a appServer) uploaded(w http.ResponseWriter, r *http.Request) (store.Vehicle, bool) {
 	v, ok := a.vehicle(r)
 	if !ok {
 		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
-		return
+		return v, false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if err := r.ParseMultipartForm(limit); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			http.Error(w, "Upload exceeds 16 MiB", http.StatusRequestEntityTooLarge)
-			return
+			return v, false
 		}
 		http.Error(w, "Invalid multipart upload", 400)
-		return
+		return v, false
 	}
-	if r.PostForm.Get("binding") != binding(r) {
-		http.Error(w, "Vehicle changed. Refresh first.", http.StatusConflict)
+	return v, sameSession(w, r)
+}
+
+func (a appServer) create(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.uploaded(w, r)
+	if !ok {
 		return
 	}
 	name, err := report.Name(r.PostForm.Get("name"))
@@ -154,12 +172,17 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Select one export per input.", 400)
 		return
 	}
-	result, err := battery.Analyze(files)
+	next, err := a.choice(r.Context(), v)
+	if err != nil {
+		http.Error(w, "Could not read the remembered profile", 500)
+		return
+	}
+	result, profile, err := a.analyze(files, next)
 	if err != nil {
 		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	id, err := a.db.Save(r.Context(), v, time.Now(), result, files, name)
+	id, err := a.db.Save(r.Context(), v, time.Now(), result, profile, files, name)
 	if err != nil {
 		http.Error(w, "Could not save report", 500)
 		return
@@ -179,13 +202,10 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if latest {
-		e.Report, err = battery.Analyze(raw)
-		if err != nil {
-			http.Error(w, "Recalculation failed. Original report preserved.", http.StatusUnprocessableEntity)
+		if e, err = a.recalculate(e, raw); err != nil {
+			recalculationFailed(w, err)
 			return
 		}
-		e.Engine = version.Version + "@" + version.Commit
-		e.Alias += " (recalculated)"
 	}
 	if e, err = a.prepare(r, v, e, r.URL.Query().Get("interval")); err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)

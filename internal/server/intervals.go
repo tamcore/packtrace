@@ -39,18 +39,8 @@ func (a appServer) choose(r *http.Request, v store.Vehicle, e store.Entry, q str
 
 // posted checks the session and binding of a report form and loads the report it names.
 func (a appServer) posted(w http.ResponseWriter, r *http.Request) (store.Vehicle, store.Entry, bool) {
-	v, ok := a.vehicle(r)
+	v, ok := a.bound(w, r)
 	if !ok {
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
-		return v, store.Entry{}, false
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 1024)
-	if r.ParseForm() != nil {
-		http.Error(w, "Invalid request", 400)
-		return v, store.Entry{}, false
-	}
-	if r.PostForm.Get("binding") != binding(r) {
-		http.Error(w, "Vehicle changed. Refresh first.", http.StatusConflict)
 		return v, store.Entry{}, false
 	}
 	latest := r.PostForm.Get("latest") == "true"
@@ -59,8 +49,8 @@ func (a appServer) posted(w http.ResponseWriter, r *http.Request) (store.Vehicle
 		return v, e, false
 	}
 	if latest {
-		if e.Report, err = battery.Analyze(raw); err != nil {
-			http.Error(w, "Could not open report", 500)
+		if e, err = a.recalculate(e, raw); err != nil {
+			recalculationFailed(w, err)
 			return v, e, false
 		}
 	}

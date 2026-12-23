@@ -21,7 +21,8 @@ func TestConfirm(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, _ := VehicleFor("TEST0000000000001")
 	b, _ := VehicleFor("TEST0000000010001")
-	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, []string{"raw"}, "")
+	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, assumed(t),
+		[]string{"raw"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func seedReport(t *testing.T, raw *sql.DB, a Vehicle, first string, second []byt
 }
 
 func TestUpgradePreservesData(t *testing.T) {
-	for _, from := range []int{1, 2, 3, 4, 5, 6} {
+	for _, from := range []int{1, 2, 3, 4, 5, 6, 7} {
 		t.Run(fmt.Sprintf("schema%d", from), func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()
 			a, _ := VehicleFor("TEST0000000000001")
@@ -110,6 +111,7 @@ func TestUpgradePreservesData(t *testing.T) {
 			}
 			assertLegacySession(t, db, a)
 			nameAfterUpgrade(t, db, a, id)
+			profileAfterUpgrade(t, db, a, id)
 			_, err := db.Unlock(ctx, a, "", time.Now())
 			if protected := errors.Is(err, ErrDenied); protected != (from >= 2) {
 				t.Fatal("protection changed by upgrade", from, err)
