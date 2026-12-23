@@ -4,6 +4,7 @@ package report
 import (
 	"bytes"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/go-pdf/fpdf"
@@ -60,11 +61,11 @@ func (p page) header(e store.Entry) {
 	p.SetTextColor(255, 255, 255)
 	if e.Start == nil {
 		p.metric(18, "GATEWAY MAXIMUM", metricText(e.End.Maximum, " kWh"))
-		p.metric(82, "RATIO TO 77 kWh", metricText(e.End.Nominal(), ""))
+		p.metric(82, "RELATIVE TO REFERENCE", "No benchmark")
 		p.metric(143, "PACK VOLTAGE", metricText(e.End.Voltage, " V"))
 	} else {
 		p.metric(18, "NET PACK ENERGY", e.Energy+" kWh")
-		p.metric(82, "DISPLAYED CHARGE", e.Start.Display+" - "+e.End.Display+"%")
+		p.metric(82, "DISPLAYED CHARGE", charge(*e.Start, e.End))
 		p.metric(143, "PROJECTION", metricText(e.Projected, " kWh"))
 	}
 	p.SetTextColor(10, 55, 61)
@@ -72,7 +73,7 @@ func (p page) header(e store.Entry) {
 
 func (p page) details(e store.Entry) {
 	if e.Start == nil {
-		p.label(14, 72, 10, "The ratio uses a fixed 77 kWh reference. It does not establish battery health.")
+		p.label(14, 72, 10, "No new-pack reference is stored for this vehicle. Page 2 explains the limits.")
 		charge := "Displayed charge: " + metricText(e.End.Display, "%")
 		if !p.sanitized {
 			charge = "Odometer: " + metricText(e.End.Distance, " km") + "     /     " + charge
@@ -141,7 +142,31 @@ func PDF(e store.Entry, sanitized bool) ([]byte, error) {
 	p.AddPage()
 	p.header(e)
 	p.details(e)
+	p.limits(e.Validation())
 	var b bytes.Buffer
 	err := p.Output(&b)
 	return b.Bytes(), err
+}
+
+func charge(start, end battery.Point) string {
+	if start.Display == "" || end.Display == "" {
+		return "Unresolved"
+	}
+	return start.Display + " - " + end.Display + "%"
+}
+
+var ascii = strings.NewReplacer("→", "->", "−", "-", "–", "-", "—", "-")
+
+// limits prints the validation statements on their own page in the same wording as the HTML report.
+func (p page) limits(ls []battery.Line) {
+	p.AddPage()
+	p.title(14, 20, 14, "Validation and limits")
+	p.SetXY(14, 28)
+	for _, l := range ls {
+		p.SetFont("Helvetica", "B", 10)
+		p.MultiCell(182, 6, latin1(l.Label), "", "L", false)
+		p.SetFont("Helvetica", "", 9)
+		p.MultiCell(182, 5, latin1(ascii.Replace(l.Text)), "", "L", false)
+		p.Ln(3)
+	}
 }

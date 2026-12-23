@@ -57,8 +57,13 @@ func pdfText(t *testing.T, b []byte) string {
 }
 
 func TestSanitizedPDF(t *testing.T) {
-	for _, name := range []string{"drive.csv", "snapshot.txt"} {
-		r := analyze(t, name)
+	manual, err := pair(t, "conflict-start.txt", "conflict-end.txt").WithDashboard(battery.Dashboard{Start: 100, End: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reports := map[string]battery.Report{"drive.csv": analyze(t, "drive.csv"), "snapshot.txt": analyze(t, "snapshot.txt"),
+		"constant.csv": analyze(t, "constant.csv"), "dashboard": manual}
+	for name, r := range reports {
 		e := store.Entry{Alias: "VIN ending 7K9W", Name: "Weekend Anna",
 			Created: time.Date(2031, 5, 4, 3, 2, 1, 0, time.UTC), Report: r}
 		full, err := PDF(e, false)
@@ -74,10 +79,11 @@ func TestSanitizedPDF(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := pdfText(t, clean)
-		if !strings.Contains(text, "Sanitized") || !strings.Contains(text, r.Kind) {
+		if !strings.Contains(text, "Sanitized") || !strings.Contains(text, r.Kind) ||
+			!strings.Contains(text, "Validation and limits") || !strings.Contains(text, "No benchmark") {
 			t.Fatal("sanitized report lacks its label or content")
 		}
-		secret := []string{"Weekend", "Anna", "7K9W", "VIN", "2031", "May", "Odometer", " km",
+		secret := []string{"Weekend", "Anna", "7K9W", "VIN", "2031", "May", "Odometer", " km", "77 kWh",
 			time.Now().UTC().Format("20060102")}
 		if r.End.Distance != "" {
 			secret = append(secret, r.End.Distance)
@@ -87,5 +93,87 @@ func TestSanitizedPDF(t *testing.T) {
 				t.Errorf("%s: sanitized PDF contains %q", name, s)
 			}
 		}
+	}
+}
+
+func pair(t *testing.T, a, b string) battery.Report {
+	t.Helper()
+	files := make([]string, 0, 2)
+	for _, name := range []string{a, b} {
+		raw, err := os.ReadFile("../../testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, string(raw))
+	}
+	r, err := battery.Analyze(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func render(t *testing.T, r battery.Report) string {
+	t.Helper()
+	b, err := PDF(store.Entry{Alias: "Test", Report: r}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pdfText(t, b)
+}
+
+// Gateway estimates of 73 and 50 kWh both fit a 77 kWh pack loosely. Neither may get a percentage or a reserve.
+func TestNoBenchmarkForOverlappingEstimates(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/rounded.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, src := range []string{string(raw), strings.Replace(string(raw), "73000 Wh", "50000 Wh", 1)} {
+		r, err := battery.Analyze([]string{src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, sanitized := range []bool{false, true} {
+			b, err := PDF(store.Entry{Alias: "Overlap", Report: r}, sanitized)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := pdfText(t, b)
+			if !strings.Contains(text, "No benchmark") {
+				t.Fatal("missing no-benchmark notice")
+			}
+			for _, bad := range []string{"94.8%", "64.9%", "77 kWh", "reserves of"} {
+				if strings.Contains(text, bad) {
+					t.Errorf("%s: PDF shows %q", r.End.Maximum, bad)
+				}
+			}
+		}
+	}
+}
+
+func TestPDFValidation(t *testing.T) {
+	for _, name := range []string{"rounded.txt", "midtrip.csv"} {
+		s := render(t, analyze(t, name))
+		for _, want := range []string{"Validation and limits", "No benchmark", "Energy window"} {
+			if !strings.Contains(s, want) {
+				t.Errorf("%s: missing %q", name, want)
+			}
+		}
+		if strings.Contains(s, "77 kWh") {
+			t.Errorf("%s: fixed reference still shown", name)
+		}
+	}
+	s := render(t, analyze(t, "constant.csv"))
+	for _, want := range []string{"Integrated cross-check", "Consistent", "Recharge losses"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	r, err := pair(t, "conflict-start.txt", "conflict-end.txt").WithDashboard(battery.Dashboard{Start: 100, End: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s = render(t, r); !strings.Contains(s, "Charge channels") || !strings.Contains(s, "BMS 24.0%") {
+		t.Error("channel provenance missing")
 	}
 }

@@ -105,8 +105,8 @@ func TestUpload(t *testing.T) {
 				t.Fatal("leak")
 			}
 		}
-		if url == path && !strings.Contains(resp.Body.String(), "94.8%") {
-			t.Fatal("missing ratio")
+		if url == path && !strings.Contains(resp.Body.String(), "No benchmark") {
+			t.Fatal("missing benchmark notice")
 		}
 	}
 	v, _ := store.VehicleFor(testVIN)

@@ -1,0 +1,7 @@
+Car Scanner
+All sensors 01.02.2000 10:00:00
+[8C.BMS] State of charge Display: 100 %
+[8C.BMS] State of charge BMS: 96 %
+[8C.BMS] Total accumulated charge (kWh): 1100 kWh
+[8C.BMS] Total accumulated discharge (kWh): -1010 kWh
+[8C.BMS] Odometer: 6000 km

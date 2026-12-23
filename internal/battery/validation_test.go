@@ -1,0 +1,59 @@
+package battery
+
+import (
+	"strings"
+	"testing"
+)
+
+func lines(ls []Line) string {
+	var b strings.Builder
+	for _, l := range ls {
+		b.WriteString(l.Label + ": " + l.Text + "\n")
+	}
+	return b.String()
+}
+
+func has(t *testing.T, text string, parts ...string) {
+	t.Helper()
+	for _, p := range parts {
+		if !strings.Contains(text, p) {
+			t.Errorf("missing %q in\n%s", p, text)
+		}
+	}
+}
+
+func TestNoBenchmark(t *testing.T) {
+	for _, in := range [][]string{{sample(t, "rounded.txt")}, {sample(t, "snapshot.txt")}, {sample(t, "constant.csv")}} {
+		r, err := Analyze(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := lines(r.Validation())
+		has(t, text, "No benchmark. No new-pack reference is stored for this vehicle.",
+			"not a certified state of health")
+		if strings.Contains(text, "77") || strings.Contains(text, "% of") {
+			t.Fatal("relative figure shown", text)
+		}
+	}
+}
+
+func TestRoundedCellsFlagged(t *testing.T) {
+	r, _ := Analyze([]string{sample(t, "rounded.txt")})
+	if !r.End.Coarse || !strings.Contains(strings.Join(r.Warnings(), " "), "10 mV") {
+		t.Fatal("10 mV rounding not flagged")
+	}
+	has(t, lines(r.Validation()), "vehicle estimate", "undocumented")
+}
+
+func TestWindowAndCrossCheckLines(t *testing.T) {
+	r, _ := Analyze([]string{sample(t, "constant.csv")})
+	has(t, lines(r.Validation()), "100.0 → 10.0%", "Hidden reserves", "V·I 72.00 kWh ± 1.495 kWh", "Consistent",
+		"Charger and wall losses")
+}
+
+func TestManualLines(t *testing.T) {
+	m, _ := conflictPair(t).WithDashboard(Dashboard{Start: 100, End: 12})
+	has(t, lines(m.Validation()), "BMS 96.0%", "BMS 24.0%", "100.0 → 12.0%", "72.7 kWh", "continuous recording")
+	u := lines(conflictPair(t).Validation())
+	has(t, u, "Unresolved")
+}

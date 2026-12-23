@@ -46,7 +46,8 @@ func remove(args []string, out, errw io.Writer) int {
 			_, _ = fmt.Fprintf(out, "Removed the original inputs of report %s (%d bytes). "+
 				"The report stays. Recalculation is disabled.\n", id, size)
 		default:
-			_, _ = fmt.Fprintf(out, "Deleted report %s with its inputs and confirmations (%d input bytes).\n", id, size)
+			_, _ = fmt.Fprintf(out, "Deleted report %s with its inputs, confirmations and dashboard readings"+
+				" (%d input bytes).\n", id, size)
 		}
 		return 0
 	})

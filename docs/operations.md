@@ -29,7 +29,7 @@ packtrace retention --data ./data --older-than 180d          # dry run
 packtrace retention --data ./data --older-than 180d --yes    # apply
 ```
 
-`--older-than` takes days (`180d`) or a Go duration (`4320h`). Zero, negative and out-of-range ages are refused before the database is opened. Retention removes only the original inputs of reports imported before the cutoff. The saved analysis, the PDF and the history entry stay. The report page then hides **Recalculate**, shows a note that the inputs were removed, and the history marks the entry `inputs removed`. A recalculation request returns HTTP 410.
+`--older-than` takes days (`180d`) or a Go duration (`4320h`). Zero, negative and out-of-range ages are refused before the database is opened. Retention removes only the original inputs of reports imported before the cutoff. The saved analysis, the PDF and the history entry stay. The report page then hides **Recalculate**, shows a note that the inputs were removed, and the history marks the entry `inputs removed`. A recalculation request returns HTTP 410. Retention keeps interval confirmations and dashboard readings. The user entered them, they are not raw exports, and they apply to the kept analysis. Entering dashboard readings on the original view still works. On the recalculated view it returns HTTP 410 like the recalculation.
 
 ## Delete a report or its sources
 
@@ -42,7 +42,7 @@ packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --scope sou
 packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --yes                  # whole report
 ```
 
-`--scope report` (default) deletes the report, its original inputs and its interval confirmations. `--scope sources` deletes only the original inputs and keeps the report, like retention. The command matches the full VIN digest and the report ID together. A report of another vehicle with the same last four characters is reported as not found and stays unchanged. Each deletion runs in one transaction. An interrupted run changes nothing.
+`--scope report` (default) deletes the report, its original inputs, its interval confirmations and its dashboard readings. `--scope sources` deletes only the original inputs and keeps the report, its confirmations and its dashboard readings, like retention. The command matches the full VIN digest and the report ID together. A report of another vehicle with the same last four characters is reported as not found and stays unchanged. Each deletion runs in one transaction. An interrupted run changes nothing.
 
 ## Backup
 
@@ -81,4 +81,4 @@ Deletion and retention zero freed pages (`secure_delete`) and then try to trunca
 
 ## Sanitized PDF
 
-Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the report name, the VIN suffix, the import date and the odometer, and sets the PDF document dates to a fixed epoch. Measured values, warnings and their explanation stay. Coordinates are never rendered in any PDF.
+Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the report name, the VIN suffix, the import date and the odometer, and sets the PDF document dates to a fixed epoch. Measured values, warnings and their explanation stay. The second page, **Validation and limits**, also stays. It holds only measured values, the vehicle charge channels and dashboard percentages, never a name, identifier, date or mileage. Coordinates are never rendered in any PDF.

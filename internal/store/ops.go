@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"time"
 )
@@ -97,8 +98,8 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 	if scope == ScopeSources {
 		_, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+" WHERE vehicle=? AND id=?",
 			time.Now().UnixNano(), v.Key, id)
-	} else if _, err = tx.ExecContext(ctx, "DELETE FROM confirmations WHERE report=?", id); err == nil {
-		_, err = tx.ExecContext(ctx, "DELETE FROM reports WHERE vehicle=? AND id=?", v.Key, id)
+	} else {
+		err = removeReport(ctx, tx, v, id)
 	}
 	if err != nil {
 		return 0, err
@@ -107,6 +108,17 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 		return 0, err
 	}
 	return size, s.checkpoint(ctx)
+}
+
+// removeReport deletes a report with the confirmations and dashboard readings that refer to it.
+func removeReport(ctx context.Context, tx *sql.Tx, v Vehicle, id string) error {
+	for _, q := range []string{"DELETE FROM confirmations WHERE report=?", "DELETE FROM dashboards WHERE report=?"} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM reports WHERE vehicle=? AND id=?", v.Key, id)
+	return err
 }
 
 // checkpoint moves zeroed pages into the main file and truncates the WAL when no reader blocks it.

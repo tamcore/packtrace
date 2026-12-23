@@ -55,6 +55,9 @@ type recorder struct {
 	flags     flags
 	reversal  bool
 	runs      []run
+	meter     meter
+	cuts      []cut
+	lsb       map[string]float64
 }
 
 func longForm(src, header string) (*csv.Reader, error) {
@@ -75,30 +78,39 @@ func longForm(src, header string) (*csv.Reader, error) {
 	return reader, nil
 }
 
-func recording(src, header string) (Report, error) {
-	reader, err := longForm(src, header)
+func recording(src string) (Report, error) {
+	rec, err := record(src)
 	if err != nil {
 		return Report{}, err
 	}
-	rec := recorder{cur: fresh(), prev: fresh(), stamps: map[string]float64{}, lastMove: math.Inf(-1),
-		originAt: math.Inf(1)}
+	return summarize(rec.runs, steps{rec.lsb[charged], rec.lsb[discharged]})
+}
+
+// record streams a long-form CSV into runs. It keeps only the latest values and run boundaries.
+func record(src string) (*recorder, error) {
+	header, _, _ := strings.Cut(src, "\n")
+	reader, err := longForm(src, header)
+	if err != nil {
+		return nil, err
+	}
+	rec := &recorder{cur: fresh(), prev: fresh(), stamps: map[string]float64{}, lastMove: math.Inf(-1),
+		originAt: math.Inf(1), lsb: map[string]float64{}}
 	for {
 		row, err := reader.Read()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return Report{}, errors.New("malformed CSV row")
+			return nil, errors.New("malformed CSV row")
 		}
 		if err = rec.ingest(row); err != nil {
-			return Report{}, err
+			return nil, err
 		}
 	}
-	runs, err := rec.finish()
-	if err != nil {
-		return Report{}, err
+	if _, err = rec.finish(); err != nil {
+		return nil, err
 	}
-	return summarize(runs)
+	return rec, nil
 }
 
 func (r *recorder) ingest(row []string) error {
@@ -127,6 +139,7 @@ func (r *recorder) ingest(row []string) error {
 		r.cur.bad = true
 		return nil
 	}
+	r.note(key, row[2])
 	r.store(key, when, v)
 	return nil
 }
@@ -165,15 +178,20 @@ func (r *recorder) mark() mark {
 }
 
 func (r *recorder) flush() error {
+	if p, q, ok := r.power(); ok {
+		r.sample(r.group, p, q)
+	}
 	if r.pending != allKeys {
 		return nil
 	}
-	m := r.mark()
+	m, run := r.mark(), -1
 	if r.started {
 		if err := r.step(m); err != nil {
 			return err
 		}
+		run = len(r.runs) - 1
 	}
+	r.attribute(m.at, run)
 	r.started, r.last, r.pending, r.reversal = true, m, 0, false
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
@@ -211,6 +229,26 @@ func (r *recorder) step(m mark) error {
 	}
 	r.runs[len(r.runs)-1].extend(m, d, f)
 	return nil
+}
+
+// note keeps the finest step written for the channels that bound the cross-check.
+func (r *recorder) note(key, raw string) {
+	if key != voltage && key != current && key != charged && key != discharged {
+		return
+	}
+	if old, ok := r.lsb[key]; !ok || resolution(raw) < old {
+		r.lsb[key] = resolution(raw)
+	}
+}
+
+// power returns pack power and its quantization bound in kW while voltage and current are both fresh.
+func (r *recorder) power() (float64, float64, bool) {
+	v, okV := r.cur.values[voltage]
+	i, okI := r.cur.values[current]
+	if !okV || !okI || r.group-r.stamps[voltage] > holdLimit || r.group-r.stamps[current] > holdLimit {
+		return 0, 0, false
+	}
+	return v * i / 1000, (r.lsb[voltage]*math.Abs(i) + r.lsb[current]*v) / 2000, true
 }
 
 // against reports a cumulative counter sample that moves opposite to its counting direction.

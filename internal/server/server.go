@@ -40,6 +40,7 @@ func New(db *store.Store, secure bool) http.Handler {
 	m.HandleFunc("GET /reports/{id}/latest/pdf", a.show)
 	m.HandleFunc("POST /reports/{id}/intervals", a.confirm)
 	m.HandleFunc("POST /reports/{id}/name", a.rename)
+	m.HandleFunc("POST /reports/{id}/dashboard", a.dashboard)
 	m.HandleFunc("POST /open", a.open)
 	m.HandleFunc("POST /close", a.close)
 	m.HandleFunc("POST /enroll", a.enroll)
@@ -186,12 +187,12 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		e.Engine = version.Version + "@" + version.Commit
 		e.Alias += " (recalculated)"
 	}
-	if e, err = a.choose(r, v, e); err != nil {
+	if e, err = a.prepare(r, v, e, r.URL.Query().Get("interval")); err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	if !strings.HasSuffix(r.URL.Path, "/pdf") {
-		ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest}, 200)
+		ui.Render(w, a.page, a.view(r, v, e, latest), 200)
 		return
 	}
 	data, err := report.PDF(e, r.URL.Query().Get("sanitized") == "1")

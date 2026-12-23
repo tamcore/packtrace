@@ -162,6 +162,9 @@ func TestInterruptedRemoveRollsBack(t *testing.T) {
 	if err := db.Confirm(ctx, a, id, Bounds{"x", 1, 2}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.SetDashboard(ctx, a, id, Bounds{}, battery.Dashboard{Start: 90, End: 20}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	const trap = "CREATE TRIGGER interrupt BEFORE DELETE ON reports BEGIN SELECT RAISE(ABORT,'interrupted'); END"
 	if _, err := db.db.ExecContext(ctx, trap); err != nil {
 		t.Fatal(err)
@@ -171,6 +174,9 @@ func TestInterruptedRemoveRollsBack(t *testing.T) {
 	}
 	if c, err := db.Confirmed(ctx, a, id); err != nil || len(c) != 1 {
 		t.Fatal("partial delete left inconsistent state", c, err)
+	}
+	if dashboardRows(t, db, id) != 1 {
+		t.Fatal("partial delete removed dashboard readings")
 	}
 	if !hasInputs(t, db, a, id) {
 		t.Fatal("report damaged")
@@ -236,6 +242,10 @@ func TestBackupRestore(t *testing.T) {
 	srv, cli := openDB(t, dir), openDB(t, dir)
 	a, b := vehicles(t)
 	id := seed(t, srv, a, time.Now())
+	reading := battery.Dashboard{Start: 88, End: 14}
+	if err := srv.SetDashboard(ctx, a, id, Bounds{}, reading, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	out := filepath.Join(t.TempDir(), "backup.db")
 	if _, err := cli.Backup(ctx, out); err != nil {
 		t.Fatal(err)
@@ -258,6 +268,7 @@ func TestBackupRestore(t *testing.T) {
 	if !hasInputs(t, target, a, id) {
 		t.Fatal("restored report")
 	}
+	wantDashboard(t, target, a, id, Bounds{}, &reading)
 	if list, _ := target.List(ctx, b); len(list) != 0 {
 		t.Fatal("restore is not a point-in-time copy")
 	}

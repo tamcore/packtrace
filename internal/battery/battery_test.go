@@ -23,7 +23,7 @@ func TestSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if r.Kind != "Snapshot" || r.End.Cells.Count != 93 || r.End.Temps.Count != 24 ||
-		r.End.Cells.Values[17] != 0 || r.End.Nominal() != "94.8%" {
+		r.End.Cells.Values[17] != 0 || r.End.Maximum == "" {
 		t.Fatalf("%+v", r)
 	}
 	if len(r.Warnings()) < 3 || r.End.Display != "" || r.Energy != "" {
@@ -85,7 +85,7 @@ func TestFormats(t *testing.T) {
 	if err != nil || r.End.Cells.Max != 3.854 || r.End.Temps.Count != 1 || r.End.Coarse {
 		t.Fatal(r, err)
 	}
-	if r.End.Cells.Span() != 0 || r.End.Nominal() != "" {
+	if r.End.Cells.Span() != 0 || r.End.Maximum != "" {
 		t.Error("unexpected single reading")
 	}
 }

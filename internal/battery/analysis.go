@@ -39,14 +39,7 @@ type Point struct {
 	Cells, Temps                                                   Grid
 	Display, Voltage, Maximum, Stored, Distance, Charge, Discharge string
 	Bad, Conflict, Coarse, Mismatch                                bool
-}
-
-func (p Point) Nominal() string {
-	if p.Maximum == "" {
-		return ""
-	}
-	v, _ := decimal(p.Maximum)
-	return fmt.Sprintf("%.1f%%", v*100/77)
+	SoC                                                            Channels
 }
 
 func (s readings) point() Point {
@@ -56,6 +49,7 @@ func (s readings) point() Point {
 		Maximum: s.field(maximum, "%.2f", 0.001), Stored: s.field(stored, "%.2f", 0.001),
 		Distance: s.field(distance, "%.0f", 1), Charge: s.field(charged, "%.2f", 1),
 		Discharge: s.field(discharged, "%.2f", 1), Bad: s.bad, Conflict: s.conflict(),
+		SoC: Channels{s.field(display, "%.1f", 1), s.field(soc, "%.1f", 1), s.field(normal, "%.1f", 1)},
 	}
 	if p.Conflict {
 		p.Display = ""
@@ -79,9 +73,12 @@ type Report struct {
 	Energy, Projected string
 	Drawn, Returned   float64
 	CSV               bool
-	Algorithm         string     `json:",omitempty"`
-	Intervals         []Interval `json:",omitempty"`
-	Selected          int        `json:",omitempty"`
+	Algorithm         string      `json:",omitempty"`
+	Intervals         []Interval  `json:",omitempty"`
+	Selected          int         `json:",omitempty"`
+	Unresolved        bool        `json:",omitempty"`
+	Check             *CrossCheck `json:",omitempty"`
+	Manual            *Manual     `json:",omitempty"`
 }
 
 func (r Report) Warnings() []string {
@@ -105,10 +102,10 @@ func (r Report) Warnings() []string {
 	if r.CSV {
 		w = append(w, "CSV channels are polled at different times. The final readings may be asynchronous.")
 	}
-	if r.Kind == kindDischarge && r.Projected == "" {
+	if r.Kind == kindDischarge && r.Projected == "" && !r.Unresolved {
 		w = append(w, "Projection requires a discharge of at least 70 percentage points.")
 	}
-	return append(w, r.intervalWarnings()...)
+	return append(append(w, r.manualWarnings()...), r.intervalWarnings()...)
 }
 
 func (r Report) intervalWarnings() []string {
@@ -141,7 +138,7 @@ func Analyze(files []string) (Report, error) {
 		if len(files) != 1 {
 			return Report{}, errors.New("upload one CSV at a time")
 		}
-		return recording(files[0], header)
+		return recording(files[0])
 	}
 	first, err := snapshot(files[0])
 	if err != nil {
@@ -154,17 +151,24 @@ func Analyze(files []string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	if first.conflict() || last.conflict() {
+		return unresolved(first, last)
+	}
 	return interval(first, last)
 }
 
 func endpoints(a, b readings) error {
-	if !a.stamp.IsZero() && !b.stamp.IsZero() && !a.stamp.Before(b.stamp) {
-		return errors.New("choose start and end snapshots in chronological order")
-	}
 	if a.conflict() || b.conflict() {
 		return errors.New("conflicting charge readings prevent a reliable comparison")
 	}
-	for _, key := range []string{charged, discharged, display} {
+	return ordered(a, b, charged, discharged, display)
+}
+
+func ordered(a, b readings, keys ...string) error {
+	if !a.stamp.IsZero() && !b.stamp.IsZero() && !a.stamp.Before(b.stamp) {
+		return errors.New("choose start and end snapshots in chronological order")
+	}
+	for _, key := range keys {
 		_, start := a.values[key]
 		_, end := b.values[key]
 		if !start || !end {
@@ -183,29 +187,47 @@ func interval(a, b readings) (Report, error) {
 	if err := endpoints(a, b); err != nil {
 		return Report{}, err
 	}
+	r, err := measured(a, b)
+	if err != nil {
+		return Report{}, err
+	}
+	r.Kind, r.Projected, err = window(r.Drawn, r.Returned, a.values[display]-b.values[display])
+	if err != nil {
+		return Report{}, err
+	}
+	r.Energy = fmt.Sprintf("%.2f", math.Abs(r.Drawn-r.Returned))
+	return r, nil
+}
+
+func measured(a, b readings) (Report, error) {
 	start := a.point()
-	r := Report{Start: &start, End: b.point(), Kind: kindDischarge,
+	r := Report{Start: &start, End: b.point(),
 		Drawn: a.values[discharged] - b.values[discharged], Returned: b.values[charged] - a.values[charged]}
-	drop := a.values[display] - b.values[display]
-	net := r.Drawn - r.Returned
 	if r.Drawn < 0 || r.Returned < 0 {
 		return Report{}, errors.New("cumulative counter reversed or reset")
 	}
+	return r, nil
+}
+
+// window applies the charge and projection checks to one pair of charge readings.
+func window(drawn, returned, drop float64) (string, string, error) {
+	net := drawn - returned
 	if math.Abs(drop) < 1 || net*drop <= 0 || math.Abs(net) > 95 || math.Abs(net) > 1.1*math.Abs(drop)+3 {
-		return Report{}, errors.New("inconsistent energy or charge change. Use one uninterrupted session")
+		return "", "", errors.New("inconsistent energy or charge change. Use one uninterrupted session")
+	}
+	kind := kindDischarge
+	if drop < 0 {
+		kind = kindRecharge
+	}
+	if math.Abs(drop) < 70 {
+		return kind, "", nil
+	}
+	v := 100 * net / drop
+	if v < 15 || v > 90 {
+		return "", "", errors.New("implausible projection for this pack. Verify counters")
 	}
 	if drop < 0 {
-		r.Kind = kindRecharge
+		return kind, "", nil
 	}
-	r.Energy = fmt.Sprintf("%.2f", math.Abs(net))
-	if math.Abs(drop) >= 70 {
-		v := 100 * net / drop
-		if v < 15 || v > 90 {
-			return Report{}, errors.New("implausible projection for this pack. Verify counters")
-		}
-		if drop > 0 {
-			r.Projected = fmt.Sprintf("%.1f", v)
-		}
-	}
-	return r, nil
+	return kind, fmt.Sprintf("%.1f", v), nil
 }
