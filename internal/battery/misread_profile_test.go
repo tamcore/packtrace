@@ -1,6 +1,7 @@
 package battery
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -175,4 +176,62 @@ func TestInvalidKeyReadingBesideMisreadCharge(t *testing.T) {
 			t.Error("accepted for a known vehicle")
 		}
 	}
+}
+
+// chargeThenPark adds 15 minutes at rest to the charge with Ah counters.
+func chargeThenPark(t *testing.T) string {
+	t.Helper()
+	src := strings.TrimSpace(sample(t, "charge.csv")) + "\n"
+	for i := range 15 {
+		for _, row := range []string{display + ";51.2;%", charged + ";2024.00;kWh", discharged + ";-1800.00;kWh",
+			ampsIn + ";5060.00;Ah", ampsOut + ";-4500.00;Ah", distance + ";12000;km", voltage + ";400.0;V", current + ";0.0;A"} {
+			src += fmt.Sprintf("%d;%s\n", 2460+60*i, row)
+		}
+	}
+	return src
+}
+
+// Both versions of the shipped variant bring the same net capacity. Version 2 also compares the Ah counters.
+func TestCrossChecksBesideMisreadCharge(t *testing.T) {
+	const want = "consistent, 100% covered"
+	verdict := func(c *CrossCheck) string {
+		if c == nil {
+			return ""
+		}
+		return fmt.Sprintf("%s, %.0f%% covered", c.Status, c.Coverage)
+	}
+	clean := chargeThenPark(t)
+	for version, ah := range map[int]string{1: "", 2: want} {
+		p, err := Shipped.Apply(Ref{enyaq, version}, Detected)
+		if err != nil || p.size() != 77 {
+			t.Fatal(p, err)
+		}
+		for at, end := range map[int]float64{1140: 2400, 2400: 2460} {
+			for _, form := range layouts(spoil(t, clean, at)) {
+				r, err := Shipped.Analyze([]string{form}, p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				iv := r.Intervals[0]
+				if len(r.Misread) != 1 || iv.Status != Accepted || iv.To != end || r.Energy != "24.00" {
+					t.Errorf("version %d, %d s: %q %+v", version, at, r.Misread, iv)
+				}
+				if verdict(r.Check) != want || verdict(r.ChargeCheck) != ah {
+					t.Errorf("version %d, %d s: %+v %+v", version, at, r.Check, r.ChargeCheck)
+				}
+			}
+		}
+	}
+}
+
+// spoil sets the displayed charge at one time to 5%.
+func spoil(t *testing.T, src string, at int) string {
+	t.Helper()
+	head := fmt.Sprintf("\n%d;%s;", at, display)
+	before, after, ok := strings.Cut(src, head)
+	_, rest, found := strings.Cut(after, ";")
+	if !ok || !found {
+		t.Fatal("no charge at", at)
+	}
+	return before + head + "5.0;" + rest
 }
