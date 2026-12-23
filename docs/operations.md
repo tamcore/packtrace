@@ -1,0 +1,74 @@
+# Operator data lifecycle
+
+Original exports can contain GPS coordinates, the VIN, timestamps and other driver data. The `packtrace` binary has operator-only subcommands to inspect, back up, restore and delete this data. The web UI has no destructive action, and no route serves the raw uploads. A person who only knows a VIN cannot download them.
+
+Every command takes `--data DIR` (default `data`). Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown.
+
+## Counts and size by age
+
+```sh
+packtrace stats --data ./data
+```
+
+```text
+Imported        Reports  With inputs  Input bytes  Result bytes
+under 30 days   4        4            51200        18400
+30 to 90 days   0        0            0            0
+90 to 365 days  2        1            12800        9200
+over 365 days   0        0            0            0
+```
+
+`With inputs` counts reports that still have their original files and can be recalculated.
+
+## Retention
+
+Retention is off by default. Nothing expires until you run the command. Schedule it yourself, for example as a cron job or a Kubernetes CronJob, if you need a fixed period.
+
+```sh
+packtrace retention --data ./data --older-than 180d          # dry run
+packtrace retention --data ./data --older-than 180d --yes    # apply
+```
+
+`--older-than` takes days (`180d`) or a Go duration (`4320h`). Retention removes only the original inputs of reports imported before the cutoff. The saved analysis, the PDF and the history entry stay. The report page then hides **Recalculate**, shows a note that the inputs were removed, and the history marks the entry `inputs removed`. A recalculation request returns HTTP 410.
+
+## Delete a report or its sources
+
+List the reports of one vehicle, then delete with an explicit scope:
+
+```sh
+packtrace delete --data ./data --vin TEST0000000000001
+packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --scope sources        # dry run
+packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --scope sources --yes  # inputs only
+packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --yes                  # whole report
+```
+
+`--scope report` (default) deletes the report, its original inputs and its interval confirmations. `--scope sources` deletes only the original inputs and keeps the report, like retention. The command matches the full VIN digest and the report ID together. A report of another vehicle with the same last four characters is reported as not found and stays unchanged. Each deletion runs in one transaction. An interrupted run changes nothing.
+
+## Backup
+
+```sh
+packtrace backup --data ./data --out ./packtrace-backup.db
+```
+
+The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a supported schema version and a recalculation of up to three recent reports from their stored inputs. A failed verification deletes the file.
+
+The backup contains original inputs, password hashes, active sessions and the full VIN of each session. Encrypt it and restrict access. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
+
+## Restore
+
+```sh
+packtrace restore --data ./data --from ./packtrace-backup.db         # verify only
+packtrace restore --data ./data --from ./packtrace-backup.db --yes   # replace
+```
+
+Stop the server before you use `--yes`. The command verifies the backup, copies it over the live database with the SQLite backup API, upgrades an older schema and verifies the result again. Restore does not accept a backup from a newer release. The restore brings back the passwords and sessions that were valid at backup time.
+
+## WAL limitations
+
+The database runs in WAL mode. Committed data can be in `packtrace.db-wal` and not yet in `packtrace.db`. Never copy only `packtrace.db` from a running server. Use `packtrace backup`, or stop the server and copy the whole directory. Avoid network filesystems.
+
+Deletion and retention zero freed pages (`secure_delete`) and then try to truncate the WAL. A reader in the running server can delay the truncation until its next checkpoint. Filesystem snapshots, older backups and freed disk blocks can still hold earlier content. Use encrypted storage if that matters.
+
+## Sanitized PDF
+
+Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the VIN suffix, the import date and the odometer, and sets the PDF document dates to a fixed epoch. Measured values, warnings and their explanation stay. Coordinates are never rendered in any PDF.
