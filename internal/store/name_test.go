@@ -29,7 +29,7 @@ func nameAfterUpgrade(t *testing.T, db *Store, a Vehicle, id string) {
 	if err != nil || e.Name != "" || e.Label() != kindRecording {
 		t.Fatal("upgraded report not unnamed", e, err)
 	}
-	if err = db.Rename(t.Context(), a, id, tripName); err != nil {
+	if err = db.Rename(t.Context(), session(t, db, a), a, time.Now(), id, tripName); err != nil {
 		t.Fatal(err)
 	}
 	if list, err := db.List(t.Context(), a); err != nil || len(list) != 1 || list[0].Name != tripName {
@@ -52,10 +52,10 @@ func TestRename(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Name != tripName || list[0].Label() != tripName {
 		t.Fatal("name missing from history", list, err)
 	}
-	if err = db.Rename(ctx, b, id, "Stolen"); !errors.Is(err, sql.ErrNoRows) {
+	if err = db.Rename(ctx, session(t, db, b), b, time.Now(), id, "Stolen"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("renamed another vehicle's report", err)
 	}
-	if err = db.Rename(ctx, a, id, ""); err != nil {
+	if err = db.Rename(ctx, session(t, db, a), a, time.Now(), id, ""); err != nil {
 		t.Fatal(err)
 	}
 	e, raw, err := db.Get(ctx, a, id, true)
@@ -65,7 +65,7 @@ func TestRename(t *testing.T) {
 	if result(t, db, id) != before {
 		t.Fatal("original analysis changed")
 	}
-	if err = db.Rename(ctx, a, id, strings.Repeat("x", 81)); err == nil {
+	if err = db.Rename(ctx, session(t, db, a), a, time.Now(), id, strings.Repeat("x", 81)); err == nil {
 		t.Fatal("stored an over-long name")
 	}
 }

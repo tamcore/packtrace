@@ -19,7 +19,7 @@ func TestRememberedOldVersionUsesNewest(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	v, _ := store.VehicleFor(testVIN)
-	if err := db.Remember(t.Context(), v, firstVersion, time.Now()); err != nil {
+	if err := db.Remember(t.Context(), c.Value, v, time.Now(), firstVersion); err != nil {
 		t.Fatal(err)
 	}
 	home := page(t, h, c, "/")

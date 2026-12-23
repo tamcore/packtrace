@@ -216,13 +216,8 @@ func (a appServer) password(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	token, err := a.db.SetPassword(r.Context(), v, hash, next, time.Now())
-	if errors.Is(err, store.ErrDenied) {
-		a.history(w, r, v, "The password changed in another session. Try again.", http.StatusConflict)
-		return
-	}
-	if err != nil {
-		http.Error(w, "Cannot change password", 500)
+	token, err := a.db.SetPassword(r.Context(), session(r), v, time.Now(), hash, next)
+	if writeFailed(w, err, "Cannot change password") {
 		return
 	}
 	a.waiting.dropVehicle(v.Key)

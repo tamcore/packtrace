@@ -212,7 +212,11 @@ func TestPreferenceNeedsDatabase(t *testing.T) {
 	}
 	a := newApp(db, false, battery.Shipped)
 	v, _ := store.VehicleFor(testVIN)
-	if err = db.Remember(t.Context(), v, battery.Shipped.Default, time.Now()); err != nil || db.Close() != nil {
+	token, err := db.Unlock(t.Context(), v, "", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Remember(t.Context(), token, v, time.Now(), battery.Shipped.Default); err != nil || db.Close() != nil {
 		t.Fatal(err)
 	}
 	if _, err = a.choice(t.Context(), v); err == nil {

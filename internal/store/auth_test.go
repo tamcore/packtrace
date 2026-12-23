@@ -123,16 +123,16 @@ func TestSetPassword(t *testing.T) {
 	code, _ := db.IssueSetupCode(ctx, a, now)
 	first := HashPassword("first")
 	before, _ := db.Enroll(ctx, a, code, first, now)
-	if _, err := db.SetPassword(ctx, a, HashPassword("first"), "", now); !errors.Is(err, ErrDenied) {
+	if _, err := db.SetPassword(ctx, before, a, now, HashPassword("first"), ""); !errors.Is(err, ErrDenied) {
 		t.Fatal("stale credential accepted")
 	}
 	second := HashPassword("second")
-	changed, err := db.SetPassword(ctx, a, first, second, now)
+	changed, err := db.SetPassword(ctx, before, a, now, first, second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertSessions(t, db, now, map[string]bool{before: false, changed: true})
-	removed, err := db.SetPassword(ctx, a, second, "", now)
+	removed, err := db.SetPassword(ctx, changed, a, now, second, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,19 +186,20 @@ func TestSetPasswordInvalidatesSetupCodes(t *testing.T) {
 		b, _ := VehicleFor("TEST0000000010001")
 		first := HashPassword("first")
 		code, _ := db.IssueSetupCode(ctx, a, now)
-		if _, err := db.Enroll(ctx, a, code, first, now); err != nil {
+		token, err := db.Enroll(ctx, a, code, first, now)
+		if err != nil {
 			t.Fatal(err)
 		}
 		pending, _ := db.IssueSetupCode(ctx, a, now)
 		other, _ := db.IssueSetupCode(ctx, b, now)
-		if _, err := db.SetPassword(ctx, a, HashPassword("wrong"), "", now); !errors.Is(err, ErrDenied) {
+		if _, err := db.SetPassword(ctx, token, a, now, HashPassword("wrong"), ""); !errors.Is(err, ErrDenied) {
 			t.Fatal("wrong credential accepted", err)
 		}
 		if ok, err := db.SetupCodeValid(ctx, a, pending, now); !ok || err != nil {
 			t.Fatal("failed change consumed setup code", err)
 		}
 		next := map[bool]string{false: HashPassword("second"), true: ""}[removal]
-		if _, err := db.SetPassword(ctx, a, first, next, now); err != nil {
+		if _, err := db.SetPassword(ctx, token, a, now, first, next); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Enroll(ctx, a, pending, HashPassword("x"), now); !errors.Is(err, ErrDenied) {

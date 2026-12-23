@@ -176,10 +176,11 @@ func TestOlderAlgorithmKeepsUserInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := store.Bounds{Algorithm: r.Algorithm, From: r.Intervals[0].From, To: r.Intervals[0].To}
-	if err = db.Confirm(t.Context(), v, id, old, time.Now()); err != nil {
+	if err = db.Confirm(t.Context(), c.Value, v, time.Now(), id, old); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.SetDashboard(t.Context(), v, id, old, battery.Dashboard{Start: 80, End: 64.5}, time.Now()); err != nil {
+	reading := battery.Dashboard{Start: 80, End: 64.5}
+	if err = db.SetDashboard(t.Context(), c.Value, v, time.Now(), id, old, reading); err != nil {
 		t.Fatal(err)
 	}
 	contains(t, check(t, h, visit("/reports/"+id+"?interval=0", c), 200).Body.String(), "Confirmed by the user",

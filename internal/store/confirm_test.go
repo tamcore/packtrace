@@ -28,11 +28,11 @@ func TestConfirm(t *testing.T) {
 	}
 	want := Bounds{battery.Algorithm, 0, 900.5}
 	for range 2 {
-		if err = db.Confirm(ctx, a, id, want, time.Unix(43, 0)); err != nil {
+		if err = db.Confirm(ctx, session(t, db, a), a, time.Unix(43, 0), id, want); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err = db.Confirm(ctx, b, id, want, time.Unix(43, 0)); !errors.Is(err, sql.ErrNoRows) {
+	if err = db.Confirm(ctx, session(t, db, b), b, time.Unix(43, 0), id, want); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("confirmed another vehicle's report", err)
 	}
 	got, err := db.Confirmed(ctx, a, id)
@@ -117,11 +117,12 @@ func TestUpgradePreservesData(t *testing.T) {
 				t.Fatal("protection changed by upgrade", from, err)
 			}
 			want := Bounds{battery.Algorithm, 0, 900.5}
-			if err = db.Confirm(ctx, a, id, want, time.Unix(43, 0)); err != nil {
+			if err = db.Confirm(ctx, session(t, db, a), a, time.Unix(43, 0), id, want); err != nil {
 				t.Fatal(err)
 			}
 			reading := battery.Dashboard{Start: 97.5, End: 11}
-			if err = db.SetDashboard(ctx, a, id, want, reading, time.Unix(44, 0)); err != nil || db.Close() != nil {
+			err = db.SetDashboard(ctx, session(t, db, a), a, time.Unix(44, 0), id, want, reading)
+			if err != nil || db.Close() != nil {
 				t.Fatal(err)
 			}
 			db = openDB(t, dir)

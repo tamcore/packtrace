@@ -137,13 +137,13 @@ func TestVisitorsCannotFillWaitingRoom(t *testing.T) {
 // The password changes after the check and before the save.
 func TestDropRechecksAuthorization(t *testing.T) {
 	h, db := app(t)
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
+	owner := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
 	c, id := parked(t, h, native(t).BRC())
 	v, _ := store.VehicleFor(testVIN)
 	original := verifyPassword
 	t.Cleanup(func() { verifyPassword = original })
 	verifyPassword = func(hash, pw string) bool {
-		if _, err := db.SetPassword(t.Context(), v, hash, "changed", time.Now()); err != nil {
+		if _, err := db.SetPassword(t.Context(), owner.Value, v, time.Now(), hash, "changed"); err != nil {
 			t.Error(err)
 		}
 		return original(hash, pw)

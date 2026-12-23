@@ -81,8 +81,8 @@ func (a appServer) dashboard(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Dashboard readings rejected: "+res.Manual.Reason+".", http.StatusUnprocessableEntity)
 		return
 	}
-	if err = a.db.SetDashboard(r.Context(), v, e.ID, selection(e), d, time.Now()); err != nil {
-		http.Error(w, "Could not save dashboard readings", 500)
+	err = a.db.SetDashboard(r.Context(), session(r), v, time.Now(), e.ID, selection(e), d)
+	if writeFailed(w, err, "Could not save dashboard readings") {
 		return
 	}
 	back(w, r, e.ID, n)
