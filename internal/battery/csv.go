@@ -1,7 +1,6 @@
 package battery
 
 import (
-	"encoding/csv"
 	"errors"
 	"io"
 	"maps"
@@ -21,6 +20,8 @@ const (
 
 // keySignals form one epoch once each has a fresh sample.
 var keySignals = [...]Signal{SoCDisplay, ChargedEnergy, DischargedEnergy}
+
+var errOrder = errors.New("expected increasing elapsed seconds")
 
 const allKeys = 1<<len(keySignals) - 1
 
@@ -49,6 +50,7 @@ type recorder struct {
 	origin    [len(keySignals)]float64
 	originAt  float64
 	pending   uint8
+	clock     dayClock
 	group     float64
 	started   bool
 	last      mark
@@ -61,24 +63,6 @@ type recorder struct {
 	lsb       map[Signal]float64
 }
 
-func longForm(src, header string) (*csv.Reader, error) {
-	reader := csv.NewReader(strings.NewReader(src))
-	if strings.Count(header, ";") > strings.Count(header, ",") {
-		reader.Comma = ';'
-	}
-	reader.ReuseRecord = true
-	cols, err := reader.Read()
-	if err != nil || len(cols) < 4 {
-		return nil, errors.New("invalid CSV header")
-	}
-	for i, want := range []string{"SECONDS", "PID", "VALUE", "UNITS"} {
-		if !strings.EqualFold(strings.TrimSpace(cols[i]), want) {
-			return nil, errors.New("expected SECONDS, PID, VALUE, UNITS")
-		}
-	}
-	return reader, nil
-}
-
 func recording(src string, p *profile) (Report, error) {
 	rec, err := record(src, p)
 	if err != nil {
@@ -89,10 +73,10 @@ func recording(src string, p *profile) (Report, error) {
 	return report, err
 }
 
-// record streams a long-form CSV into runs. It keeps only the latest values and run boundaries.
+// record streams a CSV recording into runs. It keeps only the latest values and run boundaries.
 func record(src string, p *profile) (*recorder, error) {
 	header, _, _ := strings.Cut(src, "\n")
-	reader, err := longForm(src, header)
+	reader, samples, err := layout(src, header, p)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +90,7 @@ func record(src string, p *profile) (*recorder, error) {
 		if err != nil {
 			return nil, errors.New("malformed CSV row")
 		}
-		if err = rec.ingest(row); err != nil {
+		if err = samples(rec, row); err != nil {
 			return nil, err
 		}
 	}
@@ -116,16 +100,19 @@ func record(src string, p *profile) (*recorder, error) {
 	return rec, nil
 }
 
-func (r *recorder) ingest(row []string) error {
-	name := squash(row[1])
-	rule, ok := r.cur.rules[name]
-	if !ok || r.cur.exceeds(rule, row[2], row[3]) {
+// ingest drops channels beyond the declared count before it reads their time, so they never move the clock.
+func (r *recorder) ingest(e entry, parse func(string) (float64, error)) error {
+	if r.cur.exceeds(e.rule, e.value, e.unit) {
 		return nil
 	}
-	key := rule.signal
-	when, valid := decimal(row[0])
-	if !valid || when < r.group {
-		return errors.New("expected increasing elapsed seconds")
+	key := e.rule.signal
+	at, err := parse(e.time)
+	if err != nil {
+		return err
+	}
+	when, valid := r.clock.elapsed(at)
+	if !valid {
+		return errOrder
 	}
 	if when > maxElapsed {
 		return errors.New("elapsed seconds exceed one year. Split the recording")
@@ -136,7 +123,7 @@ func (r *recorder) ingest(row []string) error {
 		}
 		r.group = when
 	}
-	v, valid := rule.decode(row[2], row[3])
+	v, valid := e.rule.decode(e.value, e.unit)
 	if !valid {
 		if slices.Contains(keySignals[:], key) {
 			return errors.New("invalid charge or counter reading")
@@ -144,11 +131,11 @@ func (r *recorder) ingest(row []string) error {
 		r.cur.bad = true
 		return nil
 	}
-	if old, seen := r.names[key]; seen && old != name {
+	if old, seen := r.names[key]; seen && old != e.name {
 		return errors.New("two source names for one signal. Export only one of them")
 	}
-	r.names[key] = name
-	r.note(key, resolution(row[2])*units[unitName(row[3])].scale)
+	r.names[key] = e.name
+	r.note(key, resolution(e.value)*units[unitName(e.unit)].scale)
 	r.store(key, when, v)
 	return nil
 }

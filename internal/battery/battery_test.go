@@ -93,6 +93,10 @@ func TestFormats(t *testing.T) {
 func FuzzAnalyze(f *testing.F) {
 	f.Add("SECONDS;PID;VALUE;UNITS")
 	f.Add(display + ": 58 %")
+	night := shift(epochs([]float64{0, 80, 2000, -3000, 1000}, []float64{60, 70, 2000, -3008, 1010}), daySeconds-30, true)
+	f.Add(night)
+	f.Add(widen(night, ","))
+	f.Add(widen(night, ";"))
 	f.Fuzz(func(t *testing.T, s string) {
 		r, err := Analyze([]string{s})
 		if err == nil && (r.End.Cells.Count > 96 || r.End.Temps.Count > 24) {
