@@ -85,38 +85,6 @@ func TestTestsBelongToOneVehicle(t *testing.T) {
 	wantTests(t, db, a, workshop("2026-05-01"))
 }
 
-func TestEveryWriteNeedsALiveSession(t *testing.T) {
-	ctx, now := t.Context(), time.Now()
-	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
-	id := enter(t, db, a, workshop("2026-05-01"))
-	closed, other := session(t, db, a), session(t, db, b)
-	if err := db.Lock(ctx, closed); err != nil {
-		t.Fatal(err)
-	}
-	// This comes last, because opening a vehicle removes expired sessions.
-	expired, err := db.Unlock(ctx, a, "", now.Add(-TTL))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, token := range map[string]string{"closed": closed, "other vehicle": other, "expired": expired,
-		"unknown": "x", "none": ""} {
-		if _, err := db.AddTest(ctx, token, a, now, workshop("2026-05-02")); !errors.Is(err, ErrDenied) {
-			t.Errorf("%s: added, %v", name, err)
-		}
-		if err := db.UpdateTest(ctx, token, a, now, id, 1, workshop("2026-05-02")); !errors.Is(err, ErrDenied) {
-			t.Errorf("%s: changed, %v", name, err)
-		}
-		if err := db.RemoveTest(ctx, token, a, now, id, 1); !errors.Is(err, ErrDenied) {
-			t.Errorf("%s: deleted, %v", name, err)
-		}
-	}
-	wantTests(t, db, a, workshop("2026-05-01"))
-	if e, err := db.Test(ctx, a, id); err != nil || e.Revision != 1 {
-		t.Error("revision changed", e, err)
-	}
-}
-
 func TestStaleRevisionChangesNothing(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())

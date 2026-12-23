@@ -46,10 +46,10 @@ func live(t *testing.T) (*Store, func()) {
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	id := seed(t, db, a, time.Now())
-	if err := db.Remember(ctx, a, assumed(t).Variant, time.Now()); err != nil {
+	if err := db.Remember(ctx, session(t, db, a), a, time.Now(), assumed(t).Variant); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.Rename(ctx, a, id, tripName); err != nil {
+	if err := db.Rename(ctx, session(t, db, a), a, time.Now(), id, tripName); err != nil {
 		t.Fatal(err)
 	}
 	code, err := db.IssueSetupCode(ctx, a, time.Now())

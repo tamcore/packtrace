@@ -85,9 +85,9 @@ func (a appServer) confirm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The report changed. Reload and confirm again.", http.StatusConflict)
 		return
 	}
-	if err = a.db.Confirm(r.Context(), v, id, store.Bounds{Algorithm: e.Algorithm, From: iv.From, To: iv.To},
-		time.Now()); err != nil {
-		http.Error(w, "Could not save confirmation", 500)
+	err = a.db.Confirm(r.Context(), session(r), v, time.Now(), id,
+		store.Bounds{Algorithm: e.Algorithm, From: iv.From, To: iv.To})
+	if writeFailed(w, err, "Could not save confirmation") {
 		return
 	}
 	back(w, r, id, n)

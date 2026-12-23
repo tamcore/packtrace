@@ -83,7 +83,7 @@ func forget(ctx context.Context, db *store.Store, v store.Vehicle, yes bool, out
 			"Repeat with --yes to apply.\n", ref)
 		return 0
 	}
-	if _, err = db.Forget(ctx, v); err != nil {
+	if _, err = db.RemovePreference(ctx, v); err != nil {
 		return fail(errw, "cannot forget the remembered profile", err)
 	}
 	_, _ = fmt.Fprintf(out, "Forgot the remembered profile %s. Reports stay.\n", ref)

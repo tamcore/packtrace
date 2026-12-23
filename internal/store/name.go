@@ -3,18 +3,14 @@ package store
 import (
 	"context"
 	"database/sql"
+	"time"
 )
 
 func nullable(name string) sql.NullString { return sql.NullString{String: name, Valid: name != ""} }
 
-// Rename sets or, with an empty name, clears the owner's label. Result and source columns stay untouched.
-func (s *Store) Rename(ctx context.Context, v Vehicle, id, name string) error {
-	res, err := s.db.ExecContext(ctx, "UPDATE reports SET name=? WHERE id=? AND vehicle=?", nullable(name), id, v.Key)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
+// Rename sets or, with an empty name, clears the owner's label in a live session. Result and source columns stay
+// untouched.
+func (s *Store) Rename(ctx context.Context, token string, v Vehicle, now time.Time, id, name string) error {
+	const query = "UPDATE reports SET name=? WHERE id=? AND vehicle=?"
+	return s.writeReport(ctx, token, v, now, query, nullable(name), id, v.Key)
 }

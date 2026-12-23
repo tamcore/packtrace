@@ -64,7 +64,7 @@ func TestPreferenceChangeKeepsReports(t *testing.T) {
 	packA, packB := pack("synthetic-a", 50, battery.Confirmed), pack("synthetic-b", 0, battery.Confirmed)
 	r := battery.Report{Kind: kindRecording}
 	wantPreference(t, db, a, nil)
-	if err := db.Remember(ctx, a, packA.Variant, time.Now()); err != nil {
+	if err := db.Remember(ctx, session(t, db, a), a, time.Now(), packA.Variant); err != nil {
 		t.Fatal(err)
 	}
 	first, err := db.Save(ctx, a, time.Unix(42, 0), r, packA, []string{"\xef\xbb\xbfa\r\n", "b\n\x00"}, "")
@@ -72,7 +72,7 @@ func TestPreferenceChangeKeepsReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := stored(t, db, first)
-	if err = db.Remember(ctx, a, packB.Variant, time.Now()); err != nil {
+	if err = db.Remember(ctx, session(t, db, a), a, time.Now(), packB.Variant); err != nil {
 		t.Fatal(err)
 	}
 	second, err := db.Save(ctx, a, time.Unix(43, 0), r, packB, rawPair(), "")
@@ -84,10 +84,10 @@ func TestPreferenceChangeKeepsReports(t *testing.T) {
 	wantProfile(t, db, a, second, packB)
 	wantPreference(t, db, a, &packB.Variant)
 	wantPreference(t, db, b, nil)
-	if found, err := db.Forget(ctx, b); err != nil || found {
+	if found, err := db.RemovePreference(ctx, b); err != nil || found {
 		t.Fatal("cleared a preference of another vehicle", found, err)
 	}
-	if found, err := db.Forget(ctx, a); err != nil || !found {
+	if found, err := db.RemovePreference(ctx, a); err != nil || !found {
 		t.Fatal(found, err)
 	}
 	wantPreference(t, db, a, nil)
@@ -127,7 +127,7 @@ func TestRemoveHandlesProfiles(t *testing.T) {
 	ref := assumed(t).Variant
 	first, last, other := seed(t, db, a, time.Now()), seed(t, db, a, time.Now()), seed(t, db, b, time.Now())
 	for _, v := range []Vehicle{a, b} {
-		if err := db.Remember(ctx, v, ref, time.Now()); err != nil {
+		if err := db.Remember(ctx, session(t, db, v), v, time.Now(), ref); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -164,7 +164,7 @@ func TestBackupKeepsProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	seed(t, db, b, time.Now())
-	if err = db.Remember(ctx, a, newer.Variant, time.Now()); err != nil {
+	if err = db.Remember(ctx, session(t, db, a), a, time.Now(), newer.Variant); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "backup.db")

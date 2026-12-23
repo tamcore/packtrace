@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/tamcore/packtrace/internal/report"
 )
@@ -19,13 +20,12 @@ func (a appServer) rename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	err = a.db.Rename(r.Context(), v, id, name)
+	err = a.db.Rename(r.Context(), session(r), v, time.Now(), id, name)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, r)
 		return
 	}
-	if err != nil {
-		http.Error(w, "Could not rename report", 500)
+	if writeFailed(w, err, "Could not rename report") {
 		return
 	}
 	http.Redirect(w, r, "/reports/"+id, http.StatusSeeOther)

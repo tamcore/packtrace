@@ -117,7 +117,7 @@ func TestRemoveIsolatedBySuffix(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, b := vehicles(t)
 	idA, idB := seed(t, db, a, time.Now()), seed(t, db, b, time.Now())
-	if err := db.Confirm(ctx, b, idB, Bounds{"x", 1, 2}, time.Now()); err != nil {
+	if err := db.Confirm(ctx, session(t, db, b), b, time.Now(), idB, Bounds{"x", 1, 2}); err != nil {
 		t.Fatal(err)
 	}
 	for _, scope := range []Scope{ScopeReport, ScopeSources} {
@@ -159,10 +159,11 @@ func TestInterruptedRemoveRollsBack(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	id := seed(t, db, a, time.Now())
-	if err := db.Confirm(ctx, a, id, Bounds{"x", 1, 2}, time.Now()); err != nil {
+	if err := db.Confirm(ctx, session(t, db, a), a, time.Now(), id, Bounds{"x", 1, 2}); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetDashboard(ctx, a, id, Bounds{}, battery.Dashboard{Start: 90, End: 20}, time.Now()); err != nil {
+	reading := battery.Dashboard{Start: 90, End: 20}
+	if err := db.SetDashboard(ctx, session(t, db, a), a, time.Now(), id, Bounds{}, reading); err != nil {
 		t.Fatal(err)
 	}
 	const trap = "CREATE TRIGGER interrupt BEFORE DELETE ON reports BEGIN SELECT RAISE(ABORT,'interrupted'); END"
@@ -243,7 +244,7 @@ func TestBackupRestore(t *testing.T) {
 	a, b := vehicles(t)
 	id := seed(t, srv, a, time.Now())
 	reading := battery.Dashboard{Start: 88, End: 14}
-	if err := srv.SetDashboard(ctx, a, id, Bounds{}, reading, time.Now()); err != nil {
+	if err := srv.SetDashboard(ctx, session(t, srv, a), a, time.Now(), id, Bounds{}, reading); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "backup.db")

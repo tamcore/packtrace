@@ -212,7 +212,7 @@ func TestDashboardReadingsWithoutEnergy(t *testing.T) {
 	e, _ := entry(t, db, path)
 	v, _ := store.VehicleFor(testVIN)
 	d := battery.Dashboard{Start: 100, End: 12}
-	if err := db.SetDashboard(t.Context(), v, e.ID, store.Bounds{}, d, time.Now()); err != nil {
+	if err := db.SetDashboard(t.Context(), c.Value, v, time.Now(), e.ID, store.Bounds{}, d); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{path, path + "/latest"} {

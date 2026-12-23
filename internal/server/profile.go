@@ -56,20 +56,19 @@ func (a appServer) prefer(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch r.PostForm.Get("action") {
 	case "clear":
-		_, err = a.db.Forget(r.Context(), v)
+		err = a.db.Forget(r.Context(), session(r), v, time.Now())
 	case "remember":
 		chosen, known := a.profiles.Find(r.PostForm.Get("profile"))
 		if !known {
 			a.history(w, r, v, "This profile is not available. Nothing changed.", http.StatusUnprocessableEntity)
 			return
 		}
-		err = a.db.Remember(r.Context(), v, chosen.Ref, time.Now())
+		err = a.db.Remember(r.Context(), session(r), v, time.Now(), chosen.Ref)
 	default:
 		http.Error(w, "Invalid request", 400)
 		return
 	}
-	if err != nil {
-		http.Error(w, "Could not save the profile preference", 500)
+	if writeFailed(w, err, "Could not save the profile preference") {
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)

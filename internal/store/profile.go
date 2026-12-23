@@ -50,16 +50,32 @@ func (s *Store) Preference(ctx context.Context, v Vehicle) (*battery.Ref, error)
 	return &r, nil
 }
 
-// Remember sets the variant for future imports of v. Stored reports keep their own profile.
-func (s *Store) Remember(ctx context.Context, v Vehicle, r battery.Ref, now time.Time) error {
-	_, err := s.db.ExecContext(ctx, "INSERT OR REPLACE INTO profile_preferences VALUES(?,?,?,?)",
-		v.Key, r.ID, r.Version, now.UnixNano())
-	return err
+// Remember sets the variant for future imports of v in a live session. Stored reports keep their own profile.
+func (s *Store) Remember(ctx context.Context, token string, v Vehicle, now time.Time, r battery.Ref) error {
+	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT OR REPLACE INTO profile_preferences VALUES(?,?,?,?)",
+			v.Key, r.ID, r.Version, now.UnixNano())
+		return err
+	})
 }
 
-// Forget clears the preference of v and reports whether there was one.
-func (s *Store) Forget(ctx context.Context, v Vehicle) (bool, error) {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM profile_preferences WHERE vehicle=?", v.Key)
+const forget = "DELETE FROM profile_preferences WHERE vehicle=?"
+
+// Forget clears the preference of v in a live session.
+func (s *Store) Forget(ctx context.Context, token string, v Vehicle, now time.Time) error {
+	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, forget, v.Key)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return s.checkpoint(ctx)
+}
+
+// RemovePreference is for the operator, who has no session. It reports whether there was a preference.
+func (s *Store) RemovePreference(ctx context.Context, v Vehicle) (bool, error) {
+	res, err := s.db.ExecContext(ctx, forget, v.Key)
 	if err != nil {
 		return false, err
 	}

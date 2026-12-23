@@ -1,0 +1,281 @@
+package server
+
+import (
+	"database/sql"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tamcore/packtrace/internal/store"
+)
+
+// webWrites has a valid request for every route that changes the stored data of an open vehicle. A name after "#"
+// is a second case of the same route.
+var webWrites = map[string]func(*testing.T, http.Handler, *store.Store) *http.Request{
+	"POST /reports": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		return upload(t, login(t, h, testVIN), fixture(t, startFile))
+	},
+	"POST /import": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		check(t, h, uploadAs(t, c, askFirst, fixture(t, startFile)), 303)
+		id := importID.FindStringSubmatch(page(t, h, c, reviewPath))
+		return answer(c, id[1], saveAction, defaultProfile)
+	},
+	"POST /reports/{id}/name": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		return rename(c, imported(t, h, c, fixture(t, startFile)), tripName)
+	},
+	"POST /reports/{id}/intervals": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		return confirmForm(c, imported(t, h, c, fixture(t, "duplicates.csv"))+"/intervals", bounds(t, "false"))
+	},
+	"POST /reports/{id}/dashboard": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		files := upload(t, c, fixture(t, "conflict-start.txt"), fixture(t, "conflict-end.txt"))
+		path := check(t, h, files, 303).Header().Get("Location")
+		return confirmForm(c, path+"/dashboard", dashboardForm("100", "12"))
+	},
+	"POST /profile#remember": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		return prefer(login(t, h, testVIN), "remember", defaultProfile)
+	},
+	"POST /profile#clear": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		check(t, h, prefer(c, "remember", defaultProfile), 303)
+		return prefer(c, "clear", "")
+	},
+	"POST /tests": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		return confirmForm(login(t, h, testVIN), testsPath, matchingForm())
+	},
+	"POST /tests/{id}": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		return confirmForm(c, entered(t, h, c, minimal()), revised(matchingForm(), "1"))
+	},
+	"POST /tests/{id}/delete": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		return confirmForm(c, entered(t, h, c, minimal())+"/delete", revised(url.Values{}, "1"))
+	},
+	"POST /password#change": func(t *testing.T, h http.Handler, db *store.Store) *http.Request {
+		const next = "another synthetic passphrase"
+		return post("/password", url.Values{fieldCurrent: {password}, fieldNew: {next}, fieldRepeat: {next}},
+			enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303))
+	},
+	"POST /password#remove": func(t *testing.T, h http.Handler, db *store.Store) *http.Request {
+		return post("/password", url.Values{fieldCurrent: {password}, fieldAction: {"remove"}},
+			enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303))
+	},
+}
+
+// withoutSession lists the routes that need no open vehicle, with the check that they have instead.
+var withoutSession = map[string]string{
+	"POST /open":      "opens a session with the VIN and the password",
+	"POST /close":     "ends its own session only",
+	"POST /enroll":    "needs a setup code, which it uses up in the same transaction",
+	"POST /drop":      "authorizes after the upload and saves with the session that it opened or found",
+	"POST /drop/open": "authorizes after the form and saves with the session that it opened or found",
+}
+
+// routes reads the patterns from the source, so that a new route cannot be missing. The value marks a route that can
+// write.
+func routes(t *testing.T) map[string]bool {
+	t.Helper()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := regexp.MustCompile(`\.Handle(?:Func)?\(`)
+	literal := regexp.MustCompile(`\.Handle(?:Func)?\("([^"]+)"`)
+	out := map[string]bool{}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := literal.FindAllStringSubmatch(string(src), -1)
+		if len(found) != len(call.FindAllString(string(src), -1)) {
+			t.Errorf("%s: write the pattern of each route as a literal", name)
+		}
+		for _, m := range found {
+			out[m[1]] = !strings.HasPrefix(m[1], "GET ")
+		}
+	}
+	return out
+}
+
+// A new route fails here until it has a case in webWrites or a reason in withoutSession.
+func TestEveryChangingRouteIsKnown(t *testing.T) {
+	known := map[string]bool{}
+	for name := range webWrites {
+		route, _, _ := strings.Cut(name, "#")
+		known[route] = true
+	}
+	for route := range withoutSession {
+		known[route] = true
+	}
+	found := routes(t)
+	for route, writes := range found {
+		if writes && !known[route] {
+			t.Errorf("%s can write, but no test ends its session before the write", route)
+		}
+	}
+	for route := range known {
+		if !found[route] {
+			t.Errorf("%s does not exist", route)
+		}
+	}
+}
+
+// contents returns every row of the database, for both vehicles and including sessions and passwords.
+func contents(t *testing.T, dir string) map[string][]string {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "packtrace.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	out := map[string][]string{}
+	for _, row := range rowsOf(t, db, "(SELECT name FROM sqlite_master WHERE type='table')") {
+		table := strings.Trim(row, `[]"`)
+		out[table] = rowsOf(t, db, table)
+	}
+	return out
+}
+
+func rowsOf(t *testing.T, db *sql.DB, table string) []string {
+	t.Helper()
+	rows, err := db.QueryContext(t.Context(), "SELECT * FROM "+table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	columns, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for rows.Next() {
+		values, dest := make([]any, len(columns)), make([]any, len(columns))
+		for i := range values {
+			dest[i] = &values[i]
+		}
+		if err = rows.Scan(dest...); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, fmt.Sprintf("%q", values))
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// trigger runs f when the server starts to read the form, which is after its first session check.
+type trigger struct {
+	io.Reader
+	f func()
+}
+
+func (r *trigger) Read(p []byte) (int, error) {
+	if r.f != nil {
+		r.f()
+		r.f = nil
+	}
+	return r.Reader.Read(p)
+}
+
+// interrupt runs f between the first session check and the write. A password request runs it after it has verified
+// the current password, because an earlier change already fails there.
+func interrupt(t *testing.T, req *http.Request, f func()) {
+	t.Helper()
+	if req.URL.Path != "/password" {
+		req.Body = io.NopCloser(&trigger{req.Body, f})
+		return
+	}
+	original := verifyPassword
+	t.Cleanup(func() { verifyPassword = original })
+	verifyPassword = func(hash, password string) bool {
+		defer f()
+		return original(hash, password)
+	}
+}
+
+// revocations end the session of a request in two ways.
+var revocations = map[string]func(*testing.T, *store.Store, *http.Request) func() error{
+	"closed": func(t *testing.T, db *store.Store, r *http.Request) func() error {
+		return func() error { return db.Lock(t.Context(), session(r)) }
+	},
+	"password changed": func(t *testing.T, db *store.Store, _ *http.Request) func() error {
+		v, _ := store.VehicleFor(testVIN)
+		code, hash := setupCode(t, db, testVIN), store.HashPassword("synthetic passphrase of the owner")
+		return func() error {
+			_, err := db.Enroll(t.Context(), v, code, hash, time.Now())
+			return err
+		}
+	},
+}
+
+// ready returns an app with data of two vehicles and a request that prepare made for one of them.
+func ready(t *testing.T, prepare func(*testing.T, http.Handler, *store.Store) *http.Request) (http.Handler,
+	*store.Store, string, *http.Request) {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	h := New(db, false)
+	neighbour := login(t, h, siblingVIN)
+	imported(t, h, neighbour, fixture(t, startFile))
+	entered(t, h, neighbour, minimal())
+	return h, db, dir, prepare(t, h, db)
+}
+
+// A request that writes nothing could not show that the check of the session works.
+func TestLiveSessionWrites(t *testing.T) {
+	for name, prepare := range webWrites {
+		t.Run(name, func(t *testing.T) {
+			h, _, dir, req := ready(t, prepare)
+			before := contents(t, dir)
+			check(t, h, req, 303)
+			if reflect.DeepEqual(contents(t, dir), before) {
+				t.Error("nothing changed")
+			}
+		})
+	}
+}
+
+func TestEndedSessionChangesNothing(t *testing.T) {
+	for name, prepare := range webWrites {
+		for how, revocation := range revocations {
+			t.Run(name+"/"+how, func(t *testing.T) {
+				h, db, dir, req := ready(t, prepare)
+				revoke := revocation(t, db, req)
+				var before map[string][]string
+				interrupt(t, req, func() {
+					if err := revoke(); err != nil {
+						t.Error(err)
+					}
+					before = contents(t, dir)
+				})
+				contains(t, check(t, h, req, 401).Body.String(), "Open the vehicle again")
+				if before == nil {
+					t.Fatal("the session did not end")
+				}
+				if got := contents(t, dir); !reflect.DeepEqual(got, before) {
+					t.Errorf("got %v\nwant %v", got, before)
+				}
+			})
+		}
+	}
+}

@@ -214,7 +214,7 @@ func TestNativeImportNames(t *testing.T) {
 	if named == older || save(tripName) != named || save("") != older {
 		t.Fatal("a new name is a new report")
 	}
-	if err := db.Rename(t.Context(), a, older, "Renamed"); err != nil {
+	if err := db.Rename(t.Context(), session(t, db, a), a, time.Now(), older, "Renamed"); err != nil {
 		t.Fatal(err)
 	}
 	if got := save(""); got != older && got != named || liveSources(t, db) != 2 {

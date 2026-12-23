@@ -60,29 +60,39 @@ func (s *Store) SetupCodeValid(ctx context.Context, v Vehicle, code string, now 
 }
 
 func (s *Store) Enroll(ctx context.Context, v Vehicle, code, hash string, now time.Time) (string, error) {
-	return s.change(ctx, v, now,
-		stmt{"DELETE FROM setup_codes WHERE vehicle=? AND digest=? AND expires>?",
-			[]any{v.Key, codeDigest(code), now.Unix()}},
-		stmt{"INSERT OR REPLACE INTO credentials VALUES(?,?)", []any{v.Key, hash}})
-}
-
-// SetPassword replaces current with next, or removes protection when next is empty.
-// All sessions and outstanding setup codes of v end.
-func (s *Store) SetPassword(ctx context.Context, v Vehicle, current, next string, now time.Time) (string, error) {
-	guard := stmt{"UPDATE credentials SET hash=? WHERE vehicle=? AND hash=?", []any{next, v.Key, current}}
-	if next == "" {
-		guard = stmt{"DELETE FROM credentials WHERE vehicle=? AND hash=?", []any{v.Key, current}}
-	}
-	return s.change(ctx, v, now, guard, stmt{"DELETE FROM setup_codes WHERE vehicle=?", []any{v.Key}})
-}
-
-// change runs guard, which must affect exactly one row, then writes, and replaces every session of v.
-func (s *Store) change(ctx context.Context, v Vehicle, now time.Time, guard stmt, writes ...stmt) (string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = tx.Rollback() }()
+	token, err := change(ctx, tx, v, now,
+		stmt{"DELETE FROM setup_codes WHERE vehicle=? AND digest=? AND expires>?",
+			[]any{v.Key, codeDigest(code), now.Unix()}},
+		stmt{"INSERT OR REPLACE INTO credentials VALUES(?,?)", []any{v.Key, hash}})
+	if err != nil {
+		return "", err
+	}
+	return token, tx.Commit()
+}
+
+// SetPassword replaces current with next, or removes protection when next is empty, in a live session.
+// All sessions and outstanding setup codes of v end. It returns the token of a new session.
+func (s *Store) SetPassword(ctx context.Context, token string, v Vehicle, now time.Time,
+	current, next string) (string, error) {
+	guard := stmt{"UPDATE credentials SET hash=? WHERE vehicle=? AND hash=?", []any{next, v.Key, current}}
+	if next == "" {
+		guard = stmt{"DELETE FROM credentials WHERE vehicle=? AND hash=?", []any{v.Key, current}}
+	}
+	var fresh string
+	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) (err error) {
+		fresh, err = change(ctx, tx, v, now, guard, stmt{"DELETE FROM setup_codes WHERE vehicle=?", []any{v.Key}})
+		return err
+	})
+	return fresh, err
+}
+
+// change runs guard, which must affect exactly one row, then writes, and replaces every session of v.
+func change(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, guard stmt, writes ...stmt) (string, error) {
 	res, err := tx.ExecContext(ctx, guard.query, guard.args...)
 	if err != nil {
 		return "", err
@@ -99,11 +109,27 @@ func (s *Store) change(ctx context.Context, v Vehicle, now time.Time, guard stmt
 			return "", err
 		}
 	}
-	return token, tx.Commit()
+	return token, nil
+}
+
+// writeReport runs a statement in a live session. It returns sql.ErrNoRows if the statement finds no report.
+func (s *Store) writeReport(ctx context.Context, token string, v Vehicle, now time.Time, query string,
+	args ...any) error {
+	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return errors.Join(sql.ErrNoRows, err)
+		}
+		return nil
+	})
 }
 
 // inSession runs write only while token is a live session of v, checked in the same transaction. A password change or
-// a closed vehicle ends the session, so a request authorized before it is refused with ErrDenied.
+// a closed vehicle ends the session, so a request authorized before it is refused with ErrDenied. Every write for a
+// web request goes through it. Writes without a session belong to the operator or open a session themselves.
 func (s *Store) inSession(ctx context.Context, token string, v Vehicle, now time.Time,
 	write func(*sql.Tx) error) error {
 	tx, err := s.db.BeginTx(ctx, nil)

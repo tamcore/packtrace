@@ -136,6 +136,20 @@ func (a appServer) boundWithin(w http.ResponseWriter, r *http.Request, size int6
 	return v, sameSession(w, r)
 }
 
+// writeFailed answers a failed write and reports whether it did. The store refuses a write if the session ended after
+// the first check of the request.
+func writeFailed(w http.ResponseWriter, err error, msg string) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, store.ErrDenied):
+		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+	default:
+		http.Error(w, msg, 500)
+	}
+	return true
+}
+
 func sameSession(w http.ResponseWriter, r *http.Request) bool {
 	if r.PostForm.Get("binding") != binding(r) {
 		http.Error(w, "Vehicle changed. Refresh first.", http.StatusConflict)

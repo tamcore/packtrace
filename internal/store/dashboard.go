@@ -9,20 +9,14 @@ import (
 	"github.com/tamcore/packtrace/internal/battery"
 )
 
-// SetDashboard stores manual readings for one report selection. Snapshot pairs use zero Bounds.
-func (s *Store) SetDashboard(ctx context.Context, v Vehicle, id string, b Bounds, d battery.Dashboard,
-	now time.Time) error {
+// SetDashboard stores manual readings for one report selection in a live session. Snapshot pairs use zero Bounds.
+func (s *Store) SetDashboard(ctx context.Context, token string, v Vehicle, now time.Time, id string, b Bounds,
+	d battery.Dashboard) error {
 	const query = `INSERT INTO dashboards(report,algorithm,from_s,to_s,start_pct,end_pct,created)
 SELECT id,?,?,?,?,?,? FROM reports WHERE id=? AND vehicle=?
 ON CONFLICT DO UPDATE SET start_pct=excluded.start_pct,end_pct=excluded.end_pct,created=excluded.created`
-	res, err := s.db.ExecContext(ctx, query, b.Algorithm, b.From, b.To, d.Start, d.End, now.UnixNano(), id, v.Key)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
+	return s.writeReport(ctx, token, v, now, query, b.Algorithm, b.From, b.To, d.Start, d.End, now.UnixNano(), id,
+		v.Key)
 }
 
 // Dashboard returns the readings of one selection, or nil when none were entered.

@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"time"
 )
 
@@ -12,19 +11,12 @@ type Bounds struct {
 	From, To  float64
 }
 
-// Confirm records that the owner accepted an ambiguous interval. The original result stays untouched.
-func (s *Store) Confirm(ctx context.Context, v Vehicle, id string, b Bounds, now time.Time) error {
+// Confirm records in a live session that the owner accepted an ambiguous interval. The original result stays untouched.
+func (s *Store) Confirm(ctx context.Context, token string, v Vehicle, now time.Time, id string, b Bounds) error {
 	const query = `INSERT INTO confirmations(report,algorithm,from_s,to_s,created)
 SELECT id,?,?,?,? FROM reports WHERE id=? AND vehicle=?
 ON CONFLICT DO UPDATE SET created=excluded.created`
-	res, err := s.db.ExecContext(ctx, query, b.Algorithm, b.From, b.To, now.UnixNano(), id, v.Key)
-	if err != nil {
-		return err
-	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
+	return s.writeReport(ctx, token, v, now, query, b.Algorithm, b.From, b.To, now.UnixNano(), id, v.Key)
 }
 
 func (s *Store) Confirmed(ctx context.Context, v Vehicle, id string) ([]Bounds, error) {

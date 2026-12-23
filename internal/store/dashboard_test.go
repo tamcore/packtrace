@@ -30,13 +30,13 @@ func TestDashboardReadings(t *testing.T) {
 	pair, iv := Bounds{}, Bounds{battery.Algorithm, 0, 900.5}
 	wantDashboard(t, db, a, id, pair, nil)
 	for _, d := range []battery.Dashboard{{Start: 90, End: 20}, {Start: 95, End: 15}} {
-		if err = db.SetDashboard(ctx, a, id, pair, d, time.Unix(43, 0)); err != nil {
+		if err = db.SetDashboard(ctx, session(t, db, a), a, time.Unix(43, 0), id, pair, d); err != nil {
 			t.Fatal(err)
 		}
 	}
 	wantDashboard(t, db, a, id, pair, &battery.Dashboard{Start: 95, End: 15})
 	wantDashboard(t, db, a, id, iv, nil)
-	err = db.SetDashboard(ctx, b, id, pair, battery.Dashboard{Start: 1, End: 2}, time.Unix(43, 0))
+	err = db.SetDashboard(ctx, session(t, db, b), b, time.Unix(43, 0), id, pair, battery.Dashboard{Start: 1, End: 2})
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("wrote another vehicle's report", err)
 	}
@@ -64,7 +64,7 @@ func TestRemoveHandlesDashboards(t *testing.T) {
 	idA, idB := seed(t, db, a, time.Now().Add(-100*day)), seed(t, db, b, time.Now().Add(-100*day))
 	reading := battery.Dashboard{Start: 90, End: 20}
 	for v, id := range map[Vehicle]string{a: idA, b: idB} {
-		if err := db.SetDashboard(ctx, v, id, Bounds{}, reading, time.Now()); err != nil {
+		if err := db.SetDashboard(ctx, session(t, db, v), v, time.Now(), id, Bounds{}, reading); err != nil {
 			t.Fatal(err)
 		}
 	}
