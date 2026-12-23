@@ -22,8 +22,13 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-//go:embed 001.sql
-var schema string
+var (
+	//go:embed 001.sql
+	original string
+	//go:embed 002.sql
+	credentials string
+	migrations  = []string{original, credentials}
+)
 
 type Entry struct {
 	ID, Alias, Engine string
@@ -76,14 +81,13 @@ func migrate(db *sql.DB) error {
 	if err = tx.QueryRow("PRAGMA user_version").Scan(&n); err != nil {
 		return err
 	}
-	switch n {
-	case 0:
-		if _, err = tx.Exec(schema); err != nil {
+	if n < 0 || n > len(migrations) {
+		return errors.New("unsupported schema version")
+	}
+	for _, m := range migrations[n:] {
+		if _, err = tx.Exec(m); err != nil {
 			return err
 		}
-	case 1:
-	default:
-		return errors.New("unsupported schema version")
 	}
 	return tx.Commit()
 }
@@ -114,14 +118,21 @@ func randomID() string {
 
 const TTL = 30 * time.Minute
 
-func (s *Store) Unlock(ctx context.Context, v Vehicle, now time.Time) (string, error) {
+// Unlock opens a session only while the stored credential still equals hash ("" for unprotected).
+func (s *Store) Unlock(ctx context.Context, v Vehicle, hash string, now time.Time) (string, error) {
 	if _, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires<=?", now.Unix()); err != nil {
 		return "", err
 	}
 	token := randomID()
-	_, err := s.db.ExecContext(ctx, "INSERT INTO sessions VALUES(?,?,?,?)", digest(token), v.Key, v.Suffix,
-		now.Add(TTL).Unix())
-	return token, err
+	const q = "INSERT INTO sessions SELECT ?,?,?,? WHERE coalesce((SELECT hash FROM credentials WHERE vehicle=?),'')=?"
+	res, err := s.db.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.Key, hash)
+	if err != nil {
+		return "", err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return "", errors.Join(ErrDenied, err)
+	}
+	return token, nil
 }
 
 func (s *Store) Lookup(ctx context.Context, token string, now time.Time) (Vehicle, error) {

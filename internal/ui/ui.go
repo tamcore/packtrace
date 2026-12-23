@@ -27,7 +27,7 @@ type View struct {
 	Entry                  *store.Entry
 	History                []store.Entry
 	Suffix, Error, Binding string
-	Latest                 bool
+	Latest, Protected      bool
 }
 
 type tile struct {

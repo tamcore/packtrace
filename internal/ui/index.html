@@ -23,13 +23,30 @@
 <small>Battery reports</small>
 <h1>Track your<br>battery over time.</h1>
 <p>Turn Car Scanner exports into a cell voltage map and measure energy across a drive.</p>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 <form action="/open" method="post">
 <label for="vin">Vehicle identification number</label>
 <input id="vin" name="vin" required autocomplete="off" autocapitalize="characters" spellcheck="false"
  maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" placeholder="Enter 17 characters">
+<label for="password">Vehicle password <em>only if set</em></label>
+<input id="password" name="password" type="password" autocomplete="current-password" maxlength="128">
 <button>Open vehicle <span>→</span></button>
 </form>
-<p class="hint">Anyone with the VIN and access to this server can view and add reports. Use a trusted network.</p>
+<p class="hint">Without a password, anyone with the VIN and access to this server can view and add reports.</p>
+<details><summary>Set or reset a password</summary>
+<form action="/enroll" method="post">
+<p class="hint" id="setup-hint">Ask the operator for a one-time setup code. The new password replaces any old one and ends all sessions of this vehicle.</p>
+<label for="setup-vin">Vehicle identification number</label>
+<input id="setup-vin" name="vin" required autocomplete="off" autocapitalize="characters" spellcheck="false"
+ maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" aria-describedby="setup-hint">
+<label for="code">Setup code</label>
+<input id="code" name="code" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="32">
+<label for="setup-new">New password <em>12 to 128 characters</em></label>
+<input id="setup-new" name="new" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+<label for="setup-repeat">Repeat new password</label>
+<input id="setup-repeat" name="repeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+<button>Set password <span>→</span></button>
+</form></details>
 </div></section>
 {{else if .Entry}}
 {{with .Entry}}
@@ -61,7 +78,7 @@ The ratio uses a fixed 77 kWh reference. It does not establish battery health.{{
 {{end}}
 {{else}}
 <h1>Vehicle history</h1>
-{{with .Error}}<aside role="alert"><b>Could not import</b><p>{{.}}</p></aside>{{end}}
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 <div class="split">
 <section class="card">
 <h2>New report</h2>
@@ -73,6 +90,24 @@ The ratio uses a fixed 77 kWh reference. It does not establish battery health.{{
 <p class="hint">16 MiB total. Original files stay in this server’s database for recalculation. Exports can contain GPS coordinates.</p>
 <button>Generate report <span>→</span></button>
 </form>
+</section>
+<section class="card">
+<h2>Vehicle password</h2>
+{{if .Protected}}
+<form action="/password" method="post">
+<p class="hint" id="password-hint">A change or removal ends all other sessions of this vehicle.</p>
+<label for="current">Current password</label>
+<input id="current" name="current" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="password-hint">
+<label for="new">New password <em>12 to 128 characters</em></label>
+<input id="new" name="new" type="password" minlength="12" maxlength="128" autocomplete="new-password">
+<label for="repeat">Repeat new password</label>
+<input id="repeat" name="repeat" type="password" minlength="12" maxlength="128" autocomplete="new-password">
+<button name="action" value="change">Change password <span>→</span></button>
+<button class="secondary" name="action" value="remove" formnovalidate>Remove password</button>
+</form>
+{{else}}
+<p>Not protected. Anyone with the VIN can open this history. Ask the operator for a setup code, then use <b>Set or reset a password</b> on the start page.</p>
+{{end}}
 </section>
 <section class="history">
 <h2>Saved reports <em>{{len .History}}</em></h2>

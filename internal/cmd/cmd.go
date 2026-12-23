@@ -1,4 +1,4 @@
-// Package cmd wires command-line options to the HTTP server.
+// Package cmd wires command-line options to the HTTP server and operator tasks.
 package cmd
 
 import (
@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -18,19 +19,62 @@ import (
 	"github.com/tamcore/packtrace/internal/version"
 )
 
+const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies]" +
+	" | setup-code --vin VIN [--data DIR] | version"
+
 func Run(args []string) int {
-	if len(args) == 1 && args[0] == "version" {
+	switch {
+	case len(args) == 1 && args[0] == "version":
 		fmt.Println(version.Version, version.Commit)
 		return 0
+	case len(args) > 0 && args[0] == "serve":
+		return runServer(args[1:])
+	case len(args) > 0 && args[0] == "setup-code":
+		return setupCode(args[1:], os.Stdout)
 	}
-	if len(args) == 0 || args[0] != "serve" {
-		fmt.Fprintln(os.Stderr, "usage: packtrace serve [--listen ADDRESS] [--data DIR] | version")
+	fmt.Fprintln(os.Stderr, usage)
+	return 2
+}
+
+// setupCode prints a one-time enrollment code. It also serves as operator recovery for a lost password.
+func setupCode(args []string, out io.Writer) int {
+	fs := flag.NewFlagSet("setup-code", flag.ContinueOnError)
+	dir := fs.String("data", "data", "private report directory")
+	vin := fs.String("vin", "", "vehicle identification number")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return 2
 	}
+	v, ok := store.VehicleFor(*vin)
+	if !ok {
+		fmt.Fprintln(os.Stderr, "Enter a 17-character VIN without I, O or Q.")
+		return 2
+	}
+	db, err := store.Open(*dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cannot open state directory")
+		return 1
+	}
+	defer func() { _ = db.Close() }()
+	now := time.Now()
+	code, err := db.IssueSetupCode(context.Background(), v, now)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cannot store setup code")
+		return 1
+	}
+	_, err = fmt.Fprintf(out, "Setup code for VIN ending %s: %s\nValid once until %s. Older codes no longer work.\n",
+		v.Suffix, code, now.Add(store.SetupTTL).UTC().Format(time.RFC3339))
+	if err != nil {
+		return 1
+	}
+	return 0
+}
+
+func runServer(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("listen", "127.0.0.1:8080", "HTTP address")
 	dir := fs.String("data", "data", "private report directory")
-	if err := fs.Parse(args[1:]); err != nil || fs.NArg() != 0 {
+	secure := fs.Bool("secure-cookies", false, "mark session cookies Secure behind a TLS terminator")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return 2
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -40,8 +84,9 @@ func Run(args []string) int {
 		return 1
 	}
 	defer func() { _ = db.Close() }()
-	srv := &http.Server{Addr: *addr, Handler: server.AccessLog(log, server.New(db)), ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 90 * time.Second, WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
+	srv := &http.Server{Addr: *addr, Handler: server.AccessLog(log, server.New(db, *secure)),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second,
+		WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log.Info("listening", "address", *addr, "version", version.Version)
