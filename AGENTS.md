@@ -8,3 +8,14 @@ Keep main packages thin. Put domain logic under internal/battery, SQLite and for
 - Isolate every history query and report load by vehicle. Store source bytes exactly once per upload in the same transaction as the original result. Recalculation must not overwrite those artifacts. Test access across VINs sharing a suffix.
 - Keep measured output, estimates and vehicle-reported values separate. Invalid data must never silently become zero. Explain limits in both PDF and HTML and update the README with behavior changes.
 - Open a focused PR linked to the issue. Describe test evidence and migration or deployment impacts.
+
+## Mandatory AI attribution
+
+Every AI-assisted commit must credit each contributing AI with a separate Git `Co-authored-by:` trailer. This includes documentation, fixes, amendments and squash merges. Use the applicable identities below or the contributing tool's own model-specific attribution.
+
+```text
+Co-authored-by: Codex <noreply@openai.com>
+Co-authored-by: Claude <noreply@anthropic.com>
+```
+
+Leave a blank line before the final trailer block. Preserve existing co-authors and avoid duplicates. When squashing, explicitly include the contributors from the source commits and the agent creating the squash in the final commit message. Verify the trailers before committing or merging. Stop if the tool cannot include them.
