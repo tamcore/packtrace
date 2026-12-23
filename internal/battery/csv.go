@@ -26,19 +26,22 @@ var (
 	errOrder     = errors.New("expected increasing elapsed seconds")
 	errMalformed = errors.New("malformed CSV row")
 	errKeyValue  = errors.New("invalid charge or counter reading")
-	errEndpoints = errors.New("missing or stale endpoint readings. Record all three signals together")
+	errEndpoints = errors.New("fewer than two complete sets of displayed charge and both kWh counters. " +
+		"Record all three signals together")
 )
 
 const allKeys = 1<<len(keySignals) - 1
 
-type flags uint8
+type flags uint16
 
 const (
 	flagConflict flags = 1 << iota
 	flagStale
 	flagRegen
 	flagBrief
-	flagNoOdometer
+	flagMinor      // brief input without motion, too small for flagBrief
+	flagNoOdometer // a step without odometer
+	flagUnproven   // input in such a step
 	flagReversed
 	flagChargeReset
 )
@@ -265,14 +268,16 @@ func (r *recorder) flush() error {
 	r.missed, r.pause, r.covered = 0, 0, 0
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
-	r.dropStale(r.prev)
+	r.dropStale(&r.prev)
 	r.prev.bad, r.prev.stamp = r.cur.bad, r.cur.stamp
 	r.prev.lag = r.group - min(r.stamps[ChargedCharge], r.stamps[DischargedCharge])
 	return nil
 }
 
-// dropStale removes currents from s that are too old to describe the present load.
-func (r *recorder) dropStale(s readings) {
+// dropStale removes currents from s that are too old to describe the present load. It also marks the cell limits of
+// the vehicle that are too far in time from the group readings.
+func (r *recorder) dropStale(s *readings) {
+	s.apart = r.apart()
 	for _, k := range []Signal{PackCurrent, SecondCurrent} {
 		if !r.recent(k) {
 			delete(s.values, k)
@@ -305,7 +310,8 @@ func (r *recorder) step(m mark) error {
 	if tick {
 		r.lastMove = m.at
 	}
-	d.moved = tick || (d.hasOdo && m.at-r.lastMove <= motionWindow && d.drawn >= d.charge)
+	d.recent = d.hasOdo && m.at-r.lastMove <= motionWindow
+	d.moved = tick || d.recent && d.drawn >= d.charge
 	mode, f := classify(d), r.flags|stepFlags(d, m.odo < r.last.odo)
 	if r.reversal {
 		mode = modeReset
@@ -362,19 +368,6 @@ func against(key Signal, prev, v float64) bool {
 		return v > prev
 	}
 	return false
-}
-
-func stepFlags(d delta, reversed bool) flags {
-	var f flags
-	if d.moved && d.charge > 0 {
-		f |= flagRegen
-	}
-	if !d.hasOdo {
-		f |= flagNoOdometer
-	} else if reversed {
-		f |= flagReversed
-	}
-	return f
 }
 
 func (r *recorder) finish() ([]run, error) {

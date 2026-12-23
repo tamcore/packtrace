@@ -38,6 +38,9 @@ func TestPDF(t *testing.T) {
 
 var streamPattern = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`)
 
+// offsets are byte positions and lengths, which can equal any searched number.
+var offsets = regexp.MustCompile(`(?m)^\d{10} \d{5} [fn] ?$|^startxref\n\d+$|/Length \d+`)
+
 // pdfText inflates every content stream so tests can search the drawn strings and metadata.
 func pdfText(t *testing.T, b []byte) string {
 	t.Helper()
@@ -53,7 +56,7 @@ func pdfText(t *testing.T, b []byte) string {
 		}
 		out.Write(plain)
 	}
-	return out.String() + string(b)
+	return out.String() + offsets.ReplaceAllString(string(b), "")
 }
 
 func checkSanitizedFooters(t *testing.T, pdf []byte, kind string) {

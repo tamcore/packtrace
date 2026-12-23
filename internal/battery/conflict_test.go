@@ -91,7 +91,7 @@ func TestConflictNeverRescuesInterval(t *testing.T) {
 	}
 	first := []float64{0, 80, 2000, -3000, 1000}
 	for name, c := range map[string]struct{ src, want string }{
-		"parked":           {parked(0.2), "Parked"},
+		"parked":           {parked(0.2), "No recorded motion. The charge channels disagree"},
 		"counter too high": {epochs(first, []float64{600, 70, 2000, -3096, 1010}), "energy"},
 		"counter reset":    {epochs(first, []float64{600, 70, 2000, -2000, 1010}), "counter reset"},
 	} {

@@ -125,7 +125,7 @@ func TestUnknownRecordingWithoutEvidenceShowsReadings(t *testing.T) {
 	glitch := strings.Replace(sample(t, constantFile), discharged+";-1010", discharged+";1010", 1)
 	for name, c := range map[string]struct{ in, want string }{
 		"few signals": {short, "Record all three signals"}, "one wrong sign": {glitch, "Invalid charge or counter"},
-		"pause": {paused(), "paused for"},
+		"pause": {paused(), "The recording paused"},
 	} {
 		r := ofUnknown(t, c.in)
 		if r.Start != nil || r.Energy+r.Projected != "" || r.Kind != "Recording" || !r.CSV {

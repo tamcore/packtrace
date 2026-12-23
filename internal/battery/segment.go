@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 )
 
 // Algorithm versions the segmentation rules. Change it whenever boundaries or statuses can change.
@@ -50,6 +51,7 @@ const (
 type delta struct {
 	dt, covered, charge, drawn float64
 	hasOdo, moved              bool
+	recent                     bool // the odometer advanced within motionWindow
 }
 
 func classify(d delta) mode {
@@ -66,6 +68,22 @@ func classify(d delta) mode {
 		return modeDrive
 	}
 	return modeIdle
+}
+
+func stepFlags(d delta, reversed bool) flags {
+	var f flags
+	if d.recent && d.charge > 0 {
+		f |= flagRegen
+	}
+	if !d.hasOdo {
+		f |= flagNoOdometer
+		if d.charge > 0 {
+			f |= flagUnproven
+		}
+	} else if reversed {
+		f |= flagReversed
+	}
+	return f
 }
 
 // run is a contiguous stretch between two epochs. Neighbouring runs share a boundary.
@@ -126,9 +144,11 @@ func settle(runs []run) []run {
 		if u.mode != modeCharge || u.change(SoCDisplay) >= hysteresis {
 			continue
 		}
-		runs[i].mode, runs[i].flags = modeDrive, u.flags|flagRegen
+		runs[i].mode = modeDrive
 		if !u.moved && u.change(ChargedEnergy)+u.change(DischargedEnergy) >= briefInput {
 			runs[i].flags |= flagBrief
+		} else if u.flags&flagRegen == 0 {
+			runs[i].flags |= flagMinor
 		}
 	}
 	runs = collapse(runs)
@@ -201,7 +221,8 @@ func (u run) interval(g gauges) Interval {
 	switch u.mode {
 	case modeGap:
 		iv.Direction = kindGap
-		iv.Reasons = []string{fmt.Sprintf("Recording paused for %.0f min without motion.", (u.to-u.from)/60)}
+		iv.Reasons = []string{fmt.Sprintf("The recording paused or key signals were missing for more than %.0f min "+
+			"without recorded motion.", gapLimit/60)}
 		return iv
 	case modeEdge:
 		iv.Direction = partial
@@ -215,12 +236,8 @@ func (u run) interval(g gauges) Interval {
 	}
 	iv.Direction = direction(iv.Net())
 	res, err := between(u.start, u.end)
-	if u.mode == modeIdle && (err != nil || res.Unresolved && math.Abs(iv.Net()) < parkedLoad) {
-		iv.Reasons = []string{"Parked. The change is too small to measure."}
-		return iv
-	}
-	if err != nil {
-		iv.Reasons = []string{"Failed checks: " + err.Error() + "."}
+	if reason := u.unmeasured(iv.Net(), err); reason != "" {
+		iv.Reasons = []string{reason}
 		return iv
 	}
 	res.Check, res.ChargeCheck = u.crossChecks(res, g)
@@ -229,12 +246,35 @@ func (u run) interval(g gauges) Interval {
 	if res.Unresolved {
 		iv.Status = Unresolved
 		iv.Reasons = append(iv.Reasons, "The charge channels disagree at an end of this interval. "+
-			"Select it and enter dashboard readings to compute a charge window.")
+			"Their last values can be from different times. Select it and enter dashboard readings to compute a charge window.")
 	}
 	if u.doubtful(res.Kind) || iv.Coverage < minCover {
 		iv.Status = Ambiguous
 	}
 	return iv
+}
+
+// tooSmall ends the reason of an interval that only lacks a larger change.
+const tooSmall = "The change is too small to measure."
+
+// unmeasured says why an interval has no result, or returns an empty text. err comes from the checks of the interval.
+func (u run) unmeasured(net float64, err error) string {
+	still := ""
+	if u.mode == modeIdle {
+		still = "No recorded motion. "
+	}
+	switch {
+	case still != "" && (u.start.conflict() || u.end.conflict()) && math.Abs(net) < parkedLoad:
+		return still + "The charge channels disagree, and the energy change is too small to measure."
+	case err == nil:
+		return ""
+	case errors.Is(err, errSmall):
+		return still + tooSmall
+	case errors.Is(err, errInconsistent):
+		return "Failed checks: " + err.Error() + ". Compare the displayed charge with the dashboard and check the " +
+			"vehicle profile."
+	}
+	return "Failed checks: " + err.Error() + "."
 }
 
 func (u run) doubtful(kind string) bool {
@@ -251,13 +291,19 @@ func (u run) reasons(kind string, coverage float64) []string {
 	}
 	add(u.flags&flagConflict != 0, "Conflicting duplicate samples share a timestamp.")
 	add(u.flags&flagStale != 0, fmt.Sprintf("Key signals were sampled more than %.0f s apart.", keySpread))
-	add(u.flags&flagBrief != 0, "Brief input without motion may be an external charge.")
+	add(u.flags&flagBrief != 0, "Brief input without recorded motion may be an external charge.")
 	add(kind == kindDischarge && u.rebound > hysteresis, fmt.Sprintf("Displayed charge rebounded %.0f pp.", u.rebound))
 	add(kind == kindRecharge && u.slump > hysteresis, fmt.Sprintf("Displayed charge fell %.0f pp.", u.slump))
 	add(u.flags&flagRegen != 0 && kind == kindDischarge, "Includes regenerative input while moving.")
-	add(u.flags&flagNoOdometer != 0, "No odometer channel. Direction follows the counters.")
+	add(u.flags&flagMinor != 0 && kind == kindDischarge,
+		"Includes brief input without recorded motion. It counts as regeneration.")
+	_, known := u.end.values[Odometer]
+	add(u.flags&flagNoOdometer != 0 && !known,
+		"No usable odometer reading in this interval. Direction follows the counters.")
+	add(u.flags&flagUnproven != 0 && known, "The first odometer reading comes after the start of this interval. "+
+		"Input before it can be regeneration or external charging.")
 	add(u.flags&flagReversed != 0, "Odometer moved backwards.")
-	add(u.end.bad, "Some readings failed range or unit checks.")
+	add(u.end.bad, "Some readings up to the end of this interval failed range or unit checks.")
 	add(coverage < minCover, fmt.Sprintf("Sparse samples cover %.0f%% of this interval.", coverage))
 	return out
 }
@@ -284,12 +330,21 @@ func summarize(runs []run, g gauges) (Report, error) {
 	return r, nil
 }
 
-// failure reports the first measurable interval's reason, not that of a partial edge.
+// failure reports the first reason that is neither a partial edge nor a small change. If all changes are small, it
+// says what to record instead.
 func failure(ivs []Interval) error {
+	small := false
 	for _, iv := range ivs {
-		if iv.Direction != partial {
+		switch {
+		case iv.Direction == partial:
+		case strings.HasSuffix(iv.Reasons[0], tooSmall):
+			small = true
+		default:
 			return errors.New(iv.Reasons[0])
 		}
+	}
+	if small {
+		return fmt.Errorf("%w. Record a longer drive or charge, or export a snapshot of all sensors", errSmall)
 	}
 	return errors.New(ivs[0].Reasons[0])
 }

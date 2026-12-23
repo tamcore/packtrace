@@ -181,18 +181,18 @@ type CrossCheck struct {
 }
 
 // source names the sampled signals of a check in its messages.
-type source struct{ name, covers, mean string }
+type source struct{ none, covers, mean string }
 
 var (
-	powerSource   = source{"voltage and current", "Voltage and current cover", "power"}
-	currentSource = source{"current", "Current covers", "current"}
+	powerSource = source{"No two joined samples of pack voltage and current. Both must be at most 5 s apart, and the " +
+		"next pair at most 60 s later.", "Voltage and current cover", "power"}
+	currentSource = source{"No pack current samples within 60 s of each other.", "Current covers", "current"}
 )
 
 // check compares counter changes with a tally. skew bounds the flow between a counter sample and its epoch.
 func (t tally) check(span, drawn, returned, skew float64, q steps, src source) *CrossCheck {
 	if t.time == 0 || span <= 0 {
-		return &CrossCheck{Status: Unavailable,
-			Reasons: []string{"No pack " + src.name + " samples within 60 s of each other."}}
+		return &CrossCheck{Status: Unavailable, Reasons: []string{src.none}}
 	}
 	c := &CrossCheck{Coverage: 100 * t.time / span}
 	scale := span / t.time

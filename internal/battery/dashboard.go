@@ -35,7 +35,7 @@ func unresolved(a, b readings) (Report, error) {
 	}
 	net := r.Drawn - r.Returned
 	if net == 0 || excessive(net, a.size) {
-		return Report{}, errors.New("inconsistent energy change. Use one uninterrupted session")
+		return Report{}, errInconsistent
 	}
 	r.Kind, r.Unresolved, r.Energy = direction(net), true, fmt.Sprintf("%.2f", math.Abs(net))
 	return r, nil
@@ -68,7 +68,7 @@ func (r Report) manualWarnings() []string {
 	case r.Manual != nil:
 		return []string{"The dashboard window uses readings entered by the user. Vehicle channels stay unchanged."}
 	case r.Unresolved:
-		return []string{"Displayed and BMS charge disagree. Enter the dashboard readings to compute a charge window. " +
+		return []string{"The charge channels disagree. Enter the dashboard readings to compute a charge window. " +
 			"Packtrace does not pick a channel."}
 	}
 	return nil

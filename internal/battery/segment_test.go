@@ -31,7 +31,7 @@ func TestSegmentFixtures(t *testing.T) {
 		"reset.csv": {[]want{{kindDischarge, Accepted}, {kindReset, Excluded}, {kindDischarge, Accepted}},
 			kindDischarge, "reset"},
 		"plateau.csv": {[]want{{kindDischarge, Accepted}, {kindDischarge, Excluded}, {kindDischarge, Accepted}},
-			kindDischarge, "parked"},
+			kindDischarge, "no recorded motion"},
 		"parking.csv": {[]want{{kindDischarge, Accepted}, {kindGap, Excluded}, {kindDischarge, Accepted}},
 			kindDischarge, "paused"},
 		"async.csv": {[]want{{kindDischarge, Accepted}, {kindReset, Excluded}, {kindDischarge, Accepted}},

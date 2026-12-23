@@ -91,7 +91,7 @@ func TestStartsParked(t *testing.T) {
 	}
 	r := analyzeShape(t, epochs(rows...))
 	if len(r.Intervals) != 2 || r.Intervals[0].From != 0 || r.Intervals[0].To != 900 ||
-		!strings.Contains(fmt.Sprint(r.Intervals[0].Reasons), "Parked") {
+		!strings.Contains(fmt.Sprint(r.Intervals[0].Reasons), "No recorded motion") {
 		t.Fatalf("%+v", r.Intervals)
 	}
 }

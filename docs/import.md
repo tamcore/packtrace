@@ -60,6 +60,9 @@ Matching labels do not prove that a value has the same meaning in another vehicl
 
 ## Errors
 
-- **This Car Scanner recording (.brc) cannot be imported:** the file is damaged or has an unsupported form. The message gives the [reason](brc.md#how-packtrace-reads-it). Export the recording as CSV and upload that file.
+- **This Car Scanner recording (.brc) cannot be imported:** the file is damaged or has an unsupported form. The message gives the [reason](brc.md#how-packtrace-reads-it). Export the recording as CSV, open the vehicle and upload the CSV there.
+- **A recording needs no second file:** two recordings, or a recording and a snapshot, never form a pair. Upload one recording alone, or two snapshots.
 - **No supported battery readings:** no mapping knows a signal with a valid value. Check the Car Scanner profile and use English sensor names.
 - **None in a supported unit:** the signals are known, but every unit differs. The message names one signal and its unit. If only some units differ, a snapshot import continues and the report warns about excluded readings.
+- **Too small for a measurement:** the recording shows no contradiction, but [its change is too small](analysis.md#changes-that-are-too-small). Record a longer drive or charge, or export a snapshot of all sensors.
+- **Fewer than two complete sets:** displayed charge or one of the kWh counters is missing or has too few samples. Record [only the signals that you need](capture.md#record-only-the-signals-that-you-need).

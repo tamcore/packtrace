@@ -42,7 +42,7 @@ var errShort = errors.New("the bytes end inside a field")
 
 func brcError(reason string) error {
 	return fmt.Errorf("this Car Scanner recording (.brc) cannot be imported: %s. Export the recording as CSV in "+
-		"Car Scanner and upload that file", reason)
+		"Car Scanner, open the vehicle and upload the CSV there", reason)
 }
 
 // Native marks a report from a native recording. Cut says that the file ended inside a record.

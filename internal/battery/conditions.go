@@ -227,6 +227,30 @@ func (c Current) directed(opposed bool) string {
 	return c.text()
 }
 
+// apart lists the cell limits of the vehicle with more than holdLimit to the latest sample of any cell group.
+func (r *recorder) apart() []Signal {
+	var out []Signal
+	for _, limit := range []Signal{CellHigh, CellLow} {
+		at, ok := r.stamps[limit]
+		if !ok {
+			continue
+		}
+		for key, t := range r.stamps {
+			if key.kind() == CellVoltage && math.Abs(t-at) > holdLimit {
+				out = append(out, limit)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// differs compares a cell limit of the vehicle with the same limit of the groups.
+func (s readings) differs(limit Signal, found float64) bool {
+	v, ok := s.values[limit]
+	return ok && !slices.Contains(s.apart, limit) && math.Abs(v-found) > 0.011
+}
+
 // limit shows a cell voltage stated by the vehicle beside the same limit of the group readings. It compares them
 // as shown, except in a recording, which polls them at different times and stores no sample times.
 func (p Point) limit(stated *float64, found Extreme, recording bool) string {

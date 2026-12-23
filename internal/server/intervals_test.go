@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/brctest"
 )
 
 func fixture(t *testing.T, name string) string {
@@ -130,4 +131,24 @@ func TestConfirmStale(t *testing.T) {
 	check(t, h, visit(path+"?interval=0", c), 422)
 	check(t, h, confirmForm(c, path+"/intervals", good), 303)
 	check(t, h, visit(path+"?interval=0", c), 200)
+}
+
+func TestShortRestTellsWhatToRecord(t *testing.T) {
+	const in, out = ";[8C.BMS] Total accumulated charge (kWh);2000;kWh\n", ";[8C.BMS] Total accumulated discharge (kWh);"
+	src := "SECONDS;PID;VALUE;UNITS\n"
+	for _, at := range []string{"0", "30", "60"} {
+		src += at + ";[8C.BMS] State of charge Display;80;%\n" + at + in + at + out + "-3000;kWh\n"
+	}
+	rec := brctest.FromLong(src, recorded)
+	rec.VIN = testVIN
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	for _, req := range []*http.Request{upload(t, c, src), upload(t, c, rec.BRC()), dropped(t, rec.BRC())} {
+		w := check(t, h, req, http.StatusUnprocessableEntity)
+		contains(t, w.Body.String(), "too small for a measurement",
+			"Record a longer drive or charge, or export a snapshot of all sensors")
+		if len(w.Result().Cookies()) != 0 {
+			t.Error("the failed import opened a vehicle")
+		}
+	}
 }

@@ -56,7 +56,7 @@ func (g Registry) Match(files []string) (Match, error) {
 			continue
 		}
 		if len(files) == 2 {
-			err = fmt.Errorf("%s snapshot: %w", [...]string{"start", "end"}[i], err)
+			err = fmt.Errorf("%s file: %w", [...]string{"start", "end"}[i], err)
 		}
 		return Match{}, err
 	}
