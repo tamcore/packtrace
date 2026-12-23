@@ -1,6 +1,8 @@
 # Packtrace
 
-Self-hosted battery reports for the 77 kWh Škoda Enyaq. Import Car Scanner exports, inspect cell groups and temperature sensors, and download an A4 PDF. Reopen the history with the same VIN. Recalculate an old report from the archived input without overwriting the original analysis.
+Packtrace is a self-hosted tool for tracking electric vehicle battery performance over time. Import Car Scanner snapshots or recordings to inspect cell voltages and temperatures, measure energy across a drive or charging session, and download an A4 PDF. Reopen a vehicle’s history by VIN and recalculate reports without overwriting the original analysis.
+
+**Will my export work?** Compatibility depends on the signals your vehicle exposes and how Car Scanner records them. [Check your export](docs/capture.md#vehicle-compatibility) before recording a long drive. The guide lists the current requirements and which vehicles we’ve tested.
 
 **Keep the service private.** Without a vehicle password, anyone who knows a VIN and can reach this instance can read that vehicle's reports and add new ones. A VIN is public and does not prove ownership. The operator can let an owner set a [vehicle password](docs/passwords.md). For shared use, serve the app over TLS.
 
@@ -12,7 +14,7 @@ Requires Go 1.27. SQLite, the UI and the PDF renderer ship in the binary.
 go run ./cmd/packtrace serve --listen 127.0.0.1:8080 --data ./data
 ```
 
-Open [localhost:8080](http://127.0.0.1:8080/). Try the synthetic identifier `TEST0000000000001` and the files below. Enter your own VIN for real uploads. The VIN comes from the form. Confirm the vehicle before each import because the source may have no VIN.
+Open [localhost:8080](http://127.0.0.1:8080/). Try the synthetic identifier `TEST0000000000001` and the synthetic examples below. Their readings illustrate the calculations. Enter your own VIN for real uploads. The VIN comes from the form. Confirm the vehicle before each import because the source may have no VIN.
 
 | Example | Upload | Result |
 | --- | --- | --- |
@@ -26,7 +28,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 
 ## Documentation
 
-- [Capture a drive](docs/capture.md): recording steps and supported input formats
+- [Vehicle compatibility and capture](docs/capture.md) covers signal requirements and recording steps
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
 - [Vehicle passwords](docs/passwords.md): enrollment, recovery, threat model and TLS boundary
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart

@@ -1,6 +1,20 @@
-# Capture a drive
+# Capture battery data
 
-1. Select the Enyaq profile and English sensor names. Compare the displayed SoC channel with the dashboard on a short drive and confirm both signed counters update. Park before using your phone.
+## Vehicle compatibility
+
+Choose the connection profile for your vehicle in Car Scanner and use English sensor names. Packtrace currently reads one set of signal names, units and counter conventions. The VIN opens a vehicle’s history. It does not select a parser or battery size.
+
+**Field testing so far.** The only real-world export we’ve checked is a snapshot from a Škoda Enyaq with a 77 kWh pack. The repository uses synthetic examples to test drive and charging calculations. Other vehicles remain unverified, even if they share a platform.
+
+Start with a short export and compare it with the [supported data](#supported-data) below.
+
+- **For a parked snapshot**, look for recognized battery readings such as pack voltage. A snapshot can show individual readings without the three drive signals.
+- **For a drive or charge**, check all three signals in the table, including their units and the direction in which each counter changes. A successful import alone cannot verify their meaning.
+- **For a different battery configuration**, check the [reference and channel limits](analysis.md#reference-and-channel-limits) before interpreting percentages or missing channels.
+
+## Record a drive
+
+1. Compare the displayed state of charge (SoC) channel with the dashboard on a short drive and confirm both signed counters update. Park before using your phone.
 2. After charging, unplug and export **All sensors** as text. For a useful cell comparison, capture readings under low, stable load. Check the export for millivolt precision.
 3. Drive normally without plugging in. Stop with a comfortable reserve near a charger and repeat the export before charging. Measure a recharge in a separate pair.
 4. Alternatively record one continuous session with [Car Scanner data recording](https://www.carscanner.info/records/). Display the three required numeric channels. Disconnect to save, then on iOS swipe left on the recording and choose More → Share → CSV.
@@ -17,7 +31,7 @@ UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. A 
 
 One recording can hold several sessions, for example a drive, a DC stop and a return drive. Packtrace splits it into intervals and never treats a mixed interval as one capacity measurement:
 
-- **External charging** is net input while the odometer stands still. **Regeneration** is input while the odometer advanced within the last 120 s. Without an odometer channel the counters set the direction and the interval says so. The Enyaq profile has no verified charging-state channel, so Packtrace does not read one.
+- **External charging** is net input while the odometer stands still. **Regeneration** is input while the odometer advanced within the last 120 s. Without an odometer channel the counters set the direction and the interval says so. Packtrace infers charging from these signals because it does not yet read a dedicated charging-state channel.
 - A charge must raise displayed charge by at least 3 percentage points. Shorter input joins the surrounding drive. 1 kWh or more of such input without motion makes the drive ambiguous.
 - A counter reset or reversal splits the recording. Every counter sample is checked, also one between two complete sets of key signals, so a reversal that recovers before the next set still excludes that stretch. So do more than 10 minutes without samples, unless the odometer advanced across them. A stationary stretch of 10 minutes or longer becomes its own parked interval. A shorter stop joins a neighbouring drive or charge.
 - Changes before the first and after the last complete epoch become partial intervals at the ends of the table. They are always excluded and keep any conflict or failed range check from those samples.
