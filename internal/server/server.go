@@ -6,6 +6,7 @@ import (
 	"errors"
 	"html/template"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -42,9 +43,8 @@ func New(db *store.Store, secure bool) http.Handler {
 	m.HandleFunc("POST /close", a.close)
 	m.HandleFunc("POST /enroll", a.enroll)
 	m.HandleFunc("POST /password", a.password)
-	for _, p := range []string{"GET /healthz", "GET /readyz"} {
-		m.HandleFunc(p, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
-	}
+	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
+	m.HandleFunc("GET /readyz", a.ready)
 	handler := http.NewCrossOriginProtection().Handler(m)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -184,4 +184,13 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `attachment; filename="packtrace-`+e.ID+`.pdf"`)
 	_, _ = w.Write(data)
+}
+
+func (a appServer) ready(w http.ResponseWriter, r *http.Request) {
+	if err := a.db.Ready(r.Context()); err != nil {
+		slog.Warn("not ready", "error", err)
+		http.Error(w, "not ready", http.StatusServiceUnavailable)
+		return
+	}
+	_, _ = io.WriteString(w, "ok\n")
 }

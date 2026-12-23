@@ -78,6 +78,7 @@ func runServer(args []string) int {
 		return 2
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(log)
 	db, err := store.Open(*dir)
 	if err != nil {
 		log.Error("cannot open state directory")

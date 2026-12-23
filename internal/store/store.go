@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -62,7 +63,8 @@ func Open(dir string) (*Store, error) {
 	if err = os.Chmod(name, 0600); err != nil {
 		return nil, err
 	}
-	dsn := url.URL{Scheme: "file", Path: name, RawQuery: "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"}
+	dsn := url.URL{Scheme: "file", Path: name, RawQuery: fmt.Sprintf(
+		"_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)", busyTimeout)}
 	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		return nil, err

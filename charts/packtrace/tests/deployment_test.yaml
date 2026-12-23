@@ -40,6 +40,7 @@ tests:
       - exists: {path: "spec.template.spec.containers[0].startupProbe"}
       - exists: {path: "spec.template.spec.containers[0].livenessProbe"}
       - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /readyz}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.timeoutSeconds", value: 3}
       - equal: {path: "spec.template.spec.containers[0].resources.limits.memory", value: 256Mi}
   - it: uses the appVersion as image tag
     asserts:

@@ -74,6 +74,8 @@ readinessProbe:
     path: /readyz
     port: http
   periodSeconds: 10
+  # The database check itself takes up to one second.
+  timeoutSeconds: 3
 
 livenessProbe:
   httpGet:
