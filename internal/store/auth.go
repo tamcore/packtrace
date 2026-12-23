@@ -92,7 +92,8 @@ func (s *Store) change(ctx context.Context, v Vehicle, now time.Time, guard stmt
 	}
 	token := randomID()
 	writes = append(writes, stmt{"DELETE FROM sessions WHERE vehicle=?", []any{v.Key}},
-		stmt{"INSERT INTO sessions VALUES(?,?,?,?)", []any{digest(token), v.Key, v.Suffix, now.Add(TTL).Unix()}})
+		stmt{"INSERT INTO sessions VALUES(?,?,?,?,?)",
+			[]any{digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.VIN}})
 	for _, w := range writes {
 		if _, err = tx.ExecContext(ctx, w.query, w.args...); err != nil {
 			return "", err

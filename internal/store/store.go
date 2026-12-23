@@ -29,7 +29,9 @@ var (
 	credentials string
 	//go:embed 003.sql
 	confirmations string
-	migrations    = []string{original, credentials, confirmations}
+	//go:embed 004.sql
+	sessionVIN string
+	migrations = []string{original, credentials, confirmations, sessionVIN}
 )
 
 type Entry struct {
@@ -96,7 +98,8 @@ func migrate(db *sql.DB) error {
 
 func (s *Store) Close() error { return s.db.Close() }
 
-type Vehicle struct{ Key, Suffix string }
+// Vehicle has an empty VIN when its session predates schema 4.
+type Vehicle struct{ Key, Suffix, VIN string }
 
 func VehicleFor(input string) (Vehicle, bool) {
 	vin := strings.ToUpper(strings.TrimSpace(input))
@@ -104,7 +107,7 @@ func VehicleFor(input string) (Vehicle, bool) {
 	if !ok {
 		return Vehicle{}, false
 	}
-	return Vehicle{digest("vehicle:" + vin), vin[13:]}, true
+	return Vehicle{digest("vehicle:" + vin), vin[13:], vin}, true
 }
 
 func digest(key string) string {
@@ -126,8 +129,8 @@ func (s *Store) Unlock(ctx context.Context, v Vehicle, hash string, now time.Tim
 		return "", err
 	}
 	token := randomID()
-	const q = "INSERT INTO sessions SELECT ?,?,?,? WHERE coalesce((SELECT hash FROM credentials WHERE vehicle=?),'')=?"
-	res, err := s.db.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.Key, hash)
+	const q = "INSERT INTO sessions SELECT ?,?,?,?,? WHERE coalesce((SELECT hash FROM credentials WHERE vehicle=?),'')=?"
+	res, err := s.db.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.VIN, v.Key, hash)
 	if err != nil {
 		return "", err
 	}
@@ -139,8 +142,8 @@ func (s *Store) Unlock(ctx context.Context, v Vehicle, hash string, now time.Tim
 
 func (s *Store) Lookup(ctx context.Context, token string, now time.Time) (Vehicle, error) {
 	var v Vehicle
-	const query = "SELECT vehicle,suffix FROM sessions WHERE digest=? AND expires>?"
-	err := s.db.QueryRowContext(ctx, query, digest(token), now.Unix()).Scan(&v.Key, &v.Suffix)
+	const query = "SELECT vehicle,suffix,vin FROM sessions WHERE digest=? AND expires>?"
+	err := s.db.QueryRowContext(ctx, query, digest(token), now.Unix()).Scan(&v.Key, &v.Suffix, &v.VIN)
 	return v, err
 }
 
