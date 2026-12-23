@@ -40,7 +40,7 @@ func metricText(s, unit string) string {
 	return s + unit
 }
 
-func (p page) header(e store.Entry, ref *battery.Reference) {
+func (p page) header(e store.Entry) {
 	p.SetTextColor(10, 55, 61)
 	p.title(14, 15, 10, "PACKTRACE    /    BATTERY REPORT")
 	heading, note := latin1(e.Label()+"   /   "+e.Alias), "Owner report  /  Import time shown"
@@ -61,7 +61,7 @@ func (p page) header(e store.Entry, ref *battery.Reference) {
 	p.SetTextColor(255, 255, 255)
 	if e.Start == nil {
 		p.metric(18, "GATEWAY MAXIMUM", metricText(e.End.Maximum, " kWh"))
-		p.metric(82, "RELATIVE TO REFERENCE", or(e.Benchmark(ref).Percent(), "No benchmark"))
+		p.metric(82, "RELATIVE TO REFERENCE", "No benchmark")
 		p.metric(143, "PACK VOLTAGE", metricText(e.End.Voltage, " V"))
 	} else {
 		p.metric(18, "NET PACK ENERGY", e.Energy+" kWh")
@@ -73,7 +73,7 @@ func (p page) header(e store.Entry, ref *battery.Reference) {
 
 func (p page) details(e store.Entry) {
 	if e.Start == nil {
-		p.label(14, 72, 10, "Relative figures need an attributed new-pack reference. Page 2 explains the limits.")
+		p.label(14, 72, 10, "No new-pack reference is stored for this vehicle. Page 2 explains the limits.")
 		charge := "Displayed charge: " + metricText(e.End.Display, "%")
 		if !p.sanitized {
 			charge = "Odometer: " + metricText(e.End.Distance, " km") + "     /     " + charge
@@ -132,7 +132,7 @@ func (p page) grid(g battery.Grid, y float64, cells bool) {
 }
 
 // PDF renders the report. A sanitized copy also replaces the document dates with a fixed epoch.
-func PDF(e store.Entry, sanitized bool, ref *battery.Reference) ([]byte, error) {
+func PDF(e store.Entry, sanitized bool) ([]byte, error) {
 	p := page{fpdf.New("P", "mm", "A4", ""), sanitized}
 	p.SetTitle("Packtrace battery report", false)
 	if sanitized {
@@ -140,19 +140,12 @@ func PDF(e store.Entry, sanitized bool, ref *battery.Reference) ([]byte, error) 
 		p.SetModificationDate(time.Unix(0, 0).UTC())
 	}
 	p.AddPage()
-	p.header(e, ref)
+	p.header(e)
 	p.details(e)
-	p.limits(e.Validation(ref))
+	p.limits(e.Validation())
 	var b bytes.Buffer
 	err := p.Output(&b)
 	return b.Bytes(), err
-}
-
-func or(s, fallback string) string {
-	if s == "" {
-		return fallback
-	}
-	return s
 }
 
 func charge(start, end battery.Point) string {
@@ -166,15 +159,14 @@ var ascii = strings.NewReplacer("→", "->", "−", "-", "–", "-", "—", "-")
 
 // limits prints the validation statements on their own page in the same wording as the HTML report.
 func (p page) limits(ls []battery.Line) {
-	tr := p.UnicodeTranslatorFromDescriptor("")
 	p.AddPage()
 	p.title(14, 20, 14, "Validation and limits")
 	p.SetXY(14, 28)
 	for _, l := range ls {
 		p.SetFont("Helvetica", "B", 10)
-		p.MultiCell(182, 6, tr(l.Label), "", "L", false)
+		p.MultiCell(182, 6, latin1(l.Label), "", "L", false)
 		p.SetFont("Helvetica", "", 9)
-		p.MultiCell(182, 5, tr(ascii.Replace(l.Text)), "", "L", false)
+		p.MultiCell(182, 5, latin1(ascii.Replace(l.Text)), "", "L", false)
 		p.Ln(3)
 	}
 }

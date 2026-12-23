@@ -39,7 +39,7 @@ func selection(e store.Entry) store.Bounds {
 
 func (a appServer) view(r *http.Request, v store.Vehicle, e store.Entry, latest bool) ui.View {
 	return ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest,
-		Limits: e.Validation(a.ref), Relative: e.Benchmark(a.ref).Percent()}
+		Limits: e.Validation()}
 }
 
 func readings(form url.Values) (battery.Dashboard, error) {

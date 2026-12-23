@@ -46,18 +46,6 @@ spec:
             {{- if .Values.secureCookies }}
             - --secure-cookies
             {{- end }}
-            {{- with .Values.reference }}{{ if .name }}
-            - --reference-name
-            - {{ .name | quote }}
-            - --reference-source
-            - {{ .source | quote }}
-            - --reference-usable-kwh
-            - {{ .usableKWh | quote }}
-            {{- if .grossKWh }}
-            - --reference-gross-kwh
-            - {{ .grossKWh | quote }}
-            {{- end }}
-            {{- end }}{{ end }}
           ports:
             - name: http
               containerPort: 8080

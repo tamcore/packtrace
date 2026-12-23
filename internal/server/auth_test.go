@@ -150,11 +150,11 @@ func TestSecureCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	c := login(t, New(db, true, nil), testVIN)
+	c := login(t, New(db, true), testVIN)
 	if !c.Secure || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
 		t.Fatal("cookie attributes", c)
 	}
-	if login(t, New(db, false, nil), testVIN).Secure {
+	if login(t, New(db, false), testVIN).Secure {
 		t.Fatal("plain HTTP cookie marked Secure")
 	}
 }

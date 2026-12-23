@@ -10,7 +10,7 @@ import (
 	"github.com/tamcore/packtrace/internal/store"
 )
 
-const dataFlag, vinFlag, testVIN, serveCmd = "--data", "--vin", "TEST0000000000001", "serve"
+const dataFlag, vinFlag, testVIN = "--data", "--vin", "TEST0000000000001"
 
 func TestSetupCode(t *testing.T) {
 	dir := t.TempDir()
@@ -42,9 +42,7 @@ func TestSetupCode(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
-	for _, args := range [][]string{nil, {"unknown"}, {serveCmd, "extra"}, {serveCmd, "--reference-name", "Pack"},
-		{serveCmd, "--reference-name", "Pack", "--reference-source", "Sheet", "--reference-usable-kwh", "5"},
-		{serveCmd, "--reference-usable-kwh", "x"}} {
+	for _, args := range [][]string{nil, {"unknown"}, {"serve", "extra"}} {
 		if Run(args) != 2 {
 			t.Errorf("accepted %v", args)
 		}

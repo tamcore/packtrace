@@ -6,7 +6,7 @@
 
 ## Reference and channel limits
 
-Packtrace does not look up the original capacity from the VIN and ships no capacity table. Relative figures appear only when the operator configures one attributed new-pack reference with `--reference-name`, `--reference-source`, `--reference-usable-kwh` and optionally `--reference-gross-kwh` (see [deployment](deployment.md#new-pack-reference)). Without it, every report shows **No benchmark** and the reason. A snapshot compares the vehicle-reported gateway maximum with the usable reference. A drive compares its full-window projection, from dashboard readings if you entered them, otherwise from the displayed charge. If the estimate falls outside 50–110 % of the reference, Packtrace assumes the reference describes another pack and shows no benchmark. Neither figure is a certified state of health. The gateway does not document whether its maximum covers usable or gross energy.
+Packtrace does not look up the original capacity from the VIN and has no capacity reference. Every report therefore shows **No benchmark** with the reason "No new-pack reference is stored for this vehicle", and never a percentage. A server-wide reference cannot match every vehicle on one instance, and a fixed value such as the earlier 77 kWh ratio gave wrong percentages for other packs. References per vehicle profile, with distinct gross, usable and nominal values and their source, are planned in [#33](https://github.com/tamcore/packtrace/issues/33). The gateway maximum and a drive projection are shown as they are. Neither is a certified state of health. The gateway does not document whether its maximum covers usable or gross energy.
 
 The current parser recognizes cell voltage channels 1–96 and temperature channels 1–24. The maps show channel numbers in order. A dash means no usable reading was available for that position. A vehicle may have fewer channels, and readings above these limits are ignored.
 
@@ -46,7 +46,6 @@ The result is `consistent` when the counter is within the bound, `inconsistent` 
 | Calibration | 2 % × 72.000 | 1.440 kWh |
 | Bound | 0.055 + 1.440 | ±1.495 kWh, consistent |
 | Projection | 72.00 ÷ 0.90 | 80.0 kWh |
-| Relative, reference 80 kWh usable, 86 kWh gross | 80.0 ÷ 80 | 100.0 %, hidden reserve 6.0 kWh not measured |
 
 Variants:
 
@@ -54,4 +53,4 @@ Variants:
 - 10 mV voltage steps (400.00 V) lower the quantization to (½ × 0.01 × 100 + ½ × 0.1 × 400) × 1.8 h + 0.01 = 0.0469 kWh.
 - [reversed.csv](../testdata/reversed.csv) reports −100.0 A. The cross-check is withheld.
 - [conflict-start.txt](../testdata/conflict-start.txt) and [conflict-end.txt](../testdata/conflict-end.txt) give 64.00 kWh net and an unresolved window. Dashboard readings 100 → 12 % give 64 ÷ 0.88 = 72.7 kWh.
-- [rounded.txt](../testdata/rounded.txt) has cell voltages in 10 mV steps and a gateway maximum of 73.00 kWh: 94.8 % of a 77 kWh usable reference, with a rounding warning.
+- [rounded.txt](../testdata/rounded.txt) has cell voltages in 10 mV steps and a gateway maximum of 73.00 kWh. The report shows a rounding warning and no benchmark.

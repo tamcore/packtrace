@@ -70,13 +70,3 @@ tests:
   - it: leaves Secure cookies off by default
     asserts:
       - notContains: {path: "spec.template.spec.containers[0].args", content: --secure-cookies}
-  - it: passes an attributed new-pack reference
-    set: {reference: {name: Example pack, source: Example datasheet, usableKWh: 77.5, grossKWh: 82}}
-    asserts:
-      - equal:
-          path: "spec.template.spec.containers[0].args"
-          value: [serve, --listen, ":8080", --data, /data/packtrace, --reference-name, Example pack,
-            --reference-source, Example datasheet, --reference-usable-kwh, "77.5", --reference-gross-kwh, "82"]
-  - it: omits the reference by default
-    asserts:
-      - notContains: {path: "spec.template.spec.containers[0].args", content: --reference-name}

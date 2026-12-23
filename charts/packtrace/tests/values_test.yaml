@@ -62,9 +62,3 @@ tests:
   - it: accepts ReadWriteOncePod
     set: {persistence.accessModes: [ReadWriteOncePod]}
     asserts: [{notFailedTemplate: {}}]
-  - it: refuses a reference without source
-    set: {reference.name: Example pack, reference.usableKWh: 77}
-    asserts: [{failedTemplate: {}}]
-  - it: refuses an implausible usable energy
-    set: {reference: {name: Example pack, source: Example datasheet, usableKWh: 5}}
-    asserts: [{failedTemplate: {}}]

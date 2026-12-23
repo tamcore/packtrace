@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/tamcore/packtrace/internal/battery"
-	"github.com/tamcore/packtrace/internal/store"
 )
 
 func dashboardForm(start, end string) url.Values {
@@ -90,19 +89,16 @@ func TestDashboardOnInterval(t *testing.T) {
 	check(t, h, confirmForm(c, path+"/dashboard", form), 422)
 }
 
-func TestReferenceBenchmark(t *testing.T) {
-	db, err := store.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	ref := &battery.Reference{Name: "Example pack", Source: "Example datasheet", Usable: 77}
-	h := New(db, false, ref)
+func TestNoBenchmarkShown(t *testing.T) {
+	h, _ := app(t)
 	c := login(t, h, testVIN)
 	path := check(t, h, upload(t, c, fixture(t, "rounded.txt")), 303).Header().Get("Location")
-	body := check(t, h, visit(path, c), 200).Body.String()
-	contains(t, body, "Relative to reference", "94.8%", "Example datasheet", "not a certified state of health")
-	if strings.Contains(body, "77 kWh<") || strings.Contains(body, "dashboard\"") {
-		t.Fatal(body)
+	for _, p := range []string{path, path + "/latest"} {
+		body := check(t, h, visit(p, c), 200).Body.String()
+		contains(t, body, "No benchmark", "No new-pack reference is stored for this vehicle",
+			"not a certified state of health")
+		if strings.Contains(body, "77 kWh") || strings.Contains(body, "94.8%") || strings.Contains(body, "dashboard\"") {
+			t.Fatal(body)
+		}
 	}
 }

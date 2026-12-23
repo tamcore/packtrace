@@ -31,7 +31,6 @@ type View struct {
 	Suffix, Error, Binding string
 	Latest, Protected      bool
 	Limits                 []battery.Line
-	Relative               string
 }
 
 type tile struct {

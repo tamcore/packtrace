@@ -23,10 +23,6 @@ Behind a TLS proxy, append `serve --listen :8080 --data /data --secure-cookies` 
 
 Use a volume writable by UID/GID 65532. The Dockerfile only packages a prebuilt binary. For a local bind mount, set ownership on a dedicated empty directory first.
 
-## New-pack reference
-
-Relative figures need one attributed reference for the pack in this instance. Pass all of `--reference-name`, `--reference-source` and `--reference-usable-kwh`, and optionally `--reference-gross-kwh`, to `serve`, for example `--reference-name "Example pack" --reference-source "Manufacturer datasheet, 2024" --reference-usable-kwh 77`. Usable energy must be 10–250 kWh, gross at least usable and at most 300 kWh. The server refuses to start with an incomplete or implausible reference. Without the flags, reports show "No benchmark". With the Helm chart, set `reference.name`, `reference.source`, `reference.usableKWh` and `reference.grossKWh`. The reference applies to every vehicle on the instance and to old reports when they are viewed. See [what the numbers mean](analysis.md#reference-and-channel-limits).
-
 ## Kubernetes
 
 The Helm chart in [charts/packtrace](../charts/packtrace) runs one replica with the Recreate strategy, a read-only root filesystem, a ClusterIP Service and a persistent claim. Ingress and the Gateway API HTTPRoute are disabled by default. The chart refuses other replica counts. Each release tag `vX.Y.Z` publishes chart version `X.Y.Z` to `oci://ghcr.io/tamcore/charts/packtrace`. The [chart README](../charts/packtrace/README.md) shows an authenticated TLS endpoint and how to back up and restore the WAL database.

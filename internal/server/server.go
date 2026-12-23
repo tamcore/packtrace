@@ -24,13 +24,11 @@ type appServer struct {
 	limit  *throttle
 	secure bool
 	argon  chan struct{}
-	ref    *battery.Reference
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
-// ref is the optional new-pack reference for relative figures.
-func New(db *store.Store, secure bool, ref *battery.Reference) http.Handler {
-	a := appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots), ref}
+func New(db *store.Store, secure bool) http.Handler {
+	a := appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots)}
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", a.home)
 	m.HandleFunc("GET /static/app.css", ui.CSS)
@@ -197,7 +195,7 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		ui.Render(w, a.page, a.view(r, v, e, latest), 200)
 		return
 	}
-	data, err := report.PDF(e, r.URL.Query().Get("sanitized") == "1", a.ref)
+	data, err := report.PDF(e, r.URL.Query().Get("sanitized") == "1")
 	if err != nil {
 		http.Error(w, "Could not generate PDF", 500)
 		return

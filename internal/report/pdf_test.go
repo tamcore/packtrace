@@ -29,7 +29,7 @@ func analyze(t *testing.T, name string) battery.Report {
 
 func TestPDF(t *testing.T) {
 	for _, name := range []string{"drive.csv", "snapshot.txt"} {
-		b, err := PDF(store.Entry{Alias: "Test", Report: analyze(t, name)}, false, nil)
+		b, err := PDF(store.Entry{Alias: "Test", Report: analyze(t, name)}, false)
 		if err != nil || !bytes.HasPrefix(b, []byte("%PDF-")) || !bytes.Contains(b, []byte("%%EOF")) {
 			t.Fatal(err)
 		}
@@ -57,11 +57,16 @@ func pdfText(t *testing.T, b []byte) string {
 }
 
 func TestSanitizedPDF(t *testing.T) {
-	for _, name := range []string{"drive.csv", "snapshot.txt"} {
-		r := analyze(t, name)
+	manual, err := pair(t, "conflict-start.txt", "conflict-end.txt").WithDashboard(battery.Dashboard{Start: 100, End: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reports := map[string]battery.Report{"drive.csv": analyze(t, "drive.csv"), "snapshot.txt": analyze(t, "snapshot.txt"),
+		"constant.csv": analyze(t, "constant.csv"), "dashboard": manual}
+	for name, r := range reports {
 		e := store.Entry{Alias: "VIN ending 7K9W", Name: "Weekend Anna",
 			Created: time.Date(2031, 5, 4, 3, 2, 1, 0, time.UTC), Report: r}
-		full, err := PDF(e, false, nil)
+		full, err := PDF(e, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -69,15 +74,16 @@ func TestSanitizedPDF(t *testing.T) {
 			!strings.Contains(text, "Weekend Anna") {
 			t.Fatal("text extraction does not see identifiers in the full report")
 		}
-		clean, err := PDF(e, true, nil)
+		clean, err := PDF(e, true)
 		if err != nil {
 			t.Fatal(err)
 		}
 		text := pdfText(t, clean)
-		if !strings.Contains(text, "Sanitized") || !strings.Contains(text, r.Kind) {
+		if !strings.Contains(text, "Sanitized") || !strings.Contains(text, r.Kind) ||
+			!strings.Contains(text, "Validation and limits") || !strings.Contains(text, "No benchmark") {
 			t.Fatal("sanitized report lacks its label or content")
 		}
-		secret := []string{"Weekend", "Anna", "7K9W", "VIN", "2031", "May", "Odometer", " km",
+		secret := []string{"Weekend", "Anna", "7K9W", "VIN", "2031", "May", "Odometer", " km", "77 kWh",
 			time.Now().UTC().Format("20060102")}
 		if r.End.Distance != "" {
 			secret = append(secret, r.End.Distance)
@@ -109,7 +115,7 @@ func pair(t *testing.T, a, b string) battery.Report {
 
 func render(t *testing.T, r battery.Report) string {
 	t.Helper()
-	b, err := PDF(store.Entry{Alias: "Test", Report: r}, false, nil)
+	b, err := PDF(store.Entry{Alias: "Test", Report: r}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
