@@ -56,6 +56,7 @@ type recorder struct {
 	reversal  bool
 	runs      []run
 	meter     meter
+	cuts      []cut
 	lsb       map[string]float64
 }
 
@@ -77,12 +78,22 @@ func longForm(src, header string) (*csv.Reader, error) {
 	return reader, nil
 }
 
-func recording(src, header string) (Report, error) {
-	reader, err := longForm(src, header)
+func recording(src string) (Report, error) {
+	rec, err := record(src)
 	if err != nil {
 		return Report{}, err
 	}
-	rec := recorder{cur: fresh(), prev: fresh(), stamps: map[string]float64{}, lastMove: math.Inf(-1),
+	return summarize(rec.runs, steps{rec.lsb[charged], rec.lsb[discharged]})
+}
+
+// record streams a long-form CSV into runs. It keeps only the latest values and run boundaries.
+func record(src string) (*recorder, error) {
+	header, _, _ := strings.Cut(src, "\n")
+	reader, err := longForm(src, header)
+	if err != nil {
+		return nil, err
+	}
+	rec := &recorder{cur: fresh(), prev: fresh(), stamps: map[string]float64{}, lastMove: math.Inf(-1),
 		originAt: math.Inf(1), lsb: map[string]float64{}}
 	for {
 		row, err := reader.Read()
@@ -90,17 +101,16 @@ func recording(src, header string) (Report, error) {
 			break
 		}
 		if err != nil {
-			return Report{}, errors.New("malformed CSV row")
+			return nil, errors.New("malformed CSV row")
 		}
 		if err = rec.ingest(row); err != nil {
-			return Report{}, err
+			return nil, err
 		}
 	}
-	runs, err := rec.finish()
-	if err != nil {
-		return Report{}, err
+	if _, err = rec.finish(); err != nil {
+		return nil, err
 	}
-	return summarize(runs, steps{rec.lsb[charged], rec.lsb[discharged]})
+	return rec, nil
 }
 
 func (r *recorder) ingest(row []string) error {
@@ -169,18 +179,19 @@ func (r *recorder) mark() mark {
 
 func (r *recorder) flush() error {
 	if p, q, ok := r.power(); ok {
-		r.meter.sample(r.group, p, q)
+		r.sample(r.group, p, q)
 	}
 	if r.pending != allKeys {
 		return nil
 	}
-	m := r.mark()
+	m, run := r.mark(), -1
 	if r.started {
 		if err := r.step(m); err != nil {
 			return err
 		}
+		run = len(r.runs) - 1
 	}
-	r.meter.acc = tally{}
+	r.attribute(m.at, run)
 	r.started, r.last, r.pending, r.reversal = true, m, 0, false
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
@@ -216,9 +227,7 @@ func (r *recorder) step(m mark) error {
 		}
 		r.runs = append(r.runs, run{mode: mode, start: snap, from: r.last.at, low: r.last.soc, high: r.last.soc})
 	}
-	last := &r.runs[len(r.runs)-1]
-	last.extend(m, d, f)
-	last.tally = last.tally.add(r.meter.acc)
+	r.runs[len(r.runs)-1].extend(m, d, f)
 	return nil
 }
 

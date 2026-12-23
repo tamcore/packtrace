@@ -34,42 +34,80 @@ type tally struct {
 
 func (t tally) add(o tally) tally { return tally{t.out.plus(o.out), t.in.plus(o.in), t.time + o.time} }
 
-// meter integrates V·I with the trapezoid rule. Positive current leaves the pack.
+// meter holds the last power sample and the energy integrated since the last epoch.
+// Positive current leaves the pack.
 type meter struct {
 	at, power, rate float64
 	valid           bool
 	acc             tally
 }
 
-func (m *meter) sample(t, power, rate float64) {
-	if m.valid && t > m.at && t-m.at <= stepLimit {
-		m.add((t-m.at)/3600, m.power, power, (rate+m.rate)/2)
-		m.acc.time += t - m.at
+// cut marks an epoch inside an open step. Energy before it belongs to run; -1 drops it.
+type cut struct {
+	at  float64
+	run int
+}
+
+// integrate returns one linear step of dt seconds from p0 to p1 kW. spread and rate are the step's sampling
+// and quantization bounds in kW. A sign change splits the step at zero, each side taking its share by time.
+func integrate(dt, p0, p1, spread, rate float64) tally {
+	h := dt / 3600
+	t := tally{time: dt}
+	if p0*p1 >= 0 {
+		f := flow{math.Abs(p0+p1) / 2 * h, spread * h, rate * h}
+		if p0+p1 >= 0 {
+			t.out = f
+		} else {
+			t.in = f
+		}
+		return t
 	}
+	x := p0 / (p0 - p1)
+	first := flow{math.Abs(p0) / 2 * h * x, spread * h * x, rate * h * x}
+	second := flow{math.Abs(p1) / 2 * h * (1 - x), spread * h * (1 - x), rate * h * (1 - x)}
+	if p0 > 0 {
+		t.out, t.in = first, second
+	} else {
+		t.in, t.out = first, second
+	}
+	return t
+}
+
+// sample joins a power sample to the previous one. Epochs inside the step split it by linear interpolation,
+// and each part goes to the run of its epoch. The rest waits for the next epoch.
+func (r *recorder) sample(t, power, rate float64) {
+	m := &r.meter
+	if m.valid && t > m.at && t-m.at <= stepLimit {
+		spread, q := math.Abs(power-m.power)/2, (rate+m.rate)/2
+		from, p0 := m.at, m.power
+		for _, c := range r.cuts {
+			pc := m.power + (power-m.power)*(c.at-m.at)/(t-m.at)
+			if part := integrate(c.at-from, p0, pc, spread, q); c.run >= 0 {
+				r.runs[c.run].tally = r.runs[c.run].tally.add(part)
+			}
+			from, p0 = c.at, pc
+		}
+		m.acc = m.acc.add(integrate(t-from, p0, power, spread, q))
+	}
+	r.cuts = r.cuts[:0]
 	m.at, m.power, m.rate, m.valid = t, power, rate, true
 }
 
-// add integrates one linear step of h hours. A sign change splits it at zero, and each side
-// takes its share of the step's sampling and quantization bounds by time.
-func (m *meter) add(h, p0, p1, rate float64) {
-	spread, quant := math.Abs(p1-p0)/2*h, rate*h
-	if p0*p1 >= 0 {
-		f := flow{math.Abs(p0+p1) / 2 * h, spread, quant}
-		if p0+p1 >= 0 {
-			m.acc.out = m.acc.out.plus(f)
-		} else {
-			m.acc.in = m.acc.in.plus(f)
-		}
+// attribute gives the energy integrated up to an epoch to its run (-1 drops it). A step still open at the
+// epoch is split when its closing sample arrives. Cuts of one run merge, so at most one is kept per run.
+func (r *recorder) attribute(at float64, run int) {
+	if run >= 0 {
+		r.runs[run].tally = r.runs[run].tally.add(r.meter.acc)
+	}
+	r.meter.acc = tally{}
+	if m := r.meter; !m.valid || at <= m.at || at-m.at > stepLimit {
 		return
 	}
-	x := p0 / (p0 - p1)
-	first := flow{math.Abs(p0) / 2 * h * x, spread * x, quant * x}
-	second := flow{math.Abs(p1) / 2 * h * (1 - x), spread * (1 - x), quant * (1 - x)}
-	if p0 > 0 {
-		m.acc.out, m.acc.in = m.acc.out.plus(first), m.acc.in.plus(second)
-	} else {
-		m.acc.in, m.acc.out = m.acc.in.plus(first), m.acc.out.plus(second)
+	if n := len(r.cuts); n > 0 && r.cuts[n-1].run == run {
+		r.cuts[n-1].at = at
+		return
 	}
+	r.cuts = append(r.cuts, cut{at, run})
 }
 
 // resolution infers the reporting step of a decimal value from its written places.
@@ -117,8 +155,8 @@ func (u run) check(drawn, returned float64, q steps) *CrossCheck {
 		return &CrossCheck{Status: Unavailable,
 			Reasons: []string{"No pack voltage and current samples within 60 s of each other."}}
 	}
-	c := &CrossCheck{Coverage: min(100, 100*u.tally.time/span)}
-	scale := max(1, span/u.tally.time)
+	c := &CrossCheck{Coverage: 100 * u.tally.time / span}
+	scale := span / u.tally.time
 	c.Output = compare(u.tally.out, drawn, q.discharge, scale)
 	c.Input = compare(u.tally.in, returned, q.charge, scale)
 	c.Status, c.Reasons = c.verdict()

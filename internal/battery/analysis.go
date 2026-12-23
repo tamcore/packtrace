@@ -138,7 +138,7 @@ func Analyze(files []string) (Report, error) {
 		if len(files) != 1 {
 			return Report{}, errors.New("upload one CSV at a time")
 		}
-		return recording(files[0], header)
+		return recording(files[0])
 	}
 	first, err := snapshot(files[0])
 	if err != nil {

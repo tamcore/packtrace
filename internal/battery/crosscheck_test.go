@@ -19,9 +19,10 @@ func TestZeroCrossingSplitsStep(t *testing.T) {
 		"symmetric":  {-40, 40 * 30 / 2 / 3600.0, 40 * 30 / 2 / 3600.0, 30},
 		"asymmetric": {-20, 40 * 40 / 2 / 3600.0, 20 * 20 / 2 / 3600.0, 40},
 	} {
-		var m meter
-		m.sample(0, 40, 0.01)
-		m.sample(60, c.p1, 0.01)
+		var r recorder
+		r.sample(0, 40, 0.01)
+		r.sample(60, c.p1, 0.01)
+		m := r.meter
 		near(t, name+" out", m.acc.out.energy, c.out)
 		near(t, name+" in", m.acc.in.energy, c.in)
 		// The whole step's sampling and quantization bounds are shared by time on each side of zero.
