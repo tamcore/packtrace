@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/go-pdf/fpdf v0.9.0
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
