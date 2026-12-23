@@ -16,6 +16,10 @@ The choice applies per browser profile. Private windows and browsers that block 
 
 Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same shades in both themes, so a report reads the same in light and dark.
 
+## Vehicle information
+
+Packtrace does not infer a model or battery size from the VIN. Select the connection profile for your vehicle in Car Scanner. The current [supported signals](capture.md) and channel limits still apply. The snapshot ratio compares the gateway estimate with a fixed 77 kWh reference. It cannot establish battery health.
+
 ## PDF
 
 PDF reports always use the light print layout. The UI theme does not change them.

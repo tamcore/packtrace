@@ -36,7 +36,7 @@ func metricText(s, unit string) string {
 
 func (p page) header(e store.Entry) {
 	p.SetTextColor(10, 55, 61)
-	p.title(14, 15, 10, "PACKTRACE    /    ENYAQ 77 kWh")
+	p.title(14, 15, 10, "PACKTRACE    /    BATTERY REPORT")
 	p.label(140, 15, 9, e.Date())
 	size := 21.0
 	for p.GetStringWidth(e.Kind+"   /   "+e.Alias)*size/9 > 182 {
@@ -61,7 +61,7 @@ func (p page) header(e store.Entry) {
 
 func (p page) details(e store.Entry) {
 	if e.Start == nil {
-		p.label(14, 72, 10, "The car estimates maximum energy. Its ratio to nominal capacity is only a reference.")
+		p.label(14, 72, 10, "The ratio uses a fixed 77 kWh reference. It does not establish battery health.")
 		p.label(14, 79, 10, "Odometer: "+metricText(e.End.Distance, " km")+
 			"     /     Displayed charge: "+metricText(e.End.Display, "%"))
 	} else {

@@ -12,7 +12,7 @@
 <header><nav>
 <a class="logo" href="/"><i></i>Packtrace</a>
 {{if .Suffix}}<form method="post" action="/close"><span>VIN ···· {{.Suffix}}</span> <button class="link">Close vehicle</button></form>
-{{else}}<span>Škoda Enyaq · 77 kWh</span>{{end}}
+{{end}}
 <select id="theme" aria-label="Theme" hidden><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
 </nav></header>
 <main>
@@ -54,13 +54,13 @@
 {{end}}</div>
 <p class="hint">{{if .Start}}Output {{printf "%.2f" .Drawn}} kWh · Input {{printf "%.2f" .Returned}} kWh.
 Projections assume equal energy per displayed percentage point.{{else}}The gateway estimates maximum energy.
-Its ratio to nominal capacity cannot establish state of health.{{end}}</p>
+The ratio uses a fixed 77 kWh reference. It does not establish battery health.{{end}}</p>
 {{with .Warnings}}<aside><b>Check these readings</b><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></aside>{{end}}
 {{template "channels" .End}}
 {{if .Start}}<details><summary>Starting readings</summary>{{template "channels" .Start}}</details>{{end}}
 {{end}}
 {{else}}
-<small>Škoda Enyaq · 77 kWh</small><h1>Vehicle history</h1>
+<h1>Vehicle history</h1>
 {{with .Error}}<aside role="alert"><b>Could not import</b><p>{{.}}</p></aside>{{end}}
 <div class="split">
 <section class="card">
@@ -82,7 +82,7 @@ Its ratio to nominal capacity cannot establish state of health.{{end}}</p>
 <b>{{if .Energy}}{{.Energy}} kWh{{else if .End.Maximum}}{{.End.Maximum}} kWh{{else}}View{{end}} →</b></a>
 {{else}}
 <h3>Start with a parked scan</h3>
-<p>In Car Scanner, select the Enyaq profile and export All sensors as text. Use English sensor labels.</p>
+<p>In Car Scanner, choose the connection profile for your vehicle. Export All sensors as text using English sensor labels.</p>
 <h3>Measure a drive</h3>
 <p>Record displayed charge and both accumulated kWh counters before and after the drive. Skip charging between readings. A drop of at least 70 percentage points enables a rough full-pack projection.</p>
 {{end}}
