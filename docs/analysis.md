@@ -25,7 +25,7 @@ The block **Test conditions** near the top of the page and the PDF shows under w
 | Temperature range | The lowest and highest sensor and the number of sensors with a reading |
 | Pack current | The current at the reading with the sign of the export. Its direction, charging or discharging, appears only if it is [verified](profiles.md#verified-current-direction). This is not the case for the shipped mapping. The report rounds a current to 0.01 A. A rounded value of 0 A is "at rest" at that moment. It does not prove a rest before it |
 | Second current channel | A second channel of the export. Its sign is not verified, so its direction is unknown |
-| Highest and lowest cell voltage | The two limits that the vehicle reports, compared with the limits that Packtrace finds in the cell-group readings |
+| Highest and lowest cell voltage | The two limits that the vehicle reports, beside the limits that Packtrace calculates from the cell-group readings. A snapshot also states the difference. A recording does not, because its group readings can be minutes older than the limits of the vehicle and the report does not store the sample times |
 | Odometer | As reported by the vehicle |
 
 Each row says who states the value: **reported by the vehicle**, **calculated by Packtrace** or, for the capture time, the export.

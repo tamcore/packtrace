@@ -114,9 +114,11 @@ func (r Report) Conditions(sanitized bool) Conditions {
 	add("Pack current", byVehicle, func(p Point) string { return p.load(r.Check.opposed() || r.ChargeCheck.opposed()) })
 	add("Second current channel", byVehicle, Point.second)
 	add("Highest cell voltage", byVehicle, func(p Point) string {
-		return p.limit(p.context().High, p.CellSpread().High)
+		return p.limit(p.context().High, p.CellSpread().High, r.CSV)
 	})
-	add("Lowest cell voltage", byVehicle, func(p Point) string { return p.limit(p.context().Low, p.CellSpread().Low) })
+	add("Lowest cell voltage", byVehicle, func(p Point) string {
+		return p.limit(p.context().Low, p.CellSpread().Low, r.CSV)
+	})
 	if !sanitized {
 		add("Odometer", byVehicle, Point.mileage)
 	}
@@ -212,14 +214,19 @@ func (p Point) second() string {
 	return ""
 }
 
-// limit compares a cell voltage stated by the vehicle with the same limit of the group readings, both as shown.
-func (p Point) limit(stated *float64, found Extreme) string {
+// limit shows a cell voltage stated by the vehicle beside the same limit of the group readings. It compares them
+// as shown, except in a recording, which polls them at different times and stores no sample times.
+func (p Point) limit(stated *float64, found Extreme, recording bool) string {
 	if stated == nil {
 		return ""
 	}
 	text := cellScale.reading(*stated) + " V"
 	if len(found.Channels) == 0 {
 		return text
+	}
+	if recording {
+		return fmt.Sprintf("%s, %s V calculated from the groups, possibly sampled at another time", text,
+			cellScale.reading(found.Value))
 	}
 	diff := math.Round(*stated*cellScale.factor) - math.Round(found.Value*cellScale.factor)
 	if diff == 0 {

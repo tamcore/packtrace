@@ -29,6 +29,56 @@ func fullEntry(t *testing.T) store.Entry {
 	return entry(r)
 }
 
+// staleGrids holds recordings whose cell groups are 5 minutes older than the limits that the vehicle states.
+func staleGrids() map[string]string {
+	const high, low = "[8C.BMS] HV Battery cell with highest voltage", "[8C.BMS] HV Battery cell with lowest voltage"
+	const display = "[8C.BMS] State of charge Display"
+	const in, out = "[8C.BMS] Total accumulated charge (kWh)", "[8C.BMS] Total accumulated discharge (kWh)"
+	const group = "[8C.BMS] HV Battery cell voltage #00"
+	return map[string]string{
+		"long layout": "SECONDS;PID;VALUE;UNITS\n0;" + group + "1;3.9;V\n0;" + group + "2;3.7;V\n" +
+			"0;" + display + ";80;%\n0;" + in + ";50;kWh\n0;" + out + ";-100;kWh\n" +
+			"100;" + display + ";73;%\n100;" + in + ";50;kWh\n100;" + out + ";-105;kWh\n" +
+			"200;" + display + ";67;%\n200;" + in + ";50;kWh\n200;" + out + ";-110;kWh\n" +
+			"300;" + display + ";60;%\n300;" + in + ";50;kWh\n300;" + out + ";-115;kWh\n" +
+			"300;" + high + ";3.812;V\n300;" + low + ";3.7;V",
+		"wide layout": "time;" + group + "1 (V);" + group + "2 (V);" + display + " (%);" + in + " (kWh);" + out + " (kWh);" +
+			high + " (V);" + low + " (V)\n" +
+			"12:00:00;3.9;3.7;80;50;-100;;\n12:01:40;;;73;50;-105;;\n12:03:20;;;67;50;-110;;\n12:05:00;;;60;50;-115;3.812;3.7",
+	}
+}
+
+func TestCellLimitsAreComparedInSnapshotsOnly(t *testing.T) {
+	const control = "one snapshot"
+	const later = " calculated from the groups, possibly sampled at another time"
+	entries := map[string]store.Entry{control: entry(analyzeText(t, "[8C.BMS] HV Battery cell voltage #001: 3.9 V\n"+
+		"[8C.BMS] HV Battery cell voltage #002: 3.7 V\n[8C.BMS] HV Battery cell with highest voltage: 3.812 V\n"+
+		"[8C.BMS] HV Battery cell with lowest voltage: 3.7 V"))}
+	for name, src := range staleGrids() {
+		entries[name] = entry(analyzeText(t, src))
+	}
+	for name, e := range entries {
+		high, low := "Start not available; end 3.812 V, 3.900 V"+later, "Start not available; end 3.700 V, 3.700 V"+later
+		if name == control {
+			high = "3.812 V, 88 mV below the 3.900 V calculated from the groups"
+			low = "3.700 V, equal to the value calculated from the groups"
+		}
+		w := httptest.NewRecorder()
+		ui.Render(w, ui.New(), ui.View{Suffix: "0001", Entry: &e}, 200)
+		page := html.UnescapeString(w.Body.String())
+		for label, want := range map[string]string{"Highest cell voltage": high, "Lowest cell voltage": low} {
+			if !strings.Contains(page, "<dt>"+label+"</dt><dd>"+want+" <span>") {
+				t.Errorf("%s: HTML lacks %q", name, want)
+			}
+			for _, sanitized := range []bool{false, true} {
+				if !strings.Contains(bodyText(t, e, sanitized), drawnAs(label+": "+want+" (")) {
+					t.Errorf("%s: PDF lacks %q, sanitized=%v", name, want, sanitized)
+				}
+			}
+		}
+	}
+}
+
 // drawnAs converts a text to the form that bodyText returns.
 func drawnAs(s string) string { return squeeze(strings.ReplaceAll(ascii.Replace(s), "°", "\xb0")) }
 
@@ -53,13 +103,18 @@ func currentEntry(t *testing.T, sign battery.Sign, value string, evidence bool) 
 	return entry(r)
 }
 
-func shippedCurrent(t *testing.T, value string) store.Entry {
+func analyzeText(t *testing.T, src string) battery.Report {
 	t.Helper()
-	r, err := battery.Analyze([]string{"[8C.BMS] DC Battery Current: " + value + " A"})
+	r, err := battery.Analyze([]string{src})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return entry(r)
+	return r
+}
+
+func shippedCurrent(t *testing.T, value string) store.Entry {
+	t.Helper()
+	return entry(analyzeText(t, "[8C.BMS] DC Battery Current: "+value+" A"))
 }
 
 func TestCurrentDirectionInHTMLAndPDF(t *testing.T) {
