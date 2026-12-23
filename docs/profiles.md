@@ -103,7 +103,7 @@ The operator can remove it, see [Delete a report or its sources](operations.md#d
 
 ## Comparable reports
 
-A history or trend ([#4](https://github.com/tamcore/packtrace/issues/4)) may put two reports of one vehicle in the same series only if all of these are true:
+[Battery over time](trend.md) puts two reports of one vehicle in the same series only if all of these are true:
 
 1. `Variant` has the same ID and version.
 2. `Mapping` has the same ID and version. Another mapping can read another channel under the same signal name.

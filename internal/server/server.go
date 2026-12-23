@@ -65,6 +65,7 @@ func (a appServer) routes() http.Handler {
 	m.HandleFunc("POST /password", a.password)
 	m.HandleFunc("POST /profile", a.prefer)
 	a.testRoutes(m)
+	a.trendRoutes(m)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	m.HandleFunc("GET /readyz", a.ready)
 	handler := a.gated(http.NewCrossOriginProtection().Handler(m))

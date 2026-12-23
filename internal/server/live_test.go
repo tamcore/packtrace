@@ -43,6 +43,16 @@ var webWrites = map[string]func(*testing.T, http.Handler, *store.Store) *http.Re
 		path := check(t, h, files, 303).Header().Get("Location")
 		return confirmForm(c, path+"/dashboard", dashboardForm("100", "12"))
 	},
+	"POST /reports/{id}/captured#set": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		return capture(c, imported(t, h, c, fixture(t, startFile)), "2026-01-02")
+	},
+	"POST /reports/{id}/captured#clear": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		path := imported(t, h, c, fixture(t, startFile))
+		check(t, h, capture(c, path, "2026-01-02"), 303)
+		return capture(c, path, "")
+	},
 	"POST /profile#remember": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
 		return prefer(login(t, h, testVIN), "remember", defaultProfile)
 	},

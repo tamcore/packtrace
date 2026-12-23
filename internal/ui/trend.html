@@ -1,0 +1,61 @@
+{{define "trend"}}
+<a href="/">← Vehicle history</a>
+{{with .Trend}}
+<section class="heading"><div><h1>Battery over time</h1>
+<p>A series holds comparable reports only. The dots are not joined. Packtrace states no trend, no percentage and no verdict. Reports are shown as they were saved or confirmed and are never recalculated here.</p></div></section>
+{{if gt .Total .Shown}}<aside><b>Not all reports are shown</b><p>This page covers the {{.Shown}} newest imports of {{.Total}}. The older reports stay in the vehicle history.</p></aside>{{end}}
+{{if not .Groups}}<p>No reports yet. <a href="/">Import the first one</a>.</p>{{end}}
+{{if or .Groups .Tests}}
+<p class="axis">Horizontal axis: <a href="/trend"{{if not .Distance}} aria-current="true"{{end}}>Capture time</a> <a href="/trend?axis=odometer"{{if .Distance}} aria-current="true"{{end}}>Odometer</a></p>
+<p class="hint">The time zone of a capture time is unknown. The import time never replaces a missing capture time. To enter a date, open the report and use <b>Capture date</b>.</p>
+{{end}}
+{{with .Selected}}<section class="card limits" id="selected"><h2>{{.Label}}</h2>
+<p><a href="{{.Path}}">Open report</a></p>
+<dl>{{range .Details}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}
+{{range (.Conditions true).Rows}}<dt>{{.Label}}</dt><dd>{{.Text}}, {{.Origin}}</dd>{{end}}</dl>
+{{with .Warnings}}<h3>Warnings</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}</section>{{end}}
+{{range .Groups}}<section class="card trend">
+<h2>{{.Name}} <em>{{len .Rows}} {{if eq (len .Rows) 1}}report{{else}}reports{{end}}</em></h2>
+{{with .Note}}<p><b>Not comparable:</b> {{.}}</p>{{end}}
+<div class="charts">{{range .Charts}}{{template "chart" .}}{{end}}</div>
+{{with .Hidden}}<p class="hint">{{.}} more charge windows have at least two reports. The table lists them.</p>{{end}}
+{{with .Single}}<p class="hint">{{.}} charge {{if eq . 1}}window has{{else}}windows have{{end}} only one report. The table lists {{if eq . 1}}it{{else}}them{{end}}.</p>{{end}}
+{{if .Sparse}}<h3>Without a chart</h3><p class="hint">A chart needs at least two reports with a place on the axis.</p>
+<ul class="hint">{{range .Sparse}}<li>{{.Figure}}{{with .Window}}, {{.}}{{end}}: {{.Named}}</li>{{end}}</ul>{{end}}
+{{if .Lows}}<h3>Lowest cell groups</h3>
+{{range .Sets}}<p><b>Set {{.Name}}:</b> {{.Count}} snapshots with {{.Conditions}}</p>
+<ul>{{range .Statements}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{with .HiddenSets}}<p class="hint">{{.}} more {{if eq . 1}}set is{{else}}sets are{{end}} only in the table.</p>{{end}}
+<p class="hint">A set holds snapshots with similar charge, current and temperature. A group that is often the lowest is not necessarily defective.</p>{{end}}
+<details{{if le (len .Rows) 12}} open{{end}}><summary>All values and reasons</summary>
+<table role="table"><caption class="hint">One value per report. A reason replaces the value of a report that is in no series of this figure.</caption>
+<thead role="rowgroup"><tr role="row"><th role="columnheader">Report</th><th role="columnheader">Capture time</th><th role="columnheader">Odometer</th>{{range $.Trend.Figures}}<th role="columnheader">{{.}}</th>{{end}}</tr></thead>
+<tbody role="rowgroup">{{range .Rows}}<tr role="row"{{if and $.Trend.Selected (eq .ID $.Trend.Selected.ID)}} class="selected"{{end}}>
+<th role="rowheader"><a href="{{$.Trend.Href .ID}}">{{.Label}}</a><span>Import {{.Imported.Format "02 Jan 2006"}}</span></th>
+<td role="cell" data-label="Capture time">{{.When}}</td><td role="cell" data-label="Odometer">{{with .End.Distance}}{{.}} km{{else}}Unknown{{end}}</td>
+{{range $i, $c := .Cells}}<td role="cell" data-label="{{index $.Trend.Figures $i}}">{{if .Reason}}<span>{{.Reason}}</span>{{else if .Value}}<b>{{.Text}} kWh</b>{{with .Window}}<span>{{.}}</span>{{end}}{{else}}{{.Text}}{{end}}</td>
+{{end}}</tr>{{end}}</tbody></table></details>
+</section>{{end}}
+{{if .Tests}}<section class="card trend">
+<h2>Independent battery tests <em>{{.TestTotal}}</em></h2>
+<p><b>{{entered}}.</b> These values are never joined or compared with the reports above. A chart holds only values of the same provider, method and charge window.</p>
+{{if gt .TestTotal (len .Tests)}}<p>The {{len .Tests}} newest of {{.TestTotal}} tests are listed.</p>{{end}}
+<div class="charts">{{range .Tested}}{{template "chart" .}}{{end}}</div>
+{{with .TestHidden}}<p class="hint">{{.}} more series {{if eq . 1}}is{{else}}are{{end}} only in the table.</p>{{end}}
+<details{{if le (len .Tests) 12}} open{{end}}><summary>All tests</summary>
+<table role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Provider</th>{{range (index .Tests 0).Values}}<th role="columnheader">{{.Label}}</th>{{end}}</tr></thead>
+<tbody role="rowgroup">{{range .Tests}}<tr role="row"><th role="rowheader"><a href="/tests/{{.ID}}">{{.Provider}}</a></th>
+{{range .Values}}<td role="cell" data-label="{{.Label}}">{{.Text}}</td>{{end}}</tr>
+{{end}}</tbody></table></details>
+</section>{{end}}
+{{end}}{{end}}
+{{define "chart"}}<figure>
+<h3><svg width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true"><path class="f{{printf "%d" .Figure}}" d="{{.Mark}}"/></svg> {{.Figure}} in {{.Unit}}</h3>
+{{with .Window}}<p><b>{{.}}</b></p>{{end}}
+<svg class="chart" width="100%" height="190" aria-hidden="true">
+{{range .Y}}<line x1="0" x2="100%" y1="{{.Y}}" y2="{{.Y}}"/><text x="0" y="{{.Y}}" dy="-4">{{.Label}}</text>
+{{end}}{{range .X}}<text x="{{.X}}" y="184" text-anchor="{{.Anchor}}">{{.Label}}</text>
+{{end}}{{$figure := .Figure}}{{$mark := .Mark}}{{range .Dots}}<a href="{{.Href}}" tabindex="-1"><title>{{.Title}}</title><svg x="{{.X}}" y="{{.Y}}" overflow="visible"><circle class="hit" r="13"/><path class="f{{printf "%d" $figure}}{{if .On}} on{{end}}" d="{{$mark}}"/></svg></a>
+{{end}}</svg>
+<figcaption>{{.Named}}.{{if .Missing}} {{.Missing}} {{if eq .Missing 1}}is{{else}}are{{end}} not in the chart, because {{if eq .Missing 1}}its{{else}}their{{end}} {{if .Distance}}odometer reading{{else}}capture time{{end}} is unknown.{{end}} {{.Figure.Origin}}.{{with .Methods}} Method: {{.}}.{{end}} The vertical axis does not start at zero.</figcaption>
+</figure>{{end}}

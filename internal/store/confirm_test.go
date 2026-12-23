@@ -112,6 +112,8 @@ func TestUpgradePreservesData(t *testing.T) {
 			assertLegacySession(t, db, a)
 			nameAfterUpgrade(t, db, a, id)
 			profileAfterUpgrade(t, db, a, id)
+			wantCorrected(t, db, a, id, "")
+			correct(t, db, a, id, correctedDay)
 			_, err := db.Unlock(ctx, a, "", time.Now())
 			if protected := errors.Is(err, ErrDenied); protected != (from >= 2) {
 				t.Fatal("protection changed by upgrade", from, err)
@@ -130,6 +132,7 @@ func TestUpgradePreservesData(t *testing.T) {
 				t.Fatal("confirmation lost on reopen", got, err)
 			}
 			wantDashboard(t, db, a, id, want, &reading)
+			wantCorrected(t, db, a, id, correctedDay)
 			if _, err = db.db.Exec("PRAGMA user_version=99"); err != nil {
 				t.Fatal(err)
 			}

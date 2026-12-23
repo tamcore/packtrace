@@ -110,11 +110,11 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 	return size, s.checkpoint(ctx)
 }
 
-// removeReport deletes a report with the confirmations and dashboard readings that refer to it. The remembered
+// removeReport deletes a report with everything that a user added to it. The remembered
 // profile goes with the last report, so that nothing about the vehicle model stays behind.
 func removeReport(ctx context.Context, tx *sql.Tx, v Vehicle, id string) error {
-	for _, q := range []string{"DELETE FROM confirmations WHERE report=?", "DELETE FROM dashboards WHERE report=?"} {
-		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+	for _, table := range []string{"confirmations", "dashboards", "captures"} {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE report=?", id); err != nil {
 			return err
 		}
 	}

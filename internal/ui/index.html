@@ -73,6 +73,14 @@
 <input id="name" name="name" maxlength="80" autocomplete="off" value="{{.Name}}">
 <button>Save name <span>→</span></button>
 </form></details>
+<details><summary>Capture date{{with .Corrected}} · {{.}}, entered by the user{{end}}</summary>
+<form method="post" action="/reports/{{.ID}}/captured">
+<input type="hidden" name="binding" value="{{$.Binding}}">
+<p class="hint" id="captured-hint">Enter the day of the readings if the export states none or a wrong one. <a href="/trend">Battery over time</a> then uses it. The analysis, the export and the PDF stay unchanged. Leave it empty to remove your entry.</p>
+<label for="captured">Capture date</label>
+<input id="captured" name="captured" type="date" min="2000-01-01" value="{{.Corrected}}" aria-describedby="captured-hint">
+<button>Save capture date <span>→</span></button>
+</form></details>
 <div class="metrics">
 {{range .Headline}}<div><small>{{.Label}}</small><strong>{{.Text}}</strong></div>
 {{end}}</div>
@@ -115,6 +123,7 @@
 {{end}}
 {{else if .Review}}{{template "review" .}}
 {{else if .Test}}{{template "test" .}}
+{{else if .Trend}}{{template "trend" .}}
 {{else}}
 <h1>Vehicle history</h1>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
@@ -178,6 +187,7 @@
 </div>
 <section class="history">
 <h2>Saved reports <em>{{len .History}}</em></h2>
+{{if or .History .Tests}}<p><a href="/trend">Battery over time</a> compares the reports of this vehicle.</p>{{end}}
 {{range .History}}
 <a class="row" href="/reports/{{.ID}}">
 <div><b>{{.Label}}</b><p>{{if .Name}}{{.Kind}} · {{end}}{{.Date}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p></div>

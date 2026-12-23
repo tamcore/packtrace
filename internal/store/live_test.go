@@ -13,6 +13,7 @@ func tableDigest(t *testing.T, db *Store) string {
 	t.Helper()
 	const query = `SELECT (SELECT group_concat(id||vehicle||coalesce(name,'')) FROM reports)||'|'||
 (SELECT count(*) FROM confirmations)||'|'||(SELECT count(*) FROM dashboards)||'|'||
+(SELECT group_concat(report||captured||created) FROM captures)||'|'||
 (SELECT group_concat(vehicle||variant||version) FROM profile_preferences)||'|'||
 (SELECT group_concat(id||revision||data) FROM independent_tests)||'|'||
 (SELECT group_concat(vehicle||hash) FROM credentials)`
@@ -63,6 +64,12 @@ func webWrites(t *testing.T, db *Store, v Vehicle, now time.Time, report, entry,
 		"SetDashboard": func(token string) error {
 			return db.SetDashboard(ctx, token, v, now, report, Bounds{}, battery.Dashboard{Start: 90, End: 20})
 		},
+		"CorrectCapture": func(token string) error {
+			return db.CorrectCapture(ctx, token, v, now, report, "2026-01-02")
+		},
+		"CorrectCapture without a date": func(token string) error {
+			return db.CorrectCapture(ctx, token, v, now, report, "")
+		},
 		"Remember": func(token string) error {
 			return db.Remember(ctx, token, v, now, battery.Ref{ID: "synthetic-b", Version: 1})
 		},
@@ -91,6 +98,7 @@ func TestEveryWebWriteNeedsALiveSession(t *testing.T) {
 	if err := db.Remember(t.Context(), session(t, db, a), a, now, assumed(t).Variant); err != nil {
 		t.Fatal(err)
 	}
+	correct(t, db, a, report, correctedDay)
 	ended := endedSessions(t, db, a, b, hash, now)
 	before := tableDigest(t, db)
 	for name, write := range webWrites(t, db, a, now, report, entry, hash) {

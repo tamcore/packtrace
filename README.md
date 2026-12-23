@@ -34,6 +34,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 - [Native .brc recordings](docs/brc.md): drop a file, support, private data and the observed format
 - [Choose the vehicle profile](docs/import.md): automatic matching, review and unknown vehicles
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
+- [Battery over time](docs/trend.md): compare the reports of a vehicle, capture dates and series
 - [Measurement protocol](docs/protocol.md): repeatable capacity tests and energy terms
 - [Independent battery tests](docs/independent-tests.md): record a workshop test beside the reports
 - [Vehicle passwords](docs/passwords.md): enrollment, recovery, threat model and TLS boundary
