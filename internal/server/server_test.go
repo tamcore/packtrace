@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -154,5 +155,16 @@ func TestTheme(t *testing.T) {
 	css := check(t, h, httptest.NewRequest("GET", "/static/app.css", nil), 200).Body.String()
 	if !strings.Contains(css, "color-scheme:light dark") || !strings.Contains(css, "[data-theme=dark]") {
 		t.Fatal("css lacks theme rules")
+	}
+}
+
+func TestHistoryLayoutKeepsReportsBesideForms(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	body := check(t, h, visit("/", c), 200).Body.String()
+	split := regexp.MustCompile(`(?s)<div class="split">\s*<div class="side">.*?Vehicle password.*?</div>\s*` +
+		`<section class="history">`)
+	if !split.MatchString(body) {
+		t.Fatal("history page grid must have two columns: forms, then saved reports")
 	}
 }

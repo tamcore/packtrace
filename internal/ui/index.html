@@ -95,6 +95,7 @@ The ratio uses a fixed 77 kWh reference. It does not establish battery health.{{
 <h1>Vehicle history</h1>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 <div class="split">
+<div class="side">
 <section class="card">
 <h2>New report</h2>
 <p>Choose one all-sensors snapshot, two snapshots in order, or one continuous CSV session.</p>
@@ -124,6 +125,7 @@ The ratio uses a fixed 77 kWh reference. It does not establish battery health.{{
 <p>Not protected. Anyone with the VIN can open this history. Ask the operator for a setup code, then use <b>Set or reset a password</b> on the start page.</p>
 {{end}}
 </section>
+</div>
 <section class="history">
 <h2>Saved reports <em>{{len .History}}</em></h2>
 {{range .History}}
