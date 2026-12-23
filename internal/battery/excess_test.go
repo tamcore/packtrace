@@ -62,7 +62,7 @@ func TestChannelsBeyondDeclaredCount(t *testing.T) {
 		if len(got.Excess) != 2 || len(want.Excess) != 0 {
 			t.Fatalf("%s: %q %q", name, got.Excess, want.Excess)
 		}
-		has(t, strings.Join(got.Warnings(), " "), "expects 2 cell groups", "2 more, up to number 8",
+		has(t, strings.Join(got.Warnings(), " "), "expects 2 cell groups", "1 more, up to number 8",
 			"expects 2 temperature sensors", "1 more, up to number 6")
 		if a, b := fmt.Sprintf("%+v", firstPoint(got)), fmt.Sprintf("%+v", firstPoint(want)); a != b {
 			t.Errorf("%s: stray channels changed the readings\n got %s\nwant %s", name, a, b)
@@ -156,4 +156,56 @@ func TestDefaultProfileFlagsLargerPack(t *testing.T) {
 			t.Errorf("%s: extra channels changed the figures", name)
 		}
 	}
+}
+
+// Extra rows carry a far later time ahead of normal rows, so they would break the recording if they moved the clock.
+func TestOnlyValidExtraChannelsWarn(t *testing.T) {
+	header, rows, _ := strings.Cut(sample(t, "constant.csv"), "\n")
+	start, end := sample(t, "start.txt"), sample(t, "end.txt")
+	formats := map[string]func(label, value, unit string) []string{
+		"snapshot": func(l, v, u string) []string { return []string{start + "\n" + l + ": " + v + " " + u} },
+		"pair":     func(l, v, u string) []string { return []string{start + "\n" + l + ": " + v + " " + u, end} },
+		recordingFile: func(l, v, u string) []string {
+			return []string{header + "\n99999;" + l + ";" + v + ";" + u + "\n" + rows}
+		},
+	}
+	cell, sensor := cellPrefix+"%03d", tempPrefix+"%d"
+	for format, files := range formats {
+		want := figuresJSON(t, files("unmapped", "1", unitV))
+		for _, c := range []struct {
+			label, value, unit string
+			from, last, excess int
+		}{
+			{cell, "0", unitV, 97, 108, 0}, {cell, "6.5", unitV, 97, 108, 0}, {cell, "3.8", unitA, 97, 108, 0},
+			{cell, "n/a", unitV, 97, 108, 0}, {cell, "", "", 97, 108, 0}, {cell, "3.8", unitV, 97, 97, 1},
+			{sensor, "-99", unitC, 25, 30, 0}, {sensor, "20", unitV, 25, 30, 0}, {sensor, "n/a", unitC, 25, 30, 0},
+			{sensor, "", "", 25, 30, 0}, {sensor, "0", unitC, 25, 25, 1},
+		} {
+			for i := c.from; i <= c.last; i++ {
+				in := files(fmt.Sprintf(c.label, i), c.value, c.unit)
+				r, err := Analyze(in)
+				if err != nil {
+					t.Fatalf("%s %d %q: %v", format, i, c.value, err)
+				}
+				if len(r.Excess) != c.excess || figuresJSON(t, in) != want {
+					t.Errorf("%s channel %d %q %q: %q", format, i, c.value, c.unit, r.Excess)
+				}
+			}
+		}
+	}
+}
+
+// figuresJSON is the stored result without the notes on extra channels.
+func figuresJSON(t *testing.T, files []string) string {
+	t.Helper()
+	r, err := Analyze(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Excess = nil
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

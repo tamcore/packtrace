@@ -119,7 +119,7 @@ func record(src string, p *profile) (*recorder, error) {
 func (r *recorder) ingest(row []string) error {
 	name := squash(row[1])
 	rule, ok := r.cur.rules[name]
-	if !ok || r.cur.exceeds(rule.signal) {
+	if !ok || r.cur.exceeds(rule, row[2], row[3]) {
 		return nil
 	}
 	key := rule.signal

@@ -25,12 +25,15 @@ func fresh(p *profile) readings {
 	return readings{profile: p, values: make(map[Signal]float64), excess: make(map[Signal]bool)}
 }
 
-// exceeds records a channel beyond the declared count. The caller must drop its reading.
-func (s readings) exceeds(k Signal) bool {
-	if !s.beyond(k) {
+// exceeds reports a channel beyond the declared count, which the caller must drop. Only a valid reading is
+// recorded, because placeholders say nothing about the pack.
+func (s readings) exceeds(r rule, raw, unit string) bool {
+	if !s.beyond(r.signal) {
 		return false
 	}
-	s.excess[k] = true
+	if _, valid := r.decode(raw, unit); valid {
+		s.excess[r.signal] = true
+	}
 	return true
 }
 
@@ -74,7 +77,8 @@ func snapshot(src string, p *profile) (readings, error) {
 			continue
 		}
 		r, known := p.rules[squash(key)]
-		if !known || s.exceeds(r.signal) {
+		raw, unit, _ := strings.Cut(squash(val), " ")
+		if !known || s.exceeds(r, raw, unit) {
 			continue
 		}
 		parts := strings.Fields(val)

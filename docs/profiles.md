@@ -37,7 +37,7 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 
 Unknown optional fields stay empty. `nil` means an unknown number, so zero is never a valid count. A variant never inherits counts or a capacity from another one.
 
-- **Declared count:** the grid always has this size. If the mapping can read more channels and the export has some beyond the count, the report warns with the declared count, the number of extra channels and the highest number. The warning covers the whole file, also when the extra channels appear only in another interval. These readings never enter the grid, count, minimum, maximum, spread or interval checks.
+- **Declared count:** the grid always has this size. If the mapping can read more channels and the export has some beyond the count, the report warns with the declared count, the number of extra channels and the highest number. Only a valid reading counts as an extra channel: a placeholder, a wrong unit or a value outside the range is ignored without a warning. The warning covers the whole file, also when the extra channels appear only in another interval. These readings never enter the grid, count, minimum, maximum, spread or interval checks.
 - **Unknown count:** the grid ends at the highest channel in the export.
 
 Extra channels often mean that the profile does not fit the vehicle. Packtrace warns instead of rejecting the export, because the other readings do not depend on these channels and one stray channel should not discard them. Check the profile before you use the report.
