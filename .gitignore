@@ -1,0 +1,11 @@
+/packtrace
+/data/
+/dist/
+*.csv
+*.txt
+*.pdf
+*.brc
+!testdata/*.txt
+!testdata/*.csv
+*.out
+.env
