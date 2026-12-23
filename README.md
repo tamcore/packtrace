@@ -30,6 +30,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 
 - [Vehicle compatibility and capture](docs/capture.md) covers signal requirements and recording steps
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
+- [Measurement protocol](docs/protocol.md): repeatable capacity tests and energy terms
 - [Vehicle passwords](docs/passwords.md): enrollment, recovery, threat model and TLS boundary
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
 - [Operator data lifecycle](docs/operations.md): stats, opt-in retention, verified backup and restore, scoped deletion, sanitized PDF

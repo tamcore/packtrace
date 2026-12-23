@@ -19,6 +19,8 @@ Start with a short export and compare it with the [supported data](#supported-da
 3. Drive normally without plugging in. Stop with a comfortable reserve near a charger and repeat the export before charging. Measure a recharge in a separate pair.
 4. Alternatively record one continuous session with [Car Scanner data recording](https://www.carscanner.info/records/). Display the three required numeric channels. Disconnect to save, then on iOS swipe left on the recording and choose More → Share → CSV.
 
+For tests that you want to trend, follow the [measurement protocol](protocol.md). Add `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current` to a recording to enable the integrated cross-check.
+
 ## Supported data
 
 UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. A long-form CSV starts with `SECONDS;PID;VALUE;UNITS`, with optional extra columns. Comma delimiters and decimal commas in unambiguous fields work too. Use elapsed seconds in nondecreasing order, up to one year. An epoch forms each time all three key signals have a new sample. Signals more than 30 s apart make the interval ambiguous. Combined request limit is 16 MiB including multipart overhead.

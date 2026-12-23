@@ -26,4 +26,4 @@ The VIN identifies a history. It does not set the vehicle model or battery size.
 
 ## PDF
 
-PDF reports always use the light print layout. The UI theme does not change them.
+PDF reports always use the light print layout. The UI theme does not change them. The second page repeats the validation and limits shown on the report page.
