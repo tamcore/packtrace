@@ -2,26 +2,90 @@ package report
 
 import (
 	"bytes"
+	"compress/zlib"
+	"io"
 	"os"
+	"regexp"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/store"
 )
 
+func analyze(t *testing.T, name string) battery.Report {
+	t.Helper()
+	raw, err := os.ReadFile("../../testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := battery.Analyze([]string{string(raw)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
 func TestPDF(t *testing.T) {
 	for _, name := range []string{"drive.csv", "snapshot.txt"} {
-		raw, err := os.ReadFile("../../testdata/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		r, err := battery.Analyze([]string{string(raw)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		b, err := PDF(store.Entry{Alias: "Test", Report: r})
+		b, err := PDF(store.Entry{Alias: "Test", Report: analyze(t, name)}, false)
 		if err != nil || !bytes.HasPrefix(b, []byte("%PDF-")) || !bytes.Contains(b, []byte("%%EOF")) {
 			t.Fatal(err)
+		}
+	}
+}
+
+var streamPattern = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`)
+
+// pdfText inflates every content stream so tests can search the drawn strings and metadata.
+func pdfText(t *testing.T, b []byte) string {
+	t.Helper()
+	var out strings.Builder
+	for _, m := range streamPattern.FindAllSubmatch(b, -1) {
+		r, err := zlib.NewReader(bytes.NewReader(m[1]))
+		if err != nil {
+			continue
+		}
+		plain, err := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Write(plain)
+	}
+	return out.String() + string(b)
+}
+
+func TestSanitizedPDF(t *testing.T) {
+	for _, name := range []string{"drive.csv", "snapshot.txt"} {
+		r := analyze(t, name)
+		e := store.Entry{Alias: "VIN ending 7K9W", Name: "Weekend Anna",
+			Created: time.Date(2031, 5, 4, 3, 2, 1, 0, time.UTC), Report: r}
+		full, err := PDF(e, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := pdfText(t, full); !strings.Contains(text, "7K9W") || !strings.Contains(text, "2031") ||
+			!strings.Contains(text, "Weekend Anna") {
+			t.Fatal("text extraction does not see identifiers in the full report")
+		}
+		clean, err := PDF(e, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := pdfText(t, clean)
+		if !strings.Contains(text, "Sanitized") || !strings.Contains(text, r.Kind) {
+			t.Fatal("sanitized report lacks its label or content")
+		}
+		secret := []string{"Weekend", "Anna", "7K9W", "VIN", "2031", "May", "Odometer", " km",
+			time.Now().UTC().Format("20060102")}
+		if r.End.Distance != "" {
+			secret = append(secret, r.End.Distance)
+		}
+		for _, s := range secret {
+			if strings.Contains(text, s) {
+				t.Errorf("%s: sanitized PDF contains %q", name, s)
+			}
 		}
 	}
 }

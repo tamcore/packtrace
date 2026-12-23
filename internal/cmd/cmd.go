@@ -20,7 +20,9 @@ import (
 )
 
 const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies]" +
-	" | setup-code --vin VIN [--data DIR] | version"
+	" | setup-code --vin VIN [--data DIR] | version\n" +
+	"operator: stats | retention --older-than AGE [--yes] | backup --out FILE | restore --from FILE [--yes]" +
+	" | delete --vin VIN [--report ID [--scope report|sources] [--yes]]"
 
 func Run(args []string) int {
 	switch {
@@ -31,6 +33,8 @@ func Run(args []string) int {
 		return runServer(args[1:])
 	case len(args) > 0 && args[0] == "setup-code":
 		return setupCode(args[1:], os.Stdout)
+	case len(args) > 0 && commands[args[0]] != nil:
+		return commands[args[0]](args[1:], os.Stdout, os.Stderr)
 	}
 	fmt.Fprintln(os.Stderr, usage)
 	return 2

@@ -42,7 +42,7 @@ func TestRename(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, _ := VehicleFor("TEST0000000000001")
 	b, _ := VehicleFor("TEST0000000010001")
-	src := []string{"start", "end"}
+	src := rawPair()
 	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, src, tripName)
 	if err != nil {
 		t.Fatal(err)

@@ -32,6 +32,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
 - [Vehicle passwords](docs/passwords.md): enrollment, recovery, threat model and TLS boundary
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
+- [Operator data lifecycle](docs/operations.md): stats, opt-in retention, verified backup and restore, scoped deletion, sanitized PDF
 - [Development](docs/development.md): checks, releases and conventions
 - [Themes](docs/ui.md): light, dark and automatic theme selection
 - [Report names](docs/names.md): naming, renaming and the rules for names

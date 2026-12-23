@@ -1,0 +1,284 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"modernc.org/sqlite"
+)
+
+// Summary describes a verified database copy. Changed counts sampled reports that this build analyzes differently.
+type Summary struct{ Version, Reports, Recalculated, Changed int }
+
+const sample = 3
+
+// Backup writes a consistent snapshot, including committed WAL frames, to a new file and verifies it.
+func (s *Store) Backup(ctx context.Context, path string) (Summary, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return Summary{}, err
+	}
+	if err = f.Close(); err != nil {
+		return Summary{}, err
+	}
+	var sum Summary
+	if _, err = s.db.ExecContext(ctx, "VACUUM INTO ?", path); err == nil {
+		sum, err = Verify(ctx, path, filepath.Dir(path))
+	}
+	if err != nil {
+		return sum, errors.Join(err, os.Remove(path))
+	}
+	return sum, nil
+}
+
+func fileDSN(path, query string) (string, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	return (&url.URL{Scheme: "file", Path: abs, RawQuery: query}).String(), nil
+}
+
+// Verify checks a backup and rehearses its upgrade on a private copy in dir. The backup stays unchanged.
+func Verify(ctx context.Context, path, dir string) (Summary, error) {
+	return rehearse(ctx, path, dir, nil)
+}
+
+// rehearse copies path into a temporary database, inspects and upgrades the copy, and hands it to use.
+func rehearse(ctx context.Context, path, dir string, use func(copied string) error) (sum Summary, err error) {
+	tmp, err := os.MkdirTemp(dir, "restore-*")
+	if err != nil {
+		return sum, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(tmp)) }()
+	copied := filepath.Join(tmp, "copy.db")
+	if err = copyInto(ctx, path, copied); err != nil {
+		return sum, err
+	}
+	if sum, err = upgrade(ctx, copied); err != nil || use == nil {
+		return sum, err
+	}
+	return sum, use(copied)
+}
+
+func copyInto(ctx context.Context, from, to string) error {
+	dsn, err := fileDSN(from, "mode=ro")
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return err
+	}
+	_, err = db.ExecContext(ctx, "VACUUM INTO ?", to)
+	return errors.Join(err, db.Close())
+}
+
+// upgrade returns the summary from before the migration, so that it names the version of the backup.
+func upgrade(ctx context.Context, path string) (Summary, error) {
+	dsn, err := fileDSN(path, "")
+	if err != nil {
+		return Summary{}, err
+	}
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return Summary{}, err
+	}
+	sum, err := inspect(ctx, db)
+	if err == nil {
+		err = migrate(db)
+	}
+	if err == nil {
+		_, err = inspect(ctx, db)
+	}
+	return sum, errors.Join(err, db.Close())
+}
+
+func inspect(ctx context.Context, db *sql.DB) (Summary, error) {
+	var sum Summary
+	var result string
+	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&result); err != nil {
+		return sum, err
+	}
+	if result != "ok" {
+		return sum, errors.New("integrity check failed")
+	}
+	if err := db.QueryRowContext(ctx, "PRAGMA user_version").Scan(&sum.Version); err != nil {
+		return sum, err
+	}
+	if sum.Version < 1 || sum.Version > len(migrations) {
+		return sum, errors.New("unsupported schema version")
+	}
+	if err := sameSchema(ctx, db, sum.Version); err != nil {
+		return sum, err
+	}
+	if err := readableResults(ctx, db, &sum); err != nil {
+		return sum, err
+	}
+	err := recalculate(ctx, db, &sum)
+	return sum, err
+}
+
+// sameSchema compares every table, index, trigger and view with a database built by the migrations.
+func sameSchema(ctx context.Context, db *sql.DB, version int) error {
+	want, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = want.Close() }()
+	want.SetMaxOpenConns(1)
+	for _, m := range migrations[:version] {
+		if _, err = want.ExecContext(ctx, m); err != nil {
+			return err
+		}
+	}
+	expected, err := schema(ctx, want)
+	if err != nil {
+		return err
+	}
+	got, err := schema(ctx, db)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(got, expected) {
+		return fmt.Errorf("the database does not match schema version %d", version)
+	}
+	return nil
+}
+
+func schema(ctx context.Context, db *sql.DB) ([]string, error) {
+	rows, err := db.QueryContext(ctx, `SELECT type||' '||name||' '||tbl_name||' '||coalesce(sql,'')
+FROM sqlite_master ORDER BY type,name`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err = rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// readableResults counts the reports and decodes every stored result, whichever version saved it.
+func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
+	rows, err := db.QueryContext(ctx, "SELECT result FROM reports")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var data []byte
+		if err = rows.Scan(&data); err != nil {
+			return err
+		}
+		if err = json.Unmarshal(data, new(battery.Report)); err != nil {
+			return errors.New("a stored result is malformed")
+		}
+		sum.Reports++
+	}
+	return rows.Err()
+}
+
+// recalculate demands the stored kind only from this build. Another engine version may legitimately differ.
+func recalculate(ctx context.Context, db *sql.DB, sum *Summary) error {
+	const q = `SELECT result,engine,first_export,second_export FROM reports WHERE length(first_export)>0
+ORDER BY created DESC LIMIT ?`
+	rows, err := db.QueryContext(ctx, q, sample)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var data, a, b []byte
+		var engine string
+		if err = rows.Scan(&data, &engine, &a, &b); err != nil {
+			return err
+		}
+		err = reproduce(data, a, b)
+		switch {
+		case err == nil:
+			sum.Recalculated++
+		case engine == build():
+			return err
+		default:
+			sum.Changed++
+		}
+	}
+	return rows.Err()
+}
+
+func reproduce(data, a, b []byte) error {
+	var stored battery.Report
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return err
+	}
+	files := []string{string(a)}
+	if b != nil {
+		files = append(files, string(b))
+	}
+	r, err := battery.Analyze(files)
+	if err != nil {
+		return fmt.Errorf("recalculation failed: %w", err)
+	}
+	if r.Kind != stored.Kind {
+		return errors.New("recalculation changed the report kind")
+	}
+	return nil
+}
+
+type restorer interface {
+	NewRestore(string) (*sqlite.Backup, error)
+}
+
+// Restore replaces the live database with a copy of the backup that was verified and upgraded beforehand.
+func (s *Store) Restore(ctx context.Context, path string) (Summary, error) {
+	var live string
+	const file = "SELECT file FROM pragma_database_list WHERE name='main'"
+	if err := s.db.QueryRowContext(ctx, file).Scan(&live); err != nil {
+		return Summary{}, err
+	}
+	return rehearse(ctx, path, filepath.Dir(live), func(copied string) error {
+		if err := s.replace(ctx, copied); err != nil {
+			return err
+		}
+		_, err := inspect(ctx, s.db)
+		return err
+	})
+}
+
+func (s *Store) replace(ctx context.Context, path string) error {
+	dsn, err := fileDSN(path, "mode=ro")
+	if err != nil {
+		return err
+	}
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	err = conn.Raw(func(dc any) error {
+		r, ok := dc.(restorer)
+		if !ok {
+			return errors.New("driver cannot restore")
+		}
+		b, err := r.NewRestore(dsn)
+		if err != nil {
+			return err
+		}
+		_, err = b.Step(-1)
+		return errors.Join(err, b.Finish())
+	})
+	return errors.Join(err, conn.Close())
+}

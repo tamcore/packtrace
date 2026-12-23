@@ -14,6 +14,8 @@ import (
 
 const kindRecording = "Recording"
 
+func rawPair() []string { return []string{"start", "end"} }
+
 func TestConfirm(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
@@ -93,7 +95,7 @@ func seedReport(t *testing.T, raw *sql.DB, a Vehicle, first string, second []byt
 }
 
 func TestUpgradePreservesData(t *testing.T) {
-	for _, from := range []int{1, 2, 3, 4} {
+	for _, from := range []int{1, 2, 3, 4, 5} {
 		t.Run(fmt.Sprintf("schema%d", from), func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()
 			a, _ := VehicleFor("TEST0000000000001")
@@ -103,7 +105,7 @@ func TestUpgradePreservesData(t *testing.T) {
 			if err := db.db.QueryRow("PRAGMA user_version").Scan(&n); err != nil || n != len(migrations) {
 				t.Fatal(n, err)
 			}
-			if _, src, err := db.Get(ctx, a, id, true); err != nil || !slices.Equal(src, []string{"start", "end"}) {
+			if _, src, err := db.Get(ctx, a, id, true); err != nil || !slices.Equal(src, rawPair()) {
 				t.Fatal("originals lost", src, err)
 			}
 			assertLegacySession(t, db, a)
