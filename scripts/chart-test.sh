@@ -65,6 +65,10 @@ has "existing claim mounted" '^ +claimName: packtrace-data$' --set persistence.e
 lacks "existing claim skips pvc" '^kind: PersistentVolumeClaim$' --set persistence.existingClaim=packtrace-data
 has "image pull secret" '^        - name: ghcr-pull$' --set 'imagePullSecrets[0].name=ghcr-pull'
 has "ingress when enabled" '^kind: Ingress$' --set ingress.enabled=true
+lacks "httproute off by default" '^kind: HTTPRoute$'
+has "httproute when enabled" '^kind: HTTPRoute$' --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gateway'
+has "httproute hostname" '^ +- packtrace.example.test$' --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gateway' --set 'httpRoute.hostnames[0]=packtrace.example.test'
+has "httproute filter" '^ +- type: ExtensionRef$' --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gateway' --set 'httpRoute.filters[0].type=ExtensionRef'
 
 refuses "two replicas" /replicaCount --set replicaCount=2
 refuses "zero replicas" /replicaCount --set replicaCount=0
@@ -77,6 +81,7 @@ refuses "privilege escalation" /securityContext/allowPrivilegeEscalation --set s
 refuses "capabilities kept" /securityContext/capabilities/drop --set 'securityContext.capabilities.drop[0]=NET_RAW'
 refuses "malformed digest" /image/digest --set image.digest=latest
 refuses "unknown value" replicas --set replicas=2
+refuses "httproute without parent" /httpRoute/parentRefs --set httpRoute.enabled=true
 
 if ((fails)); then
 	echo "$fails chart check(s) failed"

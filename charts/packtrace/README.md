@@ -2,7 +2,7 @@
 
 Runs one Packtrace pod with a read-only root filesystem and a persistent SQLite volume.
 
-**VIN lookup is no access control.** Anyone who can reach the service and knows a VIN can read that vehicle's reports and add new ones. The chart creates a ClusterIP Service only. Ingress is disabled by default. Expose the app only behind an endpoint that authenticates every request and terminates TLS.
+**VIN lookup is no access control.** Anyone who can reach the service and knows a VIN can read that vehicle's reports and add new ones. The chart creates a ClusterIP Service only. Ingress and the Gateway API HTTPRoute are disabled by default. Expose the app only behind an endpoint that authenticates every request and terminates TLS.
 
 ## Install
 
@@ -26,6 +26,7 @@ For a private GHCR package, create a pull secret and set `imagePullSecrets[0].na
 | `resources` | 50m/64Mi requests, 256Mi limit | |
 | `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | |
 | `ingress.enabled` | `false` | See below. |
+| `httpRoute.enabled` | `false` | Gateway API route. Needs `httpRoute.parentRefs`. See below. |
 
 The pod runs as UID/GID 65532 with `runAsNonRoot`, all capabilities dropped, no privilege escalation, the RuntimeDefault seccomp profile and no service account token. `fsGroup: 65532` makes the volume writable. The app keeps its data in `/data/packtrace`, which it creates with mode 0700. The database files have mode 0600. If the pod cannot write the volume, it exits with `cannot open state directory` and stays in CrashLoopBackOff. The chart uses the Recreate strategy, so the old pod stops before the new pod opens the database. Helm keeps the created claim on `helm uninstall`. Delete it manually to remove the data.
 
@@ -51,6 +52,29 @@ ingress:
     - secretName: packtrace-tls
       hosts: [packtrace.example.test]
 ```
+
+### Gateway API
+
+The chart can create an HTTPRoute instead of an Ingress. Attach it to an HTTPS listener and add the filter your Gateway implementation uses for authentication. This example uses NGINX Gateway Fabric and an existing `AuthenticationFilter` named `packtrace-auth` in the release namespace. The schema refuses an enabled route without `parentRefs`.
+
+```yaml
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: gateway
+      namespace: gateway-system
+      sectionName: https
+  hostnames:
+    - packtrace.example.test
+  filters:
+    - type: ExtensionRef
+      extensionRef:
+        group: gateway.nginx.org
+        kind: AuthenticationFilter
+        name: packtrace-auth
+```
+
+The Gateway listener must allow routes from the release namespace. If it attaches only the HTTPS listener, plain HTTP never reaches the app.
 
 Keep the original Host header. ingress-nginx does this by default. The app sets the Secure cookie attribute only when it terminates TLS itself, so add it at the proxy or keep the endpoint HTTPS-only.
 

@@ -92,6 +92,20 @@ ingress:
           pathType: Prefix
   tls: []
 
+# Gateway API route. Attach it to a Gateway listener that authenticates every request and terminates TLS.
+httpRoute:
+  enabled: false
+  annotations: {}
+  # Required when enabled, e.g. [{name: gateway, namespace: gateway-system, sectionName: https}].
+  parentRefs: []
+  hostnames: []
+  matches:
+    - path:
+        type: PathPrefix
+        value: /
+  # Applied to the route rule, e.g. an ExtensionRef to an authentication filter.
+  filters: []
+
 nodeSelector: {}
 tolerations: []
 affinity: {}
