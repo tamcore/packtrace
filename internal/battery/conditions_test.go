@@ -11,6 +11,8 @@ const (
 	vehicle       = " | reported by the vehicle"
 	bmsLabel      = "BMS charge"
 	currentLabel  = "Pack current"
+	tempLabel     = "Temperature range"
+	highLabel     = "Highest cell voltage"
 	odometerLabel = "Odometer"
 	constantFile  = "constant.csv"
 )
@@ -47,10 +49,10 @@ func TestConditionsOfSnapshot(t *testing.T) {
 		aliasDisplay:             "7.0%" + vehicle,
 		bmsLabel:                 "11.0%" + vehicle,
 		"Normalized charge":      "65.0%" + vehicle,
-		"Temperature range":      "−2.50 to 4.00 °C across 2 sensors | calculated by Packtrace",
+		tempLabel:                "−2.50 to 4.00 °C across 2 sensors | calculated by Packtrace",
 		currentLabel:             "−25.5 A in the export, direction unknown" + vehicle,
 		"Second current channel": "−3 A in the export, direction unknown" + vehicle,
-		"Highest cell voltage":   "3.804 V, 4 mV above the 3.800 V calculated from the groups" + vehicle,
+		highLabel:                "3.804 V, 4 mV above the 3.800 V calculated from the groups" + vehicle,
 		"Lowest cell voltage":    "3.700 V, equal to the value calculated from the groups" + vehicle,
 		odometerLabel:            "20000 km" + vehicle,
 	}
@@ -63,6 +65,39 @@ func TestConditionsOfSnapshot(t *testing.T) {
 	wantRows(t, r.Conditions(true), want)
 }
 
+// Exports contain values with floating-point noise. No row may print more decimals than it can support.
+func TestConditionsRoundNoise(t *testing.T) {
+	r := analyzed(t, defaults(t), display+": 41.23456789012345 %\n"+soc+": 40.10000000000001 %\n"+
+		normal+": 39.99999999999999 %\n"+current+": -12.340000000000002 A\n"+current2+": 7.499999999999999 A\n"+
+		distance+": 1234.0000000000002 km\n"+high+": 3.8120000000000003 V\n"+low+": 3.7009999999999996 V\n"+
+		cellPrefix+"001: 3.8100000000000001 V\n"+cellPrefix+"002: 3.7010000000000001 V\n"+
+		tempPrefix+"1: 20.299999999999997 ℃\n"+tempPrefix+"2: 21.700000000000003 ℃")
+	wantRows(t, r.Conditions(false), map[string]string{
+		aliasDisplay:             "41.2%" + vehicle,
+		bmsLabel:                 "40.1%" + vehicle,
+		"Normalized charge":      "40.0%" + vehicle,
+		tempLabel:                "20.30 to 21.70 °C across 2 sensors | calculated by Packtrace",
+		currentLabel:             "−12.34 A in the export, direction unknown" + vehicle,
+		"Second current channel": "7.5 A in the export, direction unknown" + vehicle,
+		highLabel:                "3.812 V, 2 mV above the 3.810 V calculated from the groups" + vehicle,
+		"Lowest cell voltage":    "3.701 V, equal to the value calculated from the groups" + vehicle,
+		odometerLabel:            "1234 km" + vehicle,
+	})
+	for _, c := range []struct {
+		current Current
+		want    string
+	}{
+		{Current{Value: 12.340000000000002, Sign: Same}, "12.34 A, discharging"},
+		{Current{Value: 12.340000000000002, Sign: Opposite}, "12.34 A, charging"},
+		{Current{Value: -0.0000000000000004, Sign: Same}, "0 A, at rest"},
+		{Current{Value: 0.0000000000000004}, "0 A, at rest"},
+	} {
+		if got := (Point{Context: &Context{Current: &c.current}}).load(false); got != c.want {
+			t.Errorf("%+v: %q", c.current, got)
+		}
+	}
+}
+
 func TestConditionsNeverInventValues(t *testing.T) {
 	c := analyzed(t, defaults(t), voltage+": 370 V\nAll sensors yesterday").Conditions(false)
 	if wantRows(t, c, nil); !slices.Equal(c.Notes, []string{noConditions}) {
@@ -70,10 +105,10 @@ func TestConditionsNeverInventValues(t *testing.T) {
 	}
 	c = analyzed(t, defaults(t), soc+": 0 %\n"+current+": 0 A\n"+tempPrefix+"1: 0 ℃\n"+high+": 4 V").Conditions(false)
 	wantRows(t, c, map[string]string{
-		bmsLabel:               "0.0%" + vehicle,
-		currentLabel:           "0 A, at rest" + vehicle,
-		"Temperature range":    "0.00 °C across 1 sensor | calculated by Packtrace",
-		"Highest cell voltage": "4.000 V" + vehicle,
+		bmsLabel:     "0.0%" + vehicle,
+		currentLabel: "0 A, at rest" + vehicle,
+		tempLabel:    "0.00 °C across 1 sensor | calculated by Packtrace",
+		highLabel:    "4.000 V" + vehicle,
 	})
 	if !slices.Equal(c.Notes, []string{noDisplay}) {
 		t.Errorf("%q", c.Notes)

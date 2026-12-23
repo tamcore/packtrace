@@ -23,7 +23,7 @@ The block **Test conditions** near the top of the page and the PDF shows under w
 | Capture time | The date and time in a TXT snapshot, exactly as written. The time zone is unknown, so Packtrace does not convert it. It is separate from the import time. A CSV recording states no date and has no such row |
 | Displayed, BMS and normalized charge | Each charge channel under its own name, also when they disagree. If the displayed charge is missing, the report says so and shows the others. No calculation uses them in its place |
 | Temperature range | The lowest and highest sensor and the number of sensors with a reading |
-| Pack current | The current at the reading with the sign of the export. Its direction, charging or discharging, appears only if it is [verified](profiles.md#verified-current-direction). This is not the case for the shipped mapping. Exactly 0 A is "at rest" at that moment. It does not prove a rest before it |
+| Pack current | The current at the reading with the sign of the export. Its direction, charging or discharging, appears only if it is [verified](profiles.md#verified-current-direction). This is not the case for the shipped mapping. The report rounds a current to 0.01 A. A rounded value of 0 A is "at rest" at that moment. It does not prove a rest before it |
 | Second current channel | A second channel of the export. Its sign is not verified, so its direction is unknown |
 | Highest and lowest cell voltage | The two limits that the vehicle reports, compared with the limits that Packtrace finds in the cell-group readings |
 | Odometer | As reported by the vehicle |

@@ -53,15 +53,19 @@ func (s readings) current(key Signal) *Current {
 	return &c
 }
 
+// rounded removes floating-point noise of the export. It keeps at most 2 decimals and adds none.
+func (c Current) rounded() float64 { return math.Round(c.Value*100) / 100 }
+
 func (c Current) text() string {
-	out := c.Value
+	value := c.rounded()
+	out := value
 	switch {
-	case c.Value == 0:
+	case value == 0:
 		return "0 A"
 	case c.Sign == Opposite:
 		out = -out
 	case c.Sign != Same:
-		return number(c.Value, -1) + " A in the export, direction unknown"
+		return number(value, -1) + " A in the export, direction unknown"
 	}
 	if out < 0 {
 		return number(-out, -1) + " A, charging"
@@ -193,7 +197,7 @@ func (p Point) load(opposed bool) string {
 	switch {
 	case c == nil:
 		return ""
-	case c.Value == 0:
+	case c.rounded() == 0:
 		return c.text() + ", at rest"
 	case opposed:
 		return Current{Value: c.Value}.text()

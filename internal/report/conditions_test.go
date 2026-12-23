@@ -70,6 +70,8 @@ func TestCurrentDirectionInHTMLAndPDF(t *testing.T) {
 	}{
 		{"shipped, positive", "25.5" + none, shippedCurrent(t, "25.5")},
 		{"shipped, negative", "−25.5" + none, shippedCurrent(t, "-25.5")},
+		{"shipped, noisy", "−12.34" + none, shippedCurrent(t, "-12.340000000000002")},
+		{"verified, noisy", "12.34 A, discharging", currentEntry(t, battery.Same, "12.340000000000002", true)},
 		{"no evidence", "−12" + none, currentEntry(t, battery.Opposite, "-12", false)},
 		{"same, positive", "12 A, discharging", currentEntry(t, battery.Same, "12", true)},
 		{"same, negative", "12 A, charging", currentEntry(t, battery.Same, "-12", true)},
