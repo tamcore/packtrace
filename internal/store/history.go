@@ -25,7 +25,7 @@ func (s *Store) CorrectCapture(ctx context.Context, token string, v Vehicle, now
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO captures(report,captured,created) VALUES(?,?,?)
-ON CONFLICT DO UPDATE SET captured=excluded.captured,created=excluded.created`, found, day, now.UnixNano())
+ON CONFLICT (report) DO UPDATE SET captured=excluded.captured,created=excluded.created`, found, day, now.UnixNano())
 		return err
 	})
 }

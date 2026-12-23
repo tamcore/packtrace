@@ -1,0 +1,82 @@
+suite: postgresql
+templates:
+  - templates/deployment.yaml
+  - templates/pvc.yaml
+tests:
+  - it: uses SQLite on a volume by default
+    template: templates/deployment.yaml
+    asserts:
+      - notExists: {path: "spec.template.spec.containers[0].env"}
+      - contains: {path: "spec.template.spec.containers[0].args", content: --data}
+  - it: reads the connection string from a mounted Secret
+    template: templates/deployment.yaml
+    set: {postgresql.existingSecret: packtrace-db}
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].env"
+          value: [{name: PACKTRACE_DATABASE_URL_FILE, value: /etc/packtrace/postgresql/url}]
+      - contains:
+          path: "spec.template.spec.containers[0].volumeMounts"
+          content: {name: postgresql, mountPath: /etc/packtrace/postgresql, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: postgresql, secret: {secretName: packtrace-db, defaultMode: 288}}
+  - it: takes another key of the Secret
+    template: templates/deployment.yaml
+    set: {postgresql.existingSecret: packtrace-db, postgresql.key: uri}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].env[0].value", value: /etc/packtrace/postgresql/uri}
+  - it: needs no data volume with PostgreSQL
+    template: templates/deployment.yaml
+    set: {postgresql.existingSecret: packtrace-db}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].args", value: [serve, --listen, ":8080"]}
+      - lengthEqual: {path: "spec.template.spec.containers[0].volumeMounts", count: 2}
+      - lengthEqual: {path: spec.template.spec.volumes, count: 2}
+      - equal: {path: "spec.template.spec.volumes[1].name", value: tmp}
+  - it: creates no claim with PostgreSQL
+    template: templates/pvc.yaml
+    set: {postgresql.existingSecret: packtrace-db}
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: keeps one replica and the Recreate strategy
+    template: templates/deployment.yaml
+    set: {postgresql.existingSecret: packtrace-db}
+    asserts:
+      - equal: {path: spec.replicas, value: 1}
+      - equal: {path: spec.strategy.type, value: Recreate}
+  - it: refuses several replicas with PostgreSQL
+    template: templates/deployment.yaml
+    set: {postgresql.existingSecret: packtrace-db, replicaCount: 2}
+    asserts: [{failedTemplate: {errorPattern: "/replicaCount"}}]
+  - it: refuses a connection string in the values
+    template: templates/deployment.yaml
+    set: {postgresql.url: "postgres://db.example.test/packtrace"}
+    asserts: [{failedTemplate: {errorPattern: "url"}}]
+  - it: refuses an invalid Secret name
+    template: templates/deployment.yaml
+    set: {postgresql.existingSecret: "Not a name"}
+    asserts: [{failedTemplate: {errorPattern: "/postgresql/existingSecret"}}]
+  - it: refuses an empty key
+    template: templates/deployment.yaml
+    set: {postgresql.existingSecret: packtrace-db, postgresql.key: ""}
+    asserts: [{failedTemplate: {errorPattern: "/postgresql/key"}}]
+  # helm upgrade --reuse-values takes the defaults of the old chart, which has no postgresql map.
+  - it: keeps SQLite with the values of an older chart
+    template: templates/deployment.yaml
+    set: {postgresql: null}
+    asserts:
+      - notExists: {path: "spec.template.spec.containers[0].env"}
+      - contains: {path: "spec.template.spec.containers[0].args", content: /data/packtrace}
+      - equal: {path: "spec.template.spec.volumes[0].persistentVolumeClaim.claimName", value: RELEASE-NAME-packtrace}
+  - it: keeps the claim with the values of an older chart
+    template: templates/pvc.yaml
+    set: {postgresql: null}
+    asserts:
+      - hasDocuments: {count: 1}
+  - it: uses the default key with the values of an older chart
+    template: templates/deployment.yaml
+    set: {postgresql: {existingSecret: packtrace-db, key: null}}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].env[0].value", value: /etc/packtrace/postgresql/url}
+      - lengthEqual: {path: spec.template.spec.volumes, count: 2}

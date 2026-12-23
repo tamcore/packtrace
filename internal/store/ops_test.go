@@ -166,10 +166,7 @@ func TestInterruptedRemoveRollsBack(t *testing.T) {
 	if err := db.SetDashboard(ctx, session(t, db, a), a, time.Now(), id, Bounds{}, reading); err != nil {
 		t.Fatal(err)
 	}
-	const trap = "CREATE TRIGGER interrupt BEFORE DELETE ON reports BEGIN SELECT RAISE(ABORT,'interrupted'); END"
-	if _, err := db.db.ExecContext(ctx, trap); err != nil {
-		t.Fatal(err)
-	}
+	trap(t, db, "BEFORE DELETE", "reports")
 	if _, err := db.Remove(ctx, a, id, ScopeReport, true); err == nil {
 		t.Fatal("interrupted delete reported success")
 	}
@@ -186,6 +183,7 @@ func TestInterruptedRemoveRollsBack(t *testing.T) {
 
 // The second Store mimics an operator CLI process next to a running server.
 func TestLiveWALOperations(t *testing.T) {
+	sqliteOnly(t)
 	ctx := t.Context()
 	dir := t.TempDir()
 	srv, cli := openDB(t, dir), openDB(t, dir)
@@ -238,6 +236,7 @@ func TestLiveWALOperations(t *testing.T) {
 }
 
 func TestBackupRestore(t *testing.T) {
+	sqliteOnly(t)
 	ctx := t.Context()
 	dir := t.TempDir()
 	srv, cli := openDB(t, dir), openDB(t, dir)
@@ -276,6 +275,7 @@ func TestBackupRestore(t *testing.T) {
 }
 
 func TestVerifyRejects(t *testing.T) {
+	sqliteOnly(t)
 	ctx := t.Context()
 	dir := t.TempDir()
 	junk := filepath.Join(dir, "junk.db")
@@ -294,7 +294,7 @@ func TestVerifyRejects(t *testing.T) {
 	a, _ := vehicles(t)
 	id := seed(t, db, a, time.Now())
 	const corrupt = "UPDATE reports SET first_export=? WHERE id=?"
-	if _, err := db.db.ExecContext(ctx, corrupt, []byte("garbage"), id); err != nil {
+	if _, err := db.db.pool.ExecContext(ctx, corrupt, []byte("garbage"), id); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "bad.db")
@@ -304,16 +304,17 @@ func TestVerifyRejects(t *testing.T) {
 }
 
 func TestBackupAcceptsReportsFromOlderEngines(t *testing.T) {
+	sqliteOnly(t)
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	changed, rejected := seed(t, db, a, time.Now()), seed(t, db, a, time.Now())
 	const older = "UPDATE reports SET engine='v0.0.1@old',result=? WHERE id=?"
-	if _, err := db.db.ExecContext(ctx, older, []byte(`{"Kind":"Discharge"}`), changed); err != nil {
+	if _, err := db.db.pool.ExecContext(ctx, older, []byte(`{"Kind":"Discharge"}`), changed); err != nil {
 		t.Fatal(err)
 	}
 	const refused = "UPDATE reports SET engine='v0.0.1@old',first_export=? WHERE id=?"
-	if _, err := db.db.ExecContext(ctx, refused, []byte("now refused"), rejected); err != nil {
+	if _, err := db.db.pool.ExecContext(ctx, refused, []byte("now refused"), rejected); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "backup.db")

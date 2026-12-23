@@ -6,7 +6,7 @@ metadata:
     {{- include "packtrace.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
-  # One SQLite writer on a ReadWriteOnce volume: stop the old pod first.
+  # One SQLite writer, and no old release beside an upgraded schema: stop the old pod first.
   strategy:
     type: Recreate
   selector:
@@ -41,11 +41,18 @@ spec:
             - serve
             - --listen
             - ":8080"
+            {{- if not (include "packtrace.postgresqlSecret" .) }}
             - --data
             - /data/packtrace
+            {{- end }}
             {{- if .Values.secureCookies }}
             - --secure-cookies
             {{- end }}
+          {{- if include "packtrace.postgresqlSecret" . }}
+          env:
+            - name: PACKTRACE_DATABASE_URL_FILE
+              value: {{ printf "/etc/packtrace/postgresql/%s" (include "packtrace.postgresqlKey" .) }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 8080
@@ -61,14 +68,27 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
+            {{- if include "packtrace.postgresqlSecret" . }}
+            - name: postgresql
+              mountPath: /etc/packtrace/postgresql
+              readOnly: true
+            {{- else }}
             - name: data
               mountPath: /data
+            {{- end }}
             - name: tmp
               mountPath: /tmp
       volumes:
+        {{- if include "packtrace.postgresqlSecret" . }}
+        - name: postgresql
+          secret:
+            secretName: {{ include "packtrace.postgresqlSecret" . }}
+            defaultMode: 0440
+        {{- else }}
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "packtrace.claimName" . }}
+        {{- end }}
         - name: tmp
           emptyDir:
             sizeLimit: {{ .Values.tmp.sizeLimit }}

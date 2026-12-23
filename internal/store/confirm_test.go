@@ -96,6 +96,7 @@ func seedReport(t *testing.T, raw *sql.DB, a Vehicle, first string, second []byt
 }
 
 func TestUpgradePreservesData(t *testing.T) {
+	sqliteOnly(t)
 	for _, from := range []int{1, 2, 3, 4, 5, 6, 7} {
 		t.Run(fmt.Sprintf("schema%d", from), func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()
@@ -103,7 +104,7 @@ func TestUpgradePreservesData(t *testing.T) {
 			id := seedSchema(t, dir, from, a)
 			db := openDB(t, dir)
 			var n int
-			if err := db.db.QueryRow("PRAGMA user_version").Scan(&n); err != nil || n != len(migrations) {
+			if err := db.db.pool.QueryRow("PRAGMA user_version").Scan(&n); err != nil || n != len(migrations) {
 				t.Fatal(n, err)
 			}
 			if _, src, err := db.Get(ctx, a, id, true); err != nil || !slices.Equal(src, rawPair()) {
@@ -133,10 +134,10 @@ func TestUpgradePreservesData(t *testing.T) {
 			}
 			wantDashboard(t, db, a, id, want, &reading)
 			wantCorrected(t, db, a, id, correctedDay)
-			if _, err = db.db.Exec("PRAGMA user_version=99"); err != nil {
+			if _, err = db.db.pool.Exec("PRAGMA user_version=99"); err != nil {
 				t.Fatal(err)
 			}
-			if err = migrate(db.db); err == nil {
+			if err = migrate(db.db.pool); err == nil {
 				t.Fatal("accepted newer schema")
 			}
 		})

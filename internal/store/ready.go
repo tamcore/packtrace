@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -15,11 +16,14 @@ const (
 	probeSize    = 4096
 )
 
-// Ready reports whether a save can succeed now: the write lock is free and the volume accepts data.
-func (s *Store) Ready(ctx context.Context) error {
+// Ready reports whether a save can succeed now.
+func (s *Store) Ready(ctx context.Context) error { return s.ready(ctx, s.db.pool) }
+
+// ready checks that the write lock is free and the volume accepts data.
+func (sqliteBackend) ready(ctx context.Context, db *sql.DB) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*readyTimeout*time.Millisecond)
 	defer cancel()
-	conn, err := s.db.Conn(ctx)
+	conn, err := db.Conn(ctx)
 	if err != nil {
 		return err
 	}

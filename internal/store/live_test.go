@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,15 +12,12 @@ import (
 // tableDigest describes the data of both vehicles without the sessions, which this test opens itself.
 func tableDigest(t *testing.T, db *Store) string {
 	t.Helper()
-	const query = `SELECT (SELECT group_concat(id||vehicle||coalesce(name,'')) FROM reports)||'|'||
-(SELECT count(*) FROM confirmations)||'|'||(SELECT count(*) FROM dashboards)||'|'||
-(SELECT group_concat(report||captured||created) FROM captures)||'|'||
-(SELECT group_concat(vehicle||variant||version) FROM profile_preferences)||'|'||
-(SELECT group_concat(id||revision||data) FROM independent_tests)||'|'||
-(SELECT group_concat(vehicle||hash) FROM credentials)`
-	var out string
-	if err := db.db.QueryRowContext(t.Context(), query).Scan(&out); err != nil {
-		t.Fatal(err)
+	out := ""
+	for _, query := range []string{"id||vehicle||coalesce(name,'') FROM reports", "report||algorithm FROM confirmations",
+		"report||algorithm FROM dashboards", "report||captured||created FROM captures",
+		"vehicle||variant||version FROM profile_preferences", "id||revision||data FROM independent_tests",
+		"vehicle||hash FROM credentials"} {
+		out += strings.Join(lines(t, db.db, "SELECT "+query), "\n") + "\n"
 	}
 	return out
 }

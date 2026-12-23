@@ -1,4 +1,4 @@
-{{- if not .Values.persistence.existingClaim }}
+{{- if not (or .Values.persistence.existingClaim (include "packtrace.postgresqlSecret" .)) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

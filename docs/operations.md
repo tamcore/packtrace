@@ -2,6 +2,8 @@
 
 Original exports can contain GPS coordinates, the VIN, timestamps and other driver data. A [`.brc` recording](brc.md#private-data-in-the-file) always contains the VIN and the address of the adapter. The `packtrace` binary has operator-only subcommands to inspect, back up, restore and delete this data. The only data that the web UI can delete are [entered battery tests](independent-tests.md). No route serves the raw uploads. A person who only knows a VIN cannot download them.
 
+This page describes SQLite, the default storage. [PostgreSQL](postgresql.md#commands) lists what differs there.
+
 Every command takes `--data DIR` (default `data`). Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown. This applies to the output of these commands only. The HTTP access log of the server is separate and records the full VIN and the client IP on purpose, see [Storage and deployment](deployment.md). The commands do not clean or expire access logs. Set their retention where you collect them.
 
 ## Counts and size by age

@@ -30,12 +30,19 @@ func (s *Store) IssueSetupCode(ctx context.Context, v Vehicle, now time.Time) (s
 	var buf [10]byte
 	rand.Read(buf[:])
 	code := base32.StdEncoding.EncodeToString(buf[:])
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM setup_codes WHERE expires<=?", now.Unix()); err != nil {
+	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM setup_codes WHERE expires<=?", now.Unix()); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO setup_codes VALUES(?,?,?)
+ON CONFLICT (vehicle) DO UPDATE SET digest=excluded.digest,expires=excluded.expires`,
+			v.Key, codeDigest(code), now.Add(SetupTTL).Unix())
+		return err
+	})
+	if err != nil {
 		return "", err
 	}
-	_, err := s.db.ExecContext(ctx, "INSERT OR REPLACE INTO setup_codes VALUES(?,?,?)",
-		v.Key, codeDigest(code), now.Add(SetupTTL).Unix())
-	return code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:], err
+	return code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:], nil
 }
 
 func codeDigest(code string) string {
@@ -60,19 +67,21 @@ func (s *Store) SetupCodeValid(ctx context.Context, v Vehicle, code string, now 
 }
 
 func (s *Store) Enroll(ctx context.Context, v Vehicle, code, hash string, now time.Time) (string, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	var token string
+	current := clock(now)
+	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) (err error) {
+		now := current()
+		token, err = change(ctx, tx, v, now,
+			stmt{"DELETE FROM setup_codes WHERE vehicle=? AND digest=? AND expires>?",
+				[]any{v.Key, codeDigest(code), now.Unix()}},
+			stmt{"INSERT INTO credentials VALUES(?,?) ON CONFLICT (vehicle) DO UPDATE SET hash=excluded.hash",
+				[]any{v.Key, hash}})
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = tx.Rollback() }()
-	token, err := change(ctx, tx, v, now,
-		stmt{"DELETE FROM setup_codes WHERE vehicle=? AND digest=? AND expires>?",
-			[]any{v.Key, codeDigest(code), now.Unix()}},
-		stmt{"INSERT OR REPLACE INTO credentials VALUES(?,?)", []any{v.Key, hash}})
-	if err != nil {
-		return "", err
-	}
-	return token, tx.Commit()
+	return token, nil
 }
 
 // SetPassword replaces current with next, or removes protection when next is empty, in a live session.
@@ -132,21 +141,16 @@ func (s *Store) writeReport(ctx context.Context, token string, v Vehicle, now ti
 // web request goes through it. Writes without a session belong to the operator or open a session themselves.
 func (s *Store) inSession(ctx context.Context, token string, v Vehicle, now time.Time,
 	write func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	var live bool
-	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE digest=? AND vehicle=? AND expires>?)",
-		digest(token), v.Key, now.Unix()).Scan(&live); err != nil {
-		return err
-	}
-	if !live {
-		return ErrDenied
-	}
-	if err = write(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
+	const query = "SELECT EXISTS(SELECT 1 FROM sessions WHERE digest=? AND vehicle=? AND expires>?)"
+	current := clock(now)
+	return s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
+		var live bool
+		if err := tx.QueryRowContext(ctx, query, digest(token), v.Key, current().Unix()).Scan(&live); err != nil {
+			return err
+		}
+		if !live {
+			return ErrDenied
+		}
+		return write(tx)
+	})
 }

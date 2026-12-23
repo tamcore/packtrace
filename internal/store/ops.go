@@ -28,14 +28,14 @@ type Bucket struct {
 const (
 	day         = 24 * time.Hour
 	inputSize   = "length(first_export)+coalesce(length(second_export),0)"
-	clearInputs = "first_export=X'',second_export=NULL,inputs_expired=?"
+	clearInputs = "first_export=?,second_export=NULL,inputs_expired=?"
 )
 
 func (s *Store) Stats(ctx context.Context, now time.Time) ([]Bucket, error) {
 	out := []Bucket{{Label: "under 30 days"}, {Label: "30 to 90 days"}, {Label: "90 to 365 days"},
 		{Label: "over 365 days"}}
 	const q = `SELECT CASE WHEN created>=? THEN 0 WHEN created>=? THEN 1 WHEN created>=? THEN 2 ELSE 3 END AS b,
-count(*),sum(inputs_expired IS NULL),sum(` + inputSize + `),sum(length(result)) FROM reports GROUP BY b`
+count(*),count(*)-count(inputs_expired),sum(` + inputSize + `),sum(length(result)) FROM reports GROUP BY b`
 	rows, err := s.db.QueryContext(ctx, q, now.Add(-30*day).UnixNano(), now.Add(-90*day).UnixNano(),
 		now.Add(-365*day).UnixNano())
 	if err != nil {
@@ -56,25 +56,24 @@ count(*),sum(inputs_expired IS NULL),sum(` + inputSize + `),sum(length(result)) 
 
 // Expire removes the original inputs of reports imported before the cutoff. Reports stay readable.
 func (s *Store) Expire(ctx context.Context, before time.Time, apply bool) (int, int64, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, 0, err
-	}
-	defer func() { _ = tx.Rollback() }()
 	const where = " WHERE created<? AND inputs_expired IS NULL"
 	var n int
 	var size int64
-	err = tx.QueryRowContext(ctx, "SELECT count(*),coalesce(sum("+inputSize+"),0) FROM reports"+where,
-		before.UnixNano()).Scan(&n, &size)
-	if err != nil || !apply || n == 0 {
-		return n, size, err
-	}
-	if _, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+where, time.Now().UnixNano(),
-		before.UnixNano()); err != nil {
+	err := s.exclusive(ctx, everything, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, "SELECT count(*),coalesce(sum("+inputSize+"),0) FROM reports"+where,
+			before.UnixNano()).Scan(&n, &size)
+		if err != nil || !apply || n == 0 {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+where, []byte{}, time.Now().UnixNano(),
+			before.UnixNano())
+		return err
+	})
+	if err != nil {
 		return 0, 0, err
 	}
-	if err = tx.Commit(); err != nil {
-		return 0, 0, err
+	if !apply || n == 0 {
+		return n, size, nil
 	}
 	return n, size, s.checkpoint(ctx)
 }
@@ -84,28 +83,25 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 	if scope != ScopeReport && scope != ScopeSources {
 		return 0, errors.New("unknown scope")
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = tx.Rollback() }()
 	var size int64
-	err = tx.QueryRowContext(ctx, "SELECT "+inputSize+" FROM reports WHERE vehicle=? AND id=?", v.Key, id).
-		Scan(&size)
-	if err != nil || !apply {
-		return size, err
-	}
-	if scope == ScopeSources {
+	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, "SELECT "+inputSize+" FROM reports WHERE vehicle=? AND id=?", v.Key, id).
+			Scan(&size)
+		if err != nil || !apply {
+			return err
+		}
+		if scope == ScopeReport {
+			return removeReport(ctx, tx, v, id)
+		}
 		_, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+" WHERE vehicle=? AND id=?",
-			time.Now().UnixNano(), v.Key, id)
-	} else {
-		err = removeReport(ctx, tx, v, id)
-	}
+			[]byte{}, time.Now().UnixNano(), v.Key, id)
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}
-	if err = tx.Commit(); err != nil {
-		return 0, err
+	if !apply {
+		return size, nil
 	}
 	return size, s.checkpoint(ctx)
 }
@@ -126,8 +122,5 @@ AND NOT EXISTS (SELECT 1 FROM reports WHERE vehicle=?1)`, v.Key)
 	return err
 }
 
-// checkpoint moves zeroed pages into the main file and truncates the WAL when no reader blocks it.
-func (s *Store) checkpoint(ctx context.Context) error {
-	var busy, frames, done int
-	return s.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done)
-}
+// checkpoint completes a deletion outside its transaction.
+func (s *Store) checkpoint(ctx context.Context) error { return s.flush(ctx, s.db.pool) }

@@ -13,4 +13,27 @@ helm unittest charts/packtrace
 
 `go test ./internal/battery -run xxx -fuzz FuzzNative -fuzztime 1m -fuzzminimizetime 10x` tests the decoder for `.brc` files with random input. The tests build such files with `internal/brctest`. Never commit a recording.
 
+## Tests with PostgreSQL
+
+The tests use SQLite and need no service. If `PACKTRACE_TEST_DATABASE_URL` names a PostgreSQL server, the same tests of the packages `store`, `server` and `cmd` use it instead. Each test gets its own schema and drops it at the end. Tests of files, backups and old SQLite schemas stay on SQLite. CI runs both.
+
+```sh
+docker run -d --rm --name packtrace-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:18
+export PACKTRACE_TEST_DATABASE_URL='postgres://postgres:test@127.0.0.1:55432/postgres?sslmode=disable'
+go test ./...
+```
+
+## Schema changes
+
+Both storages have the same tables, columns and version numbers, and share their statements. SQLite has the scripts `001.sql` and later in `internal/store`. PostgreSQL starts with `pg010.sql`, which creates the complete schema of version 10, because no older PostgreSQL database exists. For version N:
+
+1. Add `0NN.sql` to `migrations` in `store.go`. End it with `PRAGMA user_version=N;`.
+2. Add `pg0NN.sql` to `pgMigrations` in `postgres.go`. End it with `UPDATE schema_version SET version=N;`. Never change a released script.
+3. Use the types `BIGINT` for `INTEGER`, `DOUBLE PRECISION` for `REAL`, `BYTEA` for `BLOB` and `TEXT`. Keep the names and the order of the columns, and put the key columns first.
+4. Add a new table to `copiedTables` in `copy.go`, after the tables that it refers to. If it grants access, add it to `grantTables` instead.
+
+Tests fail if a script, a column, an index or a table in the copy is missing. Statements use `?` or `?1` as placeholders, name the columns in `ON CONFLICT (...) DO UPDATE`, and avoid functions that only one storage has. Every write goes through `inSession` or `exclusive`, which hold the lock of the vehicle. `s.db` can only read, so another write does not compile. Add a new method to `allWrites` in `locks_test.go`. Compare the end of a session or a setup code with `clock`, because the lock can take a while.
+
+## Conventions
+
 See [AGENTS.md](../AGENTS.md) for conventions and the [issue tracker](https://github.com/tamcore/packtrace/issues) for planned work. Tags matching `v*` rerun CI before publishing Linux and macOS binaries, checksums, a multi-architecture GHCR image and then the Helm chart. Snapshots and pull requests publish nothing. Keep the GHCR package private. Dependency notices are assembled during the build.

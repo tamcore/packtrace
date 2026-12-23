@@ -1,4 +1,4 @@
-# SQLite allows one writer. The schema rejects any other value.
+# Held uploads and rate limits exist once per process. The schema rejects any other value, also with PostgreSQL.
 replicaCount: 1
 
 image:
@@ -47,6 +47,13 @@ persistence:
   accessModes: [ReadWriteOnce]
   size: 1Gi
   annotations: {}
+
+# Optional PostgreSQL storage instead of SQLite on a volume. The chart installs no database.
+postgresql:
+  # Name of an existing Secret with the connection string. The chart mounts all its keys in
+  # /etc/packtrace/postgresql, so that sslrootcert can name a certificate there.
+  existingSecret: ""
+  key: url
 
 # Set the Secure attribute on session cookies. Enable behind a TLS-terminating ingress or gateway.
 secureCookies: false

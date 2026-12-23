@@ -15,7 +15,7 @@ type Bounds struct {
 func (s *Store) Confirm(ctx context.Context, token string, v Vehicle, now time.Time, id string, b Bounds) error {
 	const query = `INSERT INTO confirmations(report,algorithm,from_s,to_s,created)
 SELECT id,?,?,?,? FROM reports WHERE id=? AND vehicle=?
-ON CONFLICT DO UPDATE SET created=excluded.created`
+ON CONFLICT (report,algorithm,from_s,to_s) DO UPDATE SET created=excluded.created`
 	return s.writeReport(ctx, token, v, now, query, b.Algorithm, b.From, b.To, now.UnixNano(), id, v.Key)
 }
 

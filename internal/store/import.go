@@ -41,9 +41,9 @@ func imported(ctx context.Context, tx *sql.Tx, v Vehicle, p battery.Profile, raw
 		return "", err
 	}
 	const query = `SELECT id FROM reports WHERE vehicle=?1 AND inputs_expired IS NULL AND second_export IS NULL
-AND length(first_export)=length(?2) AND first_export=?2 AND profile=?3 AND (?4='' OR name=?4)
+AND length(first_export)=?5 AND first_export=?2 AND profile=?3 AND (?4='' OR name=?4)
 ORDER BY name IS NOT NULL,created DESC,id LIMIT 1`
 	var id string
-	err = tx.QueryRowContext(ctx, query, v.Key, []byte(raw[0]), profile, name).Scan(&id)
+	err = tx.QueryRowContext(ctx, query, v.Key, []byte(raw[0]), profile, name, len(raw[0])).Scan(&id)
 	return id, err
 }

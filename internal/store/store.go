@@ -80,7 +80,12 @@ func (e Entry) Summary() []string { return e.Report.Summary(e.Profile) }
 
 func (e Entry) Date() string { return e.Created.UTC().Format("02 Jan 2006 15:04 UTC") }
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db reader
+	backend
+}
+
+const databaseFile = "packtrace.db"
 
 const dsnOptions = "_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=secure_delete(on)&_txlock=immediate"
 
@@ -88,7 +93,7 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	name, err := filepath.Abs(filepath.Join(dir, "packtrace.db"))
+	name, err := filepath.Abs(filepath.Join(dir, databaseFile))
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +117,7 @@ func Open(dir string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	return &Store{reader{db}, sqliteBackend{}}, nil
 }
 
 func migrate(db *sql.DB) error {
@@ -136,7 +141,7 @@ func migrate(db *sql.DB) error {
 	return tx.Commit()
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return s.db.pool.Close() }
 
 // Vehicle has an empty VIN when its session predates schema 4.
 type Vehicle struct{ Key, Suffix, VIN string }
@@ -165,54 +170,75 @@ const TTL = 30 * time.Minute
 
 // Unlock opens a session only while the stored credential still equals hash ("" for unprotected).
 func (s *Store) Unlock(ctx context.Context, v Vehicle, hash string, now time.Time) (string, error) {
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires<=?", now.Unix()); err != nil {
-		return "", err
-	}
 	token := randomID()
 	const q = "INSERT INTO sessions SELECT ?,?,?,?,? WHERE coalesce((SELECT hash FROM credentials WHERE vehicle=?),'')=?"
-	res, err := s.db.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.VIN, v.Key, hash)
+	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires<=?", now.Unix()); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.VIN, v.Key, hash)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return errors.Join(ErrDenied, err)
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
-	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		return "", errors.Join(ErrDenied, err)
 	}
 	return token, nil
 }
 
 func (s *Store) Lookup(ctx context.Context, token string, now time.Time) (Vehicle, error) {
 	var v Vehicle
-	const query = "SELECT vehicle,suffix,vin FROM sessions WHERE digest=? AND expires>?"
-	err := s.db.QueryRowContext(ctx, query, digest(token), now.Unix()).Scan(&v.Key, &v.Suffix, &v.VIN)
+	var end int64
+	const query = "SELECT vehicle,suffix,vin,expires FROM sessions WHERE digest=?"
+	current := clock(now)
+	err := s.db.QueryRowContext(ctx, query, digest(token)).Scan(&v.Key, &v.Suffix, &v.VIN, &end)
+	if err == nil && end <= current().Unix() {
+		return Vehicle{}, sql.ErrNoRows
+	}
 	return v, err
 }
 
 // SessionEnd returns when a valid session expires.
 func (s *Store) SessionEnd(ctx context.Context, token string, now time.Time) (time.Time, error) {
 	var end int64
-	err := s.db.QueryRowContext(ctx, "SELECT expires FROM sessions WHERE digest=? AND expires>?", digest(token),
-		now.Unix()).Scan(&end)
+	current := clock(now)
+	err := s.db.QueryRowContext(ctx, "SELECT expires FROM sessions WHERE digest=?", digest(token)).Scan(&end)
+	if err == nil && end <= current().Unix() {
+		err = sql.ErrNoRows
+	}
 	return time.Unix(end, 0), err
 }
 
+// Lock ends a session. It waits for a write that already runs in it, so that nothing changes afterwards.
 func (s *Store) Lock(ctx context.Context, token string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE digest=?", digest(token))
-	return err
+	var vehicle string
+	err := s.db.QueryRowContext(ctx, "SELECT vehicle FROM sessions WHERE digest=?", digest(token)).Scan(&vehicle)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.exclusive(ctx, vehicle, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE digest=?", digest(token))
+		return err
+	})
 }
 
-// Save writes the analysis, its profile, ordered source blobs and optional name in one atomic statement. Requests of
+// Save writes the analysis, its profile, ordered source blobs and optional name in one transaction. Requests of
 // users go through Import, which also checks the session.
 func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
 	raw []string, name string) (string, error) {
 	id := randomID()
-	return id, insert(ctx, s.db, id, v, now, r, p, raw, name)
+	return id, s.exclusive(ctx, v.Key, func(tx *sql.Tx) error { return insert(ctx, tx, id, v, now, r, p, raw, name) })
 }
 
-type execer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
-
-func insert(ctx context.Context, db execer, id string, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
+func insert(ctx context.Context, tx *sql.Tx, id string, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
 	raw []string, name string) error {
 	if v.Key == "" || len(raw) < 1 || len(raw) > 2 {
 		return errors.New("missing vehicle or invalid source count")
@@ -231,7 +257,7 @@ func insert(ctx context.Context, db execer, id string, v Vehicle, now time.Time,
 	}
 	const query = `INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export,name,profile)
 VALUES(?,?,?,?,?,?,?,?,?)`
-	_, err = db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second,
+	_, err = tx.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second,
 		nullable(name), profile)
 	return err
 }
@@ -283,7 +309,7 @@ func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry,
 }
 
 func (s *Store) List(ctx context.Context, v Vehicle) ([]Entry, error) {
-	const q = "SELECT " + entryFields + " FROM reports WHERE vehicle=? ORDER BY created DESC"
+	const q = "SELECT " + entryFields + " FROM reports WHERE vehicle=? ORDER BY created DESC,id"
 	rows, err := s.db.QueryContext(ctx, q, v.Key)
 	if err != nil {
 		return nil, err

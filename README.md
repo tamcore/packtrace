@@ -39,6 +39,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 - [Independent battery tests](docs/independent-tests.md): record a workshop test beside the reports
 - [Vehicle passwords](docs/passwords.md): enrollment, recovery, threat model and TLS boundary
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
+- [PostgreSQL](docs/postgresql.md): optional storage, TLS, limits and the copy from SQLite
 - [Operator data lifecycle](docs/operations.md): stats, opt-in retention, verified backup and restore, scoped deletion, sanitized PDF
 - [Signal mappings and vehicle variants](docs/profiles.md): the registry, adding a profile and the evidence it needs
 - [Development](docs/development.md): checks, releases and conventions

@@ -16,7 +16,7 @@ const tripName = "Road trip 21.12.26"
 func result(t *testing.T, db *Store, id string) string {
 	t.Helper()
 	var b []byte
-	if err := db.db.QueryRow("SELECT result FROM reports WHERE id=?", id).Scan(&b); err != nil {
+	if err := db.db.pool.QueryRow("SELECT result FROM reports WHERE id=?", id).Scan(&b); err != nil {
 		t.Fatal(err)
 	}
 	return string(b)

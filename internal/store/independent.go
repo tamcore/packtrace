@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
@@ -72,8 +74,7 @@ func (s *Store) Test(ctx context.Context, v Vehicle, id string) (TestEntry, erro
 
 // Tests returns the entries of one vehicle in the order of their test dates, oldest first.
 func (s *Store) Tests(ctx context.Context, v Vehicle) ([]TestEntry, error) {
-	const q = `SELECT id,revision,data FROM independent_tests WHERE vehicle=?
-ORDER BY json_extract(data,'$.Date'),created`
+	const q = "SELECT id,revision,data FROM independent_tests WHERE vehicle=? ORDER BY created,id"
 	rows, err := s.db.QueryContext(ctx, q, v.Key)
 	if err != nil {
 		return nil, err
@@ -87,6 +88,7 @@ ORDER BY json_extract(data,'$.Date'),created`
 		}
 		out = append(out, e)
 	}
+	slices.SortStableFunc(out, func(a, b TestEntry) int { return strings.Compare(a.Date, b.Date) })
 	return out, rows.Err()
 }
 
@@ -140,12 +142,22 @@ func (s *Store) RemoveTests(ctx context.Context, v Vehicle, apply bool) (int64, 
 		err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM independent_tests WHERE vehicle=?", v.Key).Scan(&n)
 		return n, err
 	}
-	res, err := s.db.ExecContext(ctx, "DELETE FROM independent_tests WHERE vehicle=?", v.Key)
+	return s.clear(ctx, v, "DELETE FROM independent_tests WHERE vehicle=?")
+}
+
+// clear deletes rows of one vehicle for the operator and returns their number.
+func (s *Store) clear(ctx context.Context, v Vehicle, statement string) (n int64, err error) {
+	err = s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, statement, v.Key)
+		if err == nil {
+			n, err = res.RowsAffected()
+		}
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}
-	n, err := res.RowsAffected()
-	return n, errors.Join(err, s.checkpoint(ctx))
+	return n, s.checkpoint(ctx)
 }
 
 // readableTests counts and decodes the independent tests of a database copy.

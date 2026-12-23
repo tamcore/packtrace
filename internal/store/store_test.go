@@ -11,7 +11,7 @@ import (
 
 func openDB(t *testing.T, dir string) *Store {
 	t.Helper()
-	db, err := Open(dir)
+	db, err := openBackend(t, dir)
 	if err != nil {
 		t.Fatal(err)
 	}

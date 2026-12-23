@@ -59,6 +59,7 @@ func TestCorrectionStaysBesideTheOriginal(t *testing.T) {
 }
 
 func TestCorrectionLifecycle(t *testing.T) {
+	sqliteOnly(t)
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, b := vehicles(t)

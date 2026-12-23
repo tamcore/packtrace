@@ -8,6 +8,7 @@ import (
 )
 
 func TestReady(t *testing.T) {
+	sqliteOnly(t)
 	dir := t.TempDir()
 	db, other := openDB(t, dir), openDB(t, dir)
 	if err := db.Ready(t.Context()); err != nil {
@@ -16,7 +17,7 @@ func TestReady(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(dir, "ready-*")); len(left) != 0 {
 		t.Fatal("probe file left behind", left)
 	}
-	if _, err := other.db.Exec("BEGIN IMMEDIATE"); err != nil {
+	if _, err := other.db.pool.Exec("BEGIN IMMEDIATE"); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
@@ -26,14 +27,14 @@ func TestReady(t *testing.T) {
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatal("check not bounded", d)
 	}
-	if _, err := other.db.Exec("ROLLBACK"); err != nil {
+	if _, err := other.db.pool.Exec("ROLLBACK"); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Ready(t.Context()); err != nil {
 		t.Fatal("did not recover", err)
 	}
 	var wait int
-	if err := db.db.QueryRow("PRAGMA busy_timeout").Scan(&wait); err != nil || wait != busyTimeout {
+	if err := db.db.pool.QueryRow("PRAGMA busy_timeout").Scan(&wait); err != nil || wait != busyTimeout {
 		t.Fatal("check changed the busy timeout of normal queries", wait, err)
 	}
 	if err := db.Close(); err != nil {
@@ -45,6 +46,7 @@ func TestReady(t *testing.T) {
 }
 
 func TestReadyNeedsWritableVolume(t *testing.T) {
+	sqliteOnly(t)
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
