@@ -56,9 +56,11 @@
 <h1>{{.Label}}</h1><p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}} {{with .End.Distance}} · {{.}} km{{end}}</p></div>
 <div class="buttons">
 {{if $.Latest}}<a href="/reports/{{.ID}}">View original</a>
-{{else}}<a href="/reports/{{.ID}}/latest">Recalculate</a>{{end}}
+{{else if not .Expired}}<a href="/reports/{{.ID}}/latest">Recalculate</a>{{end}}
+<a href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf?{{if and .Intervals (ge .Selected 0)}}interval={{.Selected}}&amp;{{end}}sanitized=1" title="Omits the report name, vehicle identifiers, dates and mileage">Sanitized PDF</a>
 <a class="button" href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf{{if and .Intervals (ge .Selected 0)}}?interval={{.Selected}}{{end}}">Download PDF ↓</a></div>
 </section>
+{{if .Expired}}<p class="hint">The operator removed the original inputs of this report. Recalculation is disabled. The saved analysis remains.</p>{{end}}
 <details><summary>Rename report</summary>
 <form method="post" action="/reports/{{.ID}}/name">
 <input type="hidden" name="binding" value="{{$.Binding}}">
@@ -111,7 +113,7 @@ The ratio uses a fixed 77 kWh reference. It does not establish battery health.{{
 <label>Report name <em>optional</em><input name="name" maxlength="80" autocomplete="off" placeholder="For example Road trip 21.12.26"></label>
 <label>Snapshot or recording<input type="file" name="start" accept=".txt,.csv" required></label>
 <label>End snapshot <em>optional</em><input type="file" name="end" accept=".txt"></label>
-<p class="hint">16 MiB total. Original files stay in this server’s database for recalculation. Exports can contain GPS coordinates.</p>
+<p class="hint">16 MiB total. Original files stay in this server’s database for recalculation until the operator removes them. Exports can contain GPS coordinates.</p>
 <button>Generate report <span>→</span></button>
 </form>
 </section>
@@ -138,7 +140,7 @@ The ratio uses a fixed 77 kWh reference. It does not establish battery health.{{
 <h2>Saved reports <em>{{len .History}}</em></h2>
 {{range .History}}
 <a class="row" href="/reports/{{.ID}}">
-<div><b>{{.Label}}</b><p>{{if .Name}}{{.Kind}} · {{end}}{{.Date}}{{with .End.Distance}} · {{.}} km{{end}}</p></div>
+<div><b>{{.Label}}</b><p>{{if .Name}}{{.Kind}} · {{end}}{{.Date}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p></div>
 <b>{{if .Energy}}{{.Energy}} kWh{{else if .End.Maximum}}{{.End.Maximum}} kWh{{else}}View{{end}} →</b></a>
 {{else}}
 <h3>Start with a parked scan</h3>

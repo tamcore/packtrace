@@ -4,13 +4,18 @@ package report
 import (
 	"bytes"
 	"fmt"
+	"time"
 
 	"github.com/go-pdf/fpdf"
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/store"
 )
 
-type page struct{ *fpdf.Fpdf }
+// page omits vehicle identifiers, dates and mileage when sanitized is set.
+type page struct {
+	*fpdf.Fpdf
+	sanitized bool
+}
 
 func (p page) label(x, y, size float64, s string) {
 	p.SetFont("Helvetica", "", size)
@@ -37,13 +42,19 @@ func metricText(s, unit string) string {
 func (p page) header(e store.Entry) {
 	p.SetTextColor(10, 55, 61)
 	p.title(14, 15, 10, "PACKTRACE    /    BATTERY REPORT")
-	p.label(140, 15, 9, e.Date())
-	heading, size := latin1(e.Label()+"   /   "+e.Alias), 21.0
+	heading, note := latin1(e.Label()+"   /   "+e.Alias), "Owner report  /  Import time shown"
+	if p.sanitized {
+		// The user-given name can hold a date or a person, so only the kind stays.
+		heading, note = e.Kind, "Sanitized copy  /  Name, vehicle identifiers, dates and mileage omitted"
+	} else {
+		p.label(140, 15, 9, e.Date())
+	}
+	size := 21.0
 	for p.GetStringWidth(heading)*size/9 > 182 {
 		size--
 	}
 	p.title(14, 28, size, heading)
-	p.label(14, 35, 9, "Owner report  /  Import time shown  /  No independent certification or verified state of health")
+	p.label(14, 35, 9, note+"  /  No independent certification or verified state of health")
 	p.SetFillColor(16, 65, 68)
 	p.Rect(14, 40, 182, 24, "F")
 	p.SetTextColor(255, 255, 255)
@@ -62,8 +73,11 @@ func (p page) header(e store.Entry) {
 func (p page) details(e store.Entry) {
 	if e.Start == nil {
 		p.label(14, 72, 10, "The ratio uses a fixed 77 kWh reference. It does not establish battery health.")
-		p.label(14, 79, 10, "Odometer: "+metricText(e.End.Distance, " km")+
-			"     /     Displayed charge: "+metricText(e.End.Display, "%"))
+		charge := "Displayed charge: " + metricText(e.End.Display, "%")
+		if !p.sanitized {
+			charge = "Odometer: " + metricText(e.End.Distance, " km") + "     /     " + charge
+		}
+		p.label(14, 79, 10, charge)
 	} else {
 		p.label(14, 72, 10, fmt.Sprintf("Pack output %.2f kWh    /    Pack input %.2f kWh    /    Net %s kWh (%s)",
 			e.Drawn, e.Returned, e.Energy, e.Kind))
@@ -116,9 +130,14 @@ func (p page) grid(g battery.Grid, y float64, cells bool) {
 	}
 }
 
-func PDF(e store.Entry) ([]byte, error) {
-	p := page{fpdf.New("P", "mm", "A4", "")}
+// PDF renders the report. A sanitized copy also replaces the document dates with a fixed epoch.
+func PDF(e store.Entry, sanitized bool) ([]byte, error) {
+	p := page{fpdf.New("P", "mm", "A4", ""), sanitized}
 	p.SetTitle("Packtrace battery report", false)
+	if sanitized {
+		p.SetCreationDate(time.Unix(0, 0).UTC())
+		p.SetModificationDate(time.Unix(0, 0).UTC())
+	}
 	p.AddPage()
 	p.header(e)
 	p.details(e)

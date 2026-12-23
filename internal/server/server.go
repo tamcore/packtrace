@@ -83,6 +83,23 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 
 const limit = 16 << 20
 
+const expiredMessage = "The original inputs were removed. Recalculation is disabled. The original report remains."
+
+// loadFailed answers a failed report load and reports whether it did.
+func loadFailed(w http.ResponseWriter, r *http.Request, err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, sql.ErrNoRows):
+		http.NotFound(w, r)
+	case errors.Is(err, store.ErrExpired):
+		http.Error(w, expiredMessage, http.StatusGone)
+	default:
+		http.Error(w, "Could not open report", 500)
+	}
+	return true
+}
+
 func readFiles(r *http.Request) ([]string, error) {
 	var files []string
 	for _, field := range []string{"start", "end"} {
@@ -157,12 +174,7 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 	}
 	latest := strings.Contains(r.URL.Path, "/latest")
 	e, raw, err := a.db.Get(r.Context(), v, r.PathValue("id"), latest)
-	if errors.Is(err, sql.ErrNoRows) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		http.Error(w, "Could not open report", 500)
+	if loadFailed(w, r, err) {
 		return
 	}
 	if latest {
@@ -182,7 +194,7 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest}, 200)
 		return
 	}
-	data, err := report.PDF(e)
+	data, err := report.PDF(e, r.URL.Query().Get("sanitized") == "1")
 	if err != nil {
 		http.Error(w, "Could not generate PDF", 500)
 		return

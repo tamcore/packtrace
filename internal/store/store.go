@@ -33,13 +33,17 @@ var (
 	//go:embed 004.sql
 	sessionVIN string
 	//go:embed 005.sql
-	names      string
-	migrations = []string{original, credentials, confirmations, sessionVIN, names}
+	names string
+	//go:embed 006.sql
+	expiry     string
+	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry}
 )
 
 type Entry struct {
 	ID, Alias, Engine, Name string
 	Created                 time.Time
+	// Expired marks a report whose original inputs were removed, so it cannot be recalculated.
+	Expired bool
 	battery.Report
 }
 
@@ -54,6 +58,8 @@ func (e Entry) Label() string {
 func (e Entry) Date() string { return e.Created.UTC().Format("02 Jan 2006 15:04 UTC") }
 
 type Store struct{ db *sql.DB }
+
+const dsnOptions = "_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=secure_delete(on)&_txlock=immediate"
 
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -73,8 +79,7 @@ func Open(dir string) (*Store, error) {
 	if err = os.Chmod(name, 0600); err != nil {
 		return nil, err
 	}
-	dsn := url.URL{Scheme: "file", Path: name, RawQuery: fmt.Sprintf(
-		"_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)", busyTimeout)}
+	dsn := url.URL{Scheme: "file", Path: name, RawQuery: fmt.Sprintf(dsnOptions, busyTimeout)}
 	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		return nil, err
@@ -186,6 +191,8 @@ VALUES(?,?,?,?,?,?,?,?)`
 	return id, err
 }
 
+const entryFields = "id,created,result,engine,name,inputs_expired IS NOT NULL"
+
 type scanner interface{ Scan(...any) error }
 
 func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
@@ -193,8 +200,8 @@ func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
 	var created int64
 	var data []byte
 	var name sql.NullString
-	dest := make([]any, 0, 5+len(more))
-	dest = append(dest, &e.ID, &created, &data, &e.Engine, &name)
+	dest := make([]any, 0, 6+len(more))
+	dest = append(dest, &e.ID, &created, &data, &e.Engine, &name, &e.Expired)
 	if err := row.Scan(append(dest, more...)...); err != nil {
 		return e, err
 	}
@@ -207,7 +214,7 @@ func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
 
 // Get avoids loading large input blobs unless the user requests recalculation.
 func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry, []string, error) {
-	const fields = "SELECT id,created,result,engine,name"
+	const fields = "SELECT " + entryFields
 	const where = " FROM reports WHERE vehicle=? AND id=?"
 	if !raw {
 		e, err := entry(s.db.QueryRowContext(ctx, fields+where, v.Key, id), v)
@@ -215,6 +222,9 @@ func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry,
 	}
 	var a, b []byte
 	e, err := entry(s.db.QueryRowContext(ctx, fields+",first_export,second_export"+where, v.Key, id), v, &a, &b)
+	if err == nil && e.Expired {
+		return e, nil, ErrExpired
+	}
 	files := []string{string(a)}
 	if b != nil {
 		files = append(files, string(b))
@@ -223,7 +233,7 @@ func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry,
 }
 
 func (s *Store) List(ctx context.Context, v Vehicle) ([]Entry, error) {
-	const q = "SELECT id,created,result,engine,name FROM reports WHERE vehicle=? ORDER BY created DESC"
+	const q = "SELECT " + entryFields + " FROM reports WHERE vehicle=? ORDER BY created DESC"
 	rows, err := s.db.QueryContext(ctx, q, v.Key)
 	if err != nil {
 		return nil, err

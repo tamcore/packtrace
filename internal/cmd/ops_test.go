@@ -1,0 +1,127 @@
+package cmd
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
+)
+
+const vinA, vinB, gps = "TESTSAMESFX0A7K9W", "TESTSAMESFX0B7K9W", "48.137154"
+
+func seedData(t *testing.T, dir string) (string, string) {
+	t.Helper()
+	raw, err := os.ReadFile("../../testdata/snapshot.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := string(raw) + "\n[GPS] Latitude: " + gps + "\n"
+	r, err := battery.Analyze([]string{input})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	ids := make([]string, 0, 2)
+	for _, vin := range []string{vinA, vinB} {
+		v, _ := store.VehicleFor(vin)
+		id, err := db.Save(t.Context(), v, time.Now().Add(-48*time.Hour), r, []string{input})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	return ids[0], ids[1]
+}
+
+func inputsKept(t *testing.T, dir, vin, id string) bool {
+	t.Helper()
+	db, err := store.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	v, _ := store.VehicleFor(vin)
+	_, _, err = db.Get(t.Context(), v, id, true)
+	if err != nil && !errors.Is(err, store.ErrExpired) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+type step struct {
+	line string
+	code int
+	want string
+}
+
+func TestOperatorCommands(t *testing.T) {
+	dir := t.TempDir()
+	idA, idB := seedData(t, dir)
+	backupFile := filepath.Join(t.TempDir(), "backup.db")
+	expand := strings.NewReplacer("{a}", vinA, "{b}", vinB, "{ida}", idA, "{idb}", idB, "{file}", backupFile)
+	var log bytes.Buffer
+	steps := []step{
+		{"stats", 0, "under 30 days"},
+		{"delete --vin {a}", 0, idA},
+		{"delete --vin {a} --report {idb} --yes", 1, "not found"},
+		{"delete --vin {a} --report {ida} --scope sources", 0, "Dry run"},
+		{"retention --older-than 1d", 0, "Dry run: 2 reports"},
+		{"backup --out {file}", 0, "verified"},
+		{"backup --out {file}", 1, "failed"},
+		{"restore --from {file}", 0, "Dry run"},
+		{"delete --vin {a} --report {ida} --scope sources --yes", 0, "Removed"},
+		{"restore --from {file} --yes", 0, "Restored"},
+		{"retention --older-than 36h --yes", 0, "2 reports"},
+		{"delete --vin {b} --report {idb} --yes", 0, "Deleted"},
+	}
+	for _, s := range steps {
+		args := strings.Fields(expand.Replace(s.line))
+		var out bytes.Buffer
+		got := commands[args[0]](append([]string{dataFlag, dir}, args[1:]...), &out, &out)
+		log.Write(out.Bytes())
+		if got != s.code || !strings.Contains(out.String(), s.want) {
+			t.Fatalf("%s: %d %q", s.line, got, out.String())
+		}
+		if s.code == 1 && args[0] == "delete" && !inputsKept(t, dir, vinB, idB) {
+			t.Fatal("deleted across VINs with the same suffix")
+		}
+	}
+	if inputsKept(t, dir, vinA, idA) {
+		t.Fatal("retention kept inputs")
+	}
+	for _, secret := range []string{vinA, vinB, gps, "Latitude", "7K9W"} {
+		if strings.Contains(log.String(), secret) {
+			t.Errorf("operator output contains %q", secret)
+		}
+	}
+}
+
+func TestOperatorUsage(t *testing.T) {
+	dir := t.TempDir()
+	for _, line := range []string{"stats x", "retention", "retention --older-than soon", "retention --older-than -1d",
+		"backup", "restore", "delete", "delete --vin bad", "delete --vin " + vinA + " --report x --scope all",
+		"retention --bogus"} {
+		args := strings.Fields(line)
+		var out bytes.Buffer
+		if commands[args[0]](append([]string{dataFlag, dir}, args[1:]...), &out, &out) != 2 {
+			t.Errorf("accepted %v", args)
+		}
+	}
+	var out bytes.Buffer
+	if commands["stats"]([]string{dataFlag, "/dev/null/x"}, &out, &out) != 1 {
+		t.Error("unusable data directory accepted")
+	}
+	if Run([]string{"stats", dataFlag, dir}) != 0 {
+		t.Error("stats not dispatched")
+	}
+}

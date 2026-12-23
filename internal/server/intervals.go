@@ -1,7 +1,6 @@
 package server
 
 import (
-	"database/sql"
 	"errors"
 	"net/http"
 	"net/url"
@@ -56,16 +55,14 @@ func (a appServer) confirm(w http.ResponseWriter, r *http.Request) {
 	}
 	id, latest := r.PathValue("id"), r.PostForm.Get("latest") == "true"
 	e, raw, err := a.db.Get(r.Context(), v, id, latest)
-	if errors.Is(err, sql.ErrNoRows) {
-		http.NotFound(w, r)
+	if loadFailed(w, r, err) {
 		return
 	}
-	if err == nil && latest {
-		e.Report, err = battery.Analyze(raw)
-	}
-	if err != nil {
-		http.Error(w, "Could not open report", 500)
-		return
+	if latest {
+		if e.Report, err = battery.Analyze(raw); err != nil {
+			http.Error(w, "Could not open report", 500)
+			return
+		}
 	}
 	n, err := strconv.Atoi(r.PostForm.Get("interval"))
 	if err != nil || n < 0 || n >= len(e.Intervals) || e.Intervals[n].Status != battery.Ambiguous {
