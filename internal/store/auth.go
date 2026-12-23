@@ -48,6 +48,17 @@ type stmt struct {
 }
 
 // Enroll consumes a valid setup code, sets or replaces the password and revokes all sessions of v.
+// SetupCodeValid reports whether code is an unexpired setup code for v. Enroll checks again atomically.
+func (s *Store) SetupCodeValid(ctx context.Context, v Vehicle, code string, now time.Time) (bool, error) {
+	var one int
+	err := s.db.QueryRowContext(ctx, "SELECT 1 FROM setup_codes WHERE vehicle=? AND digest=? AND expires>?",
+		v.Key, codeDigest(code), now.Unix()).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (s *Store) Enroll(ctx context.Context, v Vehicle, code, hash string, now time.Time) (string, error) {
 	return s.change(ctx, v, now,
 		stmt{"DELETE FROM setup_codes WHERE vehicle=? AND digest=? AND expires>?",

@@ -18,6 +18,8 @@ const (
 	maxPassword   = 128
 )
 
+var hashPassword = store.HashPassword
+
 // ponytail: in-memory per-vehicle limit fits the documented single replica; move to SQLite for several replicas.
 type throttle struct {
 	mu    sync.Mutex
@@ -51,6 +53,12 @@ func (t *throttle) fail(key string, now time.Time) {
 	t.fails[key] = window{f.count + 1, f.until}
 }
 
+func (t *throttle) reset(key string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	delete(t.fails, key)
+}
+
 // verify returns 0 on success, otherwise the HTTP status of the generic failure.
 func (a appServer) verify(key, hash, password string) int {
 	now := time.Now()
@@ -61,6 +69,7 @@ func (a appServer) verify(key, hash, password string) int {
 		a.limit.fail(key, now)
 		return http.StatusUnauthorized
 	}
+	a.limit.reset(key)
 	return 0
 }
 
@@ -69,7 +78,7 @@ func newPassword(form url.Values) (string, string) {
 	if pw != form.Get("repeat") {
 		return "", "The new passwords do not match."
 	}
-	if utf8.RuneCountInString(pw) < minPassword || len(pw) > maxPassword {
+	if n := utf8.RuneCountInString(pw); n < minPassword || n > maxPassword {
 		return "", "Use 12 to 128 characters for the new password."
 	}
 	return pw, ""
@@ -96,13 +105,25 @@ func (a appServer) enroll(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, busy, http.StatusTooManyRequests)
 		return
 	}
-	token, err := a.db.Enroll(r.Context(), v, r.PostForm.Get("code"), store.HashPassword(pw), now)
+	code := r.PostForm.Get("code")
+	valid, err := a.db.SetupCodeValid(r.Context(), v, code, now)
+	if err != nil {
+		http.Error(w, "Cannot set password", 500)
+		return
+	}
+	token := ""
+	if !valid {
+		err = store.ErrDenied
+	} else {
+		token, err = a.db.Enroll(r.Context(), v, code, hashPassword(pw), now)
+	}
 	if errors.Is(err, store.ErrDenied) {
 		a.limit.fail(key, now)
 		a.intro(w, denied, http.StatusUnauthorized)
 		return
 	}
 	if err == nil {
+		a.limit.reset(key)
 		err = a.revoke(r)
 	}
 	if err != nil {

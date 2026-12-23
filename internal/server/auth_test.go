@@ -159,3 +159,39 @@ func TestEnrollValidation(t *testing.T) {
 	check(t, h, post("/enroll", url.Values{fieldVIN: {testVIN}, "code": {code}, fieldNew: {password}}, nil), 400)
 	enroll(t, h, testVIN, code, password, 303)
 }
+
+func TestEnrollRejectsWrongCodeBeforeHashing(t *testing.T) {
+	h, db := app(t)
+	setupCode(t, db, testVIN)
+	calls := 0
+	orig := hashPassword
+	hashPassword = func(pw string) string { calls++; return orig(pw) }
+	t.Cleanup(func() { hashPassword = orig })
+	enroll(t, h, testVIN, "AAAA-BBBB-CCCC-DDDD", password, 401)
+	enroll(t, h, "TEST0000000020002", "AAAA-BBBB-CCCC-DDDD", password, 401)
+	if calls != 0 {
+		t.Fatalf("hashed %d passwords for invalid setup codes", calls)
+	}
+	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
+	if calls != 1 {
+		t.Fatalf("want one hash for a valid code, got %d", calls)
+	}
+}
+
+func TestSuccessResetsFailures(t *testing.T) {
+	h, db := app(t)
+	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
+	for range maxFailures - 1 {
+		openWith(t, h, testVIN, "wrong password", 401)
+	}
+	openWith(t, h, testVIN, password, 303)
+	openWith(t, h, testVIN, "wrong password", 401)
+	openWith(t, h, testVIN, password, 303)
+}
+
+func TestPasswordLengthCountsCharacters(t *testing.T) {
+	h, db := app(t)
+	long := strings.Repeat("密", maxPassword)
+	enroll(t, h, testVIN, setupCode(t, db, testVIN), long, 303)
+	enroll(t, h, "TEST0000000030003", setupCode(t, db, "TEST0000000030003"), long+"密", 400)
+}
