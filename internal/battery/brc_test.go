@@ -250,6 +250,9 @@ func TestNativeExcludesWrongBlock(t *testing.T) {
 	if got.Algorithm != "segments/5" || got.Energy != chargedEnergy || !got.Native.Cut {
 		t.Fatalf("%+v", got)
 	}
+	if again, err := got.Select(0); err != nil || again.Native == nil || !slices.Equal(again.Misread, got.Misread) {
+		t.Error("a selection lost the notices", err)
+	}
 	at := start.Sub(midnight).Seconds() + charging()[7].at
 	has(t, strings.Join(got.Warnings(), " "), "1 displayed charge reading ", "5.0% at "+clock(at), "1 BMS charge reading ",
 		cutNote)

@@ -1,10 +1,12 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -123,72 +125,129 @@ func TestImportNeedsLiveSession(t *testing.T) {
 	}
 }
 
-func TestNativeImportSavesOnce(t *testing.T) {
-	ctx := t.Context()
-	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+// importer returns a function that imports one native recording into the vehicle.
+func importer(t *testing.T, db *Store, v Vehicle, raw []string) func(name string) string {
+	t.Helper()
 	now := time.Now()
-	token, err := db.Unlock(ctx, a, "", now)
+	token, err := db.Unlock(t.Context(), v, "", now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, raw := nativeReport(t, openDB(t, t.TempDir()), a)
 	r, err := battery.Analyze(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	save := func(name string) string {
+	return func(name string) string {
 		t.Helper()
-		id, err := db.Import(ctx, token, a, now, r, assumed(t), raw, name)
+		id, err := db.Import(t.Context(), token, v, now, r, assumed(t), raw, name)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
 		return id
 	}
-	first := save("")
-	if save("") != first || save(tripName) == first {
-		t.Fatal("only an equal import is the same report")
+}
+
+func liveSources(t *testing.T, db *Store) int {
+	t.Helper()
+	ages, err := db.Stats(t.Context(), time.Now())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err = db.Remove(ctx, a, first, ScopeSources, true); err != nil {
+	n := 0
+	for _, b := range ages {
+		n += b.WithInputs
+	}
+	return n
+}
+
+func TestNativeImportSavesOnce(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	db := openDB(t, dir)
+	a, _ := vehicles(t)
+	_, raw := nativeReport(t, openDB(t, t.TempDir()), a)
+	save := importer(t, db, a, raw)
+	first := save("")
+	if save("") != first {
+		t.Fatal("an equal import is the same report")
+	}
+	if _, err := db.Remove(ctx, a, first, ScopeSources, true); err != nil {
 		t.Fatal(err)
 	}
 	second := save("")
 	if second == first || save("") != second || !hasInputs(t, db, a, second) {
 		t.Fatal("a report without its original file cannot replace a new import")
 	}
+	if _, err := db.Remove(ctx, a, first, ScopeReport, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db = openDB(t, dir)
+	if got := importer(t, db, a, raw)(""); got != second {
+		t.Fatal("the deletion of an older report hides the active one", got)
+	}
+	if _, _, err := db.Get(ctx, a, first, false); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("a deleted report came back", err)
+	}
+	if n := liveSources(t, db); n != 1 {
+		t.Fatal("live sources", n)
+	}
+	if _, err := db.Remove(ctx, a, second, ScopeReport, true); err != nil {
+		t.Fatal(err)
+	}
+	if third := importer(t, db, a, raw)(""); third == first || third == second {
+		t.Fatal("a deleted report ID was used again")
+	}
+}
+
+func TestNativeImportNames(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	// Save knows nothing of repeated imports, like the reports of an older release.
+	older, raw := nativeReport(t, db, a)
+	save := importer(t, db, a, raw)
+	if save("") != older {
+		t.Fatal("an older report of the same file is not found")
+	}
+	named := save(tripName)
+	if named == older || save(tripName) != named || save("") != older {
+		t.Fatal("a new name is a new report")
+	}
+	if err := db.Rename(t.Context(), a, older, "Renamed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := save(""); got != older && got != named || liveSources(t, db) != 2 {
+		t.Fatal("a drop without a name must find a renamed report", got)
+	}
+}
+
+func TestSimultaneousNativeImports(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	_, raw := nativeReport(t, openDB(t, t.TempDir()), a)
+	save := importer(t, db, a, raw)
+	ids := make([]string, 8)
+	var wait sync.WaitGroup
+	for i := range ids {
+		wait.Go(func() { ids[i] = save("") })
+	}
+	wait.Wait()
+	if len(slices.Compact(ids)) != 1 || liveSources(t, db) != 1 {
+		t.Fatal("saved more than once", ids)
+	}
 }
 
 func TestImportNeverReturnsReportOfAnotherVehicle(t *testing.T) {
-	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, b := vehicles(t)
-	now := time.Now()
-	token, err := db.Unlock(ctx, a, "", now)
-	if err != nil {
-		t.Fatal(err)
-	}
 	foreign, raw := nativeReport(t, db, b)
-	r, err := battery.Analyze(raw)
-	if err != nil {
-		t.Fatal(err)
+	id := importer(t, db, a, raw)("")
+	if id == foreign {
+		t.Fatal("returned a report of another vehicle")
 	}
-	id, err := db.Import(ctx, token, a, now, r, assumed(t), raw, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.Remove(ctx, a, id, ScopeReport, true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.db.ExecContext(ctx, "UPDATE reports SET id=? WHERE id=?", id, foreign); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := db.Import(ctx, token, a, now, r, assumed(t), raw, ""); err == nil || got != "" {
-		t.Fatal("returned a report of another vehicle", got, err)
-	}
-	if list, err := db.List(ctx, a); err != nil || len(list) != 0 {
-		t.Fatal(list, err)
-	}
-	if _, got, err := db.Get(ctx, b, id, true); err != nil || !slices.Equal(got, raw) {
+	keptExactly(t, db, id, raw)
+	if _, got, err := db.Get(t.Context(), b, foreign, true); err != nil || !slices.Equal(got, raw) {
 		t.Fatal("changed the other report", err)
 	}
 }

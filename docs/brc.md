@@ -18,7 +18,7 @@ Drop one `.brc` file anywhere on the start page, or select it there and use **Sa
 | The [vehicle profile](import.md) is not clear | Packtrace opens the vehicle and asks for the profile |
 
 - **The VIN only finds the history.** It is no proof of ownership and does not select a battery profile. Packtrace uses the VIN field of the file with the same rules as a VIN that you type, never a file name or a part of the VIN.
-- **The same file gives one report.** If you repeat an upload with the same report name and profile, Packtrace opens the report that exists. If its original file was removed, the upload gives a new report.
+- **The same file gives one report.** If you repeat an upload with the same profile, Packtrace opens the report that exists, also if you renamed it. An upload with another report name gives a new report. So does an upload after the original file of the report was removed. Packtrace compares the upload with the stored original files of this vehicle. It stores no checksum, so nothing stays behind after a deletion, and a deleted report address never opens another report.
 - **Before the password or the VIN**, the file is only in memory, for at most 10 minutes. See [the rules for held uploads](import.md#review-page).
 - TXT and CSV exports contain no VIN. Open the vehicle first to import them.
 

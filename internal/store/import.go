@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
@@ -28,38 +27,31 @@ func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Ti
 	if !live {
 		return "", ErrDenied
 	}
-	id, exists := randomID(), false
 	if r.Native != nil {
-		if id, exists, err = nativeID(ctx, tx, v, p, raw, name); err != nil || exists {
+		if id, err := imported(ctx, tx, v, p, raw, name); !errors.Is(err, sql.ErrNoRows) {
 			return id, err
 		}
 	}
+	id := randomID()
 	if err = insert(ctx, tx, id, v, now, r, p, raw, name); err != nil {
 		return "", err
 	}
 	return id, tx.Commit()
 }
 
-// nativeID derives the report ID from the import and reports whether v has that report. An equal ID of another vehicle
-// makes the insert fail. A report whose original
-// file was removed does not count, because the user wants a report that can be recalculated.
-func nativeID(ctx context.Context, tx *sql.Tx, v Vehicle, p battery.Profile, raw []string, name string) (string, bool,
+// imported finds the report of v that holds the same native recording with the same profile, or returns
+// sql.ErrNoRows. It compares with the stored original, so there is no second value to keep or to delete. Without a
+// name every report of the recording counts, first an unnamed one.
+func imported(ctx context.Context, tx *sql.Tx, v Vehicle, p battery.Profile, raw []string, name string) (string,
 	error) {
 	profile, err := encodeProfile(p)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
-	id := strings.Join([]string{"import", v.Key, profile, name, digest(strings.Join(raw, "\x00"))}, "\x00")
-	for {
-		id = digest(id)[:len(randomID())]
-		var expired bool
-		err = tx.QueryRowContext(ctx, "SELECT inputs_expired IS NOT NULL FROM reports WHERE id=? AND vehicle=?", id,
-			v.Key).Scan(&expired)
-		if errors.Is(err, sql.ErrNoRows) {
-			return id, false, nil
-		}
-		if err != nil || !expired {
-			return id, err == nil, err
-		}
-	}
+	const query = `SELECT id FROM reports WHERE vehicle=?1 AND inputs_expired IS NULL AND second_export IS NULL
+AND length(first_export)=length(?2) AND first_export=?2 AND profile=?3 AND (?4='' OR name=?4)
+ORDER BY name IS NOT NULL,created DESC,id LIMIT 1`
+	var id string
+	err = tx.QueryRowContext(ctx, query, v.Key, []byte(raw[0]), profile, name).Scan(&id)
+	return id, err
 }

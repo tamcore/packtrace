@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -179,5 +181,24 @@ func nothingKept(t *testing.T, h http.Handler, db *store.Store, c *http.Cookie) 
 		if b.Reports != 0 || b.InputBytes != 0 {
 			t.Fatalf("stored something: %+v", b)
 		}
+	}
+}
+
+func TestSimultaneousFirstDropsSaveOnce(t *testing.T) {
+	h, db := app(t)
+	src := native(t).BRC()
+	paths := make([]string, 4)
+	var wait sync.WaitGroup
+	for i := range paths {
+		req := dropped(t, src)
+		wait.Go(func() {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			paths[i] = w.Header().Get("Location")
+		})
+	}
+	wait.Wait()
+	if len(slices.Compact(paths)) != 1 || paths[0] == "" || len(reports(t, db, testVIN)) != 1 {
+		t.Fatal("saved more than once", paths)
 	}
 }
