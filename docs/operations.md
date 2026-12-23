@@ -50,7 +50,7 @@ packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --yes      
 packtrace backup --data ./data --out ./packtrace-backup.db
 ```
 
-The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a supported schema version and a recalculation of up to three recent reports from their stored inputs. A failed verification deletes the file.
+The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a supported schema version and a recalculation of up to three recent reports from their stored inputs. A report saved by the same build must give the same kind of report again. A report saved by another version can give a different result because the analysis changed. The command counts it and does not fail. A failed verification deletes the file.
 
 The backup contains original inputs, password hashes, active sessions and the full VIN of each session. Encrypt it and restrict access. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
 

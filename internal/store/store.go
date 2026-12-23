@@ -186,10 +186,11 @@ func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Re
 	}
 	const query = `INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export,name)
 VALUES(?,?,?,?,?,?,?,?)`
-	build := version.Version + "@" + version.Commit
-	_, err = s.db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build, []byte(raw[0]), second, nullable(name))
+	_, err = s.db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second, nullable(name))
 	return id, err
 }
+
+func build() string { return version.Version + "@" + version.Commit }
 
 const entryFields = "id,created,result,engine,name,inputs_expired IS NOT NULL"
 

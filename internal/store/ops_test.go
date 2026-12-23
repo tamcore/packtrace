@@ -290,3 +290,26 @@ func TestVerifyRejects(t *testing.T) {
 		t.Error("backup with unrecalculable inputs passed verification")
 	}
 }
+
+func TestBackupAcceptsReportsFromOlderEngines(t *testing.T) {
+	ctx := t.Context()
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	changed, rejected := seed(t, db, a, time.Now()), seed(t, db, a, time.Now())
+	const older = "UPDATE reports SET engine='v0.0.1@old',result=? WHERE id=?"
+	if _, err := db.db.ExecContext(ctx, older, []byte(`{"Kind":"Discharge"}`), changed); err != nil {
+		t.Fatal(err)
+	}
+	const refused = "UPDATE reports SET engine='v0.0.1@old',first_export=? WHERE id=?"
+	if _, err := db.db.ExecContext(ctx, refused, []byte("now refused"), rejected); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "backup.db")
+	sum, err := db.Backup(ctx, out)
+	if err != nil || sum.Recalculated != 0 || sum.Changed != 2 {
+		t.Fatal(sum, err)
+	}
+	if _, err = openDB(t, t.TempDir()).Restore(ctx, out); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -14,8 +14,8 @@ import (
 	"modernc.org/sqlite"
 )
 
-// Summary describes a verified database copy.
-type Summary struct{ Version, Reports, Recalculated int }
+// Summary describes a verified database copy. Changed counts sampled reports that this build analyzes differently.
+type Summary struct{ Version, Reports, Recalculated, Changed int }
 
 const sample = 3
 
@@ -78,43 +78,55 @@ func check(ctx context.Context, db *sql.DB) (Summary, error) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM reports").Scan(&sum.Reports); err != nil {
 		return sum, err
 	}
-	n, err := recalculate(ctx, db)
-	sum.Recalculated = n
+	err := recalculate(ctx, db, &sum)
 	return sum, err
 }
 
-func recalculate(ctx context.Context, db *sql.DB) (int, error) {
-	const q = `SELECT result,first_export,second_export FROM reports WHERE length(first_export)>0
+// recalculate demands the stored kind only from this build. Another engine version may legitimately differ.
+func recalculate(ctx context.Context, db *sql.DB, sum *Summary) error {
+	const q = `SELECT result,engine,first_export,second_export FROM reports WHERE length(first_export)>0
 ORDER BY created DESC LIMIT ?`
 	rows, err := db.QueryContext(ctx, q, sample)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer func() { _ = rows.Close() }()
-	n := 0
 	for rows.Next() {
 		var data, a, b []byte
-		if err = rows.Scan(&data, &a, &b); err != nil {
-			return n, err
+		var engine string
+		if err = rows.Scan(&data, &engine, &a, &b); err != nil {
+			return err
 		}
-		var stored battery.Report
-		if err = json.Unmarshal(data, &stored); err != nil {
-			return n, err
+		err = reproduce(data, a, b)
+		switch {
+		case err == nil:
+			sum.Recalculated++
+		case engine == build():
+			return err
+		default:
+			sum.Changed++
 		}
-		files := []string{string(a)}
-		if b != nil {
-			files = append(files, string(b))
-		}
-		r, err := battery.Analyze(files)
-		if err != nil {
-			return n, fmt.Errorf("recalculation failed: %w", err)
-		}
-		if r.Kind != stored.Kind {
-			return n, errors.New("recalculation changed the report kind")
-		}
-		n++
 	}
-	return n, rows.Err()
+	return rows.Err()
+}
+
+func reproduce(data, a, b []byte) error {
+	var stored battery.Report
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return err
+	}
+	files := []string{string(a)}
+	if b != nil {
+		files = append(files, string(b))
+	}
+	r, err := battery.Analyze(files)
+	if err != nil {
+		return fmt.Errorf("recalculation failed: %w", err)
+	}
+	if r.Kind != stored.Kind {
+		return errors.New("recalculation changed the report kind")
+	}
+	return nil
 }
 
 type restorer interface {

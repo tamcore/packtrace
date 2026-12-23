@@ -119,8 +119,12 @@ func retention(args []string, out, errw io.Writer) int {
 }
 
 func summary(s store.Summary) string {
-	return fmt.Sprintf("schema %d, %d reports, %d recalculated from stored inputs", s.Version, s.Reports,
+	text := fmt.Sprintf("schema %d, %d reports, %d recalculated from stored inputs", s.Version, s.Reports,
 		s.Recalculated)
+	if s.Changed > 0 {
+		text += fmt.Sprintf(", %d from another version analyzed differently", s.Changed)
+	}
+	return text
 }
 
 func backup(args []string, out, errw io.Writer) int {
