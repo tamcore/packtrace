@@ -95,7 +95,7 @@ func seedReport(t *testing.T, raw *sql.DB, a Vehicle, first string, second []byt
 }
 
 func TestUpgradePreservesData(t *testing.T) {
-	for _, from := range []int{1, 2, 3, 4, 5} {
+	for _, from := range []int{1, 2, 3, 4, 5, 6} {
 		t.Run(fmt.Sprintf("schema%d", from), func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()
 			a, _ := VehicleFor("TEST0000000000001")
@@ -115,13 +115,18 @@ func TestUpgradePreservesData(t *testing.T) {
 				t.Fatal("protection changed by upgrade", from, err)
 			}
 			want := Bounds{battery.Algorithm, 0, 900.5}
-			if err = db.Confirm(ctx, a, id, want, time.Unix(43, 0)); err != nil || db.Close() != nil {
+			if err = db.Confirm(ctx, a, id, want, time.Unix(43, 0)); err != nil {
+				t.Fatal(err)
+			}
+			reading := battery.Dashboard{Start: 97.5, End: 11}
+			if err = db.SetDashboard(ctx, a, id, want, reading, time.Unix(44, 0)); err != nil || db.Close() != nil {
 				t.Fatal(err)
 			}
 			db = openDB(t, dir)
 			if got, err := db.Confirmed(ctx, a, id); err != nil || !slices.Equal(got, []Bounds{want}) {
 				t.Fatal("confirmation lost on reopen", got, err)
 			}
+			wantDashboard(t, db, a, id, want, &reading)
 			if _, err = db.db.Exec("PRAGMA user_version=99"); err != nil {
 				t.Fatal(err)
 			}

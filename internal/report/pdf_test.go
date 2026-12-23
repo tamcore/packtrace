@@ -29,7 +29,7 @@ func analyze(t *testing.T, name string) battery.Report {
 
 func TestPDF(t *testing.T) {
 	for _, name := range []string{"drive.csv", "snapshot.txt"} {
-		b, err := PDF(store.Entry{Alias: "Test", Report: analyze(t, name)}, false)
+		b, err := PDF(store.Entry{Alias: "Test", Report: analyze(t, name)}, false, nil)
 		if err != nil || !bytes.HasPrefix(b, []byte("%PDF-")) || !bytes.Contains(b, []byte("%%EOF")) {
 			t.Fatal(err)
 		}
@@ -61,7 +61,7 @@ func TestSanitizedPDF(t *testing.T) {
 		r := analyze(t, name)
 		e := store.Entry{Alias: "VIN ending 7K9W", Name: "Weekend Anna",
 			Created: time.Date(2031, 5, 4, 3, 2, 1, 0, time.UTC), Report: r}
-		full, err := PDF(e, false)
+		full, err := PDF(e, false, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +69,7 @@ func TestSanitizedPDF(t *testing.T) {
 			!strings.Contains(text, "Weekend Anna") {
 			t.Fatal("text extraction does not see identifiers in the full report")
 		}
-		clean, err := PDF(e, true)
+		clean, err := PDF(e, true, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,5 +87,58 @@ func TestSanitizedPDF(t *testing.T) {
 				t.Errorf("%s: sanitized PDF contains %q", name, s)
 			}
 		}
+	}
+}
+
+func pair(t *testing.T, a, b string) battery.Report {
+	t.Helper()
+	files := make([]string, 0, 2)
+	for _, name := range []string{a, b} {
+		raw, err := os.ReadFile("../../testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, string(raw))
+	}
+	r, err := battery.Analyze(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func render(t *testing.T, r battery.Report) string {
+	t.Helper()
+	b, err := PDF(store.Entry{Alias: "Test", Report: r}, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pdfText(t, b)
+}
+
+func TestPDFValidation(t *testing.T) {
+	for _, name := range []string{"rounded.txt", "midtrip.csv"} {
+		s := render(t, analyze(t, name))
+		for _, want := range []string{"Validation and limits", "No benchmark", "Energy window"} {
+			if !strings.Contains(s, want) {
+				t.Errorf("%s: missing %q", name, want)
+			}
+		}
+		if strings.Contains(s, "77 kWh") {
+			t.Errorf("%s: fixed reference still shown", name)
+		}
+	}
+	s := render(t, analyze(t, "constant.csv"))
+	for _, want := range []string{"Integrated cross-check", "Consistent", "Recharge losses"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	r, err := pair(t, "conflict-start.txt", "conflict-end.txt").WithDashboard(battery.Dashboard{Start: 100, End: 12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s = render(t, r); !strings.Contains(s, "Charge channels") || !strings.Contains(s, "BMS 24.0%") {
+		t.Error("channel provenance missing")
 	}
 }

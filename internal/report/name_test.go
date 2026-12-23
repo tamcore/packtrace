@@ -58,11 +58,11 @@ func TestPDFShowsName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	named, err := PDF(store.Entry{Alias: alias, Name: "Fahrt nach München", Report: r}, false)
+	named, err := PDF(store.Entry{Alias: alias, Name: "Fahrt nach München", Report: r}, false, nil)
 	if err != nil || !bytes.Contains(text(t, named), []byte("(Fahrt nach M\xfcnchen   /   "+alias+")")) {
 		t.Fatal("named PDF lacks the name", err)
 	}
-	plain, err := PDF(store.Entry{Alias: alias, Report: r}, false)
+	plain, err := PDF(store.Entry{Alias: alias, Report: r}, false, nil)
 	if err != nil || !bytes.Contains(text(t, plain), []byte("(Snapshot   /   "+alias+")")) {
 		t.Fatal("unnamed PDF lacks the generic label", err)
 	}

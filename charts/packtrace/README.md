@@ -27,6 +27,7 @@ For private GHCR packages, run `helm registry login ghcr.io` before the install,
 | `resources` | 50m/64Mi requests, 256Mi limit | |
 | `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | `/readyz` returns 503 when a save would fail, for example on a full volume. Kubernetes then stops routing traffic but does not restart the pod. `/healthz` only shows that the process responds. |
 | `secureCookies` | `false` | Pass `--secure-cookies`. Enable when TLS terminates at the ingress or gateway. |
+| `reference.name`, `source`, `usableKWh`, `grossKWh` | empty | Optional attributed new-pack reference for relative figures. Name, source and usable energy are required together. See [deployment](../../docs/deployment.md#new-pack-reference). |
 | `ingress.enabled` | `false` | See below. |
 | `httpRoute.enabled` | `false` | Gateway API route. Needs `httpRoute.parentRefs`. See below. |
 

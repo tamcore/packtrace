@@ -70,6 +70,7 @@ type run struct {
 	rebound, slump float64
 	moved          bool
 	flags          flags
+	tally          tally
 }
 
 func (u *run) extend(m mark, d delta, f flags) {
@@ -89,6 +90,7 @@ func (u run) join(b run) run {
 	u.end, u.to = b.end, b.to
 	u.covered += b.covered
 	u.flags |= b.flags
+	u.tally = u.tally.add(b.tally)
 	u.moved = u.moved || b.moved
 	return u
 }
@@ -170,7 +172,7 @@ func direction(net float64) string {
 	return "Idle"
 }
 
-func (u run) interval() Interval {
+func (u run) interval(q steps) Interval {
 	iv := Interval{From: u.from, To: u.to, Drawn: -u.change(discharged), Returned: u.change(charged),
 		SOCFrom: u.start.values[display], SOCTo: u.end.values[display], Coverage: 100 * u.covered / (u.to - u.from),
 		Status: Excluded}
@@ -199,6 +201,7 @@ func (u run) interval() Interval {
 		iv.Reasons = []string{"Failed checks: " + err.Error() + "."}
 		return iv
 	}
+	res.Check = u.check(res.Drawn, res.Returned, q)
 	iv.Result, iv.Direction, iv.Status = &res, res.Kind, Accepted
 	iv.Reasons = u.reasons(res.Kind, iv.Coverage)
 	if u.doubtful(res.Kind) || iv.Coverage < minCover {
@@ -232,12 +235,12 @@ func (u run) reasons(kind string, coverage float64) []string {
 	return out
 }
 
-func summarize(runs []run) (Report, error) {
+func summarize(runs []run, q steps) (Report, error) {
 	runs = settle(runs)
 	ivs := make([]Interval, len(runs))
 	best, ambiguous := -1, false
 	for i, u := range runs {
-		ivs[i] = u.interval()
+		ivs[i] = u.interval(q)
 		ambiguous = ambiguous || ivs[i].Status == Ambiguous
 		if ivs[i].Status == Accepted && (best < 0 || swing(ivs[i]) > swing(ivs[best])) {
 			best = i

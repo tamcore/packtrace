@@ -97,6 +97,21 @@
       }
     },
     "secureCookies": { "type": "boolean" },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "source": { "type": "string", "maxLength": 200 },
+        "usableKWh": { "type": "number", "minimum": 0, "maximum": 250 },
+        "grossKWh": { "type": "number", "minimum": 0, "maximum": 300 }
+      },
+      "if": { "properties": { "name": { "minLength": 1 } }, "required": ["name"] },
+      "then": {
+        "required": ["source", "usableKWh"],
+        "properties": { "source": { "minLength": 1 }, "usableKWh": { "minimum": 10 } }
+      }
+    },
     "tmp": {
       "type": "object",
       "additionalProperties": false,

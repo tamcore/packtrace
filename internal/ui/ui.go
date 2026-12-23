@@ -30,6 +30,8 @@ type View struct {
 	History                []store.Entry
 	Suffix, Error, Binding string
 	Latest, Protected      bool
+	Limits                 []battery.Line
+	Relative               string
 }
 
 type tile struct {

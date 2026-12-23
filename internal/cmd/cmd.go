@@ -14,12 +14,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/server"
 	"github.com/tamcore/packtrace/internal/store"
 	"github.com/tamcore/packtrace/internal/version"
 )
 
-const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies]" +
+const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies] [--reference-* ...]" +
 	" | setup-code --vin VIN [--data DIR] | version\n" +
 	"operator: stats | retention --older-than AGE [--yes] | backup --out FILE | restore --from FILE [--yes]" +
 	" | delete --vin VIN [--report ID [--scope report|sources] [--yes]]"
@@ -73,12 +74,27 @@ func setupCode(args []string, out io.Writer) int {
 	return 0
 }
 
+// referenceFlags registers the optional new-pack reference. Without it, reports show no benchmark.
+func referenceFlags(fs *flag.FlagSet) func() (*battery.Reference, error) {
+	name := fs.String("reference-name", "", "new-pack reference name, for example the pack variant")
+	source := fs.String("reference-source", "", "attribution of the reference figures")
+	usable := fs.Float64("reference-usable-kwh", 0, "usable energy of the new pack in kWh")
+	gross := fs.Float64("reference-gross-kwh", 0, "optional gross energy of the new pack in kWh")
+	return func() (*battery.Reference, error) { return battery.NewReference(*name, *source, *usable, *gross) }
+}
+
 func runServer(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("listen", "127.0.0.1:8080", "HTTP address")
 	dir := fs.String("data", "data", "private report directory")
 	secure := fs.Bool("secure-cookies", false, "mark session cookies Secure behind a TLS terminator")
+	ref := referenceFlags(fs)
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return 2
+	}
+	reference, err := ref()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -89,7 +105,7 @@ func runServer(args []string) int {
 		return 1
 	}
 	defer func() { _ = db.Close() }()
-	srv := &http.Server{Addr: *addr, Handler: server.AccessLog(log, server.New(db, *secure)),
+	srv := &http.Server{Addr: *addr, Handler: server.AccessLog(log, server.New(db, *secure, reference)),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second,
 		WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

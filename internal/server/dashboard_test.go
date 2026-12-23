@@ -1,0 +1,108 @@
+package server
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
+)
+
+func dashboardForm(start, end string) url.Values {
+	form, _ := url.ParseQuery("latest=false&start=" + url.QueryEscape(start) + "&end=" + url.QueryEscape(end))
+	return form
+}
+
+func contains(t *testing.T, body string, want ...string) {
+	t.Helper()
+	for _, s := range want {
+		if !strings.Contains(body, s) {
+			t.Errorf("missing %q", s)
+		}
+	}
+}
+
+func TestDashboardResolvesConflictingPair(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	path := check(t, h, upload(t, c, fixture(t, "conflict-start.txt"), fixture(t, "conflict-end.txt")), 303).
+		Header().Get("Location")
+	body := check(t, h, visit(path, c), 200).Body.String()
+	contains(t, body, "Unresolved", "Validation and limits", "No benchmark", "BMS 24.0%",
+		`action="`+path+`/dashboard"`, "Enter the dashboard readings")
+	check(t, h, confirmForm(c, path+"/dashboard", dashboardForm("101", "12")), 400)
+	check(t, h, confirmForm(c, path+"/dashboard", dashboardForm("x", "12")), 400)
+	w := check(t, h, confirmForm(c, path+"/dashboard", dashboardForm("100", "99.5")), 422)
+	contains(t, w.Body.String(), "inconsistent energy")
+	loc := check(t, h, confirmForm(c, path+"/dashboard", dashboardForm("100", "12")), 303).Header().Get("Location")
+	if loc != path {
+		t.Fatal(loc)
+	}
+	contains(t, check(t, h, visit(path, c), 200).Body.String(), "72.7 kWh", "entered by the user", "BMS 24.0%")
+	contains(t, check(t, h, visit(path+"/latest", c), 200).Body.String(), "72.7 kWh")
+	check(t, h, visit(path+"/pdf", c), 200)
+}
+
+func TestDashboardIsolatesVehicles(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	path := check(t, h, upload(t, c, fixture(t, "conflict-start.txt"), fixture(t, "conflict-end.txt")), 303).
+		Header().Get("Location")
+	other := login(t, h, "TEST0000000010001")
+	check(t, h, confirmForm(other, path+"/dashboard", dashboardForm("100", "12")), 404)
+	stale := confirmForm(c, path+"/dashboard", dashboardForm("100", "12"))
+	stale.Header.Del("Cookie")
+	stale.AddCookie(other)
+	check(t, h, stale, 409)
+	check(t, h, confirmForm(c, "/reports/unknown/dashboard", dashboardForm("100", "12")), 404)
+	anon := confirmForm(c, path+"/dashboard", dashboardForm("100", "12"))
+	anon.Header.Del("Cookie")
+	check(t, h, anon, 401)
+	if strings.Contains(check(t, h, visit(path, c), 200).Body.String(), "72.7 kWh") {
+		t.Fatal("rejected readings were stored")
+	}
+}
+
+func TestDashboardOnInterval(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	path := check(t, h, upload(t, c, fixture(t, "constant.csv")), 303).Header().Get("Location")
+	body := check(t, h, visit(path, c), 200).Body.String()
+	contains(t, body, "Integrated cross-check", "Consistent", "V·I 72.00 kWh")
+	r, err := battery.Analyze([]string{fixture(t, "constant.csv")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iv := r.Intervals[0]
+	exact := func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }
+	form := dashboardForm("98", "10")
+	form.Set("interval", "0")
+	form.Set("algorithm", r.Algorithm)
+	form.Set("from", exact(iv.From))
+	form.Set("to", "1")
+	check(t, h, confirmForm(c, path+"/dashboard", form), 409)
+	form.Set("to", exact(iv.To))
+	loc := check(t, h, confirmForm(c, path+"/dashboard", form), 303).Header().Get("Location")
+	contains(t, check(t, h, visit(loc, c), 200).Body.String(), "81.8 kWh", "80.0 kWh")
+	form.Set("interval", "7")
+	check(t, h, confirmForm(c, path+"/dashboard", form), 422)
+}
+
+func TestReferenceBenchmark(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ref := &battery.Reference{Name: "Example pack", Source: "Example datasheet", Usable: 77}
+	h := New(db, false, ref)
+	c := login(t, h, testVIN)
+	path := check(t, h, upload(t, c, fixture(t, "rounded.txt")), 303).Header().Get("Location")
+	body := check(t, h, visit(path, c), 200).Body.String()
+	contains(t, body, "Relative to reference", "94.8%", "Example datasheet", "not a certified state of health")
+	if strings.Contains(body, "77 kWh<") || strings.Contains(body, "dashboard\"") {
+		t.Fatal(body)
+	}
+}

@@ -13,7 +13,7 @@ import (
 )
 
 // choose marks confirmed intervals and applies the interval query parameter.
-func (a appServer) choose(r *http.Request, v store.Vehicle, e store.Entry) (store.Entry, error) {
+func (a appServer) choose(r *http.Request, v store.Vehicle, e store.Entry, q string) (store.Entry, error) {
 	if len(e.Intervals) == 0 {
 		return e, nil
 	}
@@ -26,7 +26,6 @@ func (a appServer) choose(r *http.Request, v store.Vehicle, e store.Entry) (stor
 		ivs[i].Confirmed = slices.Contains(list, store.Bounds{Algorithm: e.Algorithm, From: iv.From, To: iv.To})
 	}
 	e.Intervals = ivs
-	q := r.URL.Query().Get("interval")
 	if q == "" {
 		return e, nil
 	}
@@ -38,32 +37,54 @@ func (a appServer) choose(r *http.Request, v store.Vehicle, e store.Entry) (stor
 	return e, err
 }
 
-func (a appServer) confirm(w http.ResponseWriter, r *http.Request) {
+// posted checks the session and binding of a report form and loads the report it names.
+func (a appServer) posted(w http.ResponseWriter, r *http.Request) (store.Vehicle, store.Entry, bool) {
 	v, ok := a.vehicle(r)
 	if !ok {
 		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
-		return
+		return v, store.Entry{}, false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1024)
 	if r.ParseForm() != nil {
 		http.Error(w, "Invalid request", 400)
-		return
+		return v, store.Entry{}, false
 	}
 	if r.PostForm.Get("binding") != binding(r) {
 		http.Error(w, "Vehicle changed. Refresh first.", http.StatusConflict)
-		return
+		return v, store.Entry{}, false
 	}
-	id, latest := r.PathValue("id"), r.PostForm.Get("latest") == "true"
-	e, raw, err := a.db.Get(r.Context(), v, id, latest)
+	latest := r.PostForm.Get("latest") == "true"
+	e, raw, err := a.db.Get(r.Context(), v, r.PathValue("id"), latest)
 	if loadFailed(w, r, err) {
-		return
+		return v, e, false
 	}
 	if latest {
 		if e.Report, err = battery.Analyze(raw); err != nil {
 			http.Error(w, "Could not open report", 500)
-			return
+			return v, e, false
 		}
 	}
+	return v, e, true
+}
+
+// back redirects to the report page the form came from.
+func back(w http.ResponseWriter, r *http.Request, id string, interval int) {
+	path := "/reports/" + id
+	if r.PostForm.Get("latest") == "true" {
+		path += "/latest"
+	}
+	if interval >= 0 {
+		path += "?interval=" + strconv.Itoa(interval)
+	}
+	http.Redirect(w, r, path, http.StatusSeeOther)
+}
+
+func (a appServer) confirm(w http.ResponseWriter, r *http.Request) {
+	v, e, ok := a.posted(w, r)
+	if !ok {
+		return
+	}
+	id := e.ID
 	n, err := strconv.Atoi(r.PostForm.Get("interval"))
 	if err != nil || n < 0 || n >= len(e.Intervals) || e.Intervals[n].Status != battery.Ambiguous {
 		http.Error(w, "Only ambiguous intervals need confirmation", 400)
@@ -79,11 +100,7 @@ func (a appServer) confirm(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not save confirmation", 500)
 		return
 	}
-	path := "/reports/" + id
-	if latest {
-		path += "/latest"
-	}
-	http.Redirect(w, r, path+"?interval="+strconv.Itoa(n), http.StatusSeeOther)
+	back(w, r, id, n)
 }
 
 // stale reports whether the confirmed form shows other rules or bounds than the recomputed interval.

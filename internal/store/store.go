@@ -35,8 +35,10 @@ var (
 	//go:embed 005.sql
 	names string
 	//go:embed 006.sql
-	expiry     string
-	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry}
+	expiry string
+	//go:embed 007.sql
+	dashboards string
+	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards}
 )
 
 type Entry struct {

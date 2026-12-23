@@ -33,8 +33,8 @@ func TestVehicleNeutralCopy(t *testing.T) {
 			}
 		}
 		isReport := name == "original" || name == "recalculated"
-		if strings.Contains(page, "77 kWh") != isReport {
-			t.Errorf("%s should show the capacity reference only on reports", name)
+		if strings.Contains(page, "77 kWh") || strings.Contains(page, "No benchmark") != isReport {
+			t.Errorf("%s must show no fixed capacity and the missing benchmark only on reports", name)
 		}
 	}
 }

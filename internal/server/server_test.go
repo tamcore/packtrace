@@ -58,7 +58,7 @@ func app(t *testing.T) (http.Handler, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return New(db, false), db
+	return New(db, false, nil), db
 }
 
 func check(t *testing.T, h http.Handler, req *http.Request, status int) *httptest.ResponseRecorder {
@@ -105,8 +105,8 @@ func TestUpload(t *testing.T) {
 				t.Fatal("leak")
 			}
 		}
-		if url == path && !strings.Contains(resp.Body.String(), "94.8%") {
-			t.Fatal("missing ratio")
+		if url == path && !strings.Contains(resp.Body.String(), "No benchmark") {
+			t.Fatal("missing benchmark notice")
 		}
 	}
 	v, _ := store.VehicleFor(testVIN)

@@ -51,6 +51,14 @@ persistence:
 # Set the Secure attribute on session cookies. Enable behind a TLS-terminating ingress or gateway.
 secureCookies: false
 
+# Optional new-pack reference for relative figures. Leave name empty for no benchmark.
+# All of name, source and usableKWh are required when name is set. grossKWh is optional.
+reference:
+  name: ""
+  source: ""
+  usableKWh: 0
+  grossKWh: 0
+
 # SQLite temporary files. The root filesystem is read-only.
 tmp:
   sizeLimit: 64Mi

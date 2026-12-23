@@ -55,6 +55,8 @@ type recorder struct {
 	flags     flags
 	reversal  bool
 	runs      []run
+	meter     meter
+	lsb       map[string]float64
 }
 
 func longForm(src, header string) (*csv.Reader, error) {
@@ -81,7 +83,7 @@ func recording(src, header string) (Report, error) {
 		return Report{}, err
 	}
 	rec := recorder{cur: fresh(), prev: fresh(), stamps: map[string]float64{}, lastMove: math.Inf(-1),
-		originAt: math.Inf(1)}
+		originAt: math.Inf(1), lsb: map[string]float64{}}
 	for {
 		row, err := reader.Read()
 		if err == io.EOF {
@@ -98,7 +100,7 @@ func recording(src, header string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return summarize(runs)
+	return summarize(runs, steps{rec.lsb[charged], rec.lsb[discharged]})
 }
 
 func (r *recorder) ingest(row []string) error {
@@ -127,6 +129,7 @@ func (r *recorder) ingest(row []string) error {
 		r.cur.bad = true
 		return nil
 	}
+	r.note(key, row[2])
 	r.store(key, when, v)
 	return nil
 }
@@ -165,6 +168,9 @@ func (r *recorder) mark() mark {
 }
 
 func (r *recorder) flush() error {
+	if p, q, ok := r.power(); ok {
+		r.meter.sample(r.group, p, q)
+	}
 	if r.pending != allKeys {
 		return nil
 	}
@@ -174,6 +180,7 @@ func (r *recorder) flush() error {
 			return err
 		}
 	}
+	r.meter.acc = tally{}
 	r.started, r.last, r.pending, r.reversal = true, m, 0, false
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
@@ -209,8 +216,30 @@ func (r *recorder) step(m mark) error {
 		}
 		r.runs = append(r.runs, run{mode: mode, start: snap, from: r.last.at, low: r.last.soc, high: r.last.soc})
 	}
-	r.runs[len(r.runs)-1].extend(m, d, f)
+	last := &r.runs[len(r.runs)-1]
+	last.extend(m, d, f)
+	last.tally = last.tally.add(r.meter.acc)
 	return nil
+}
+
+// note keeps the finest step written for the channels that bound the cross-check.
+func (r *recorder) note(key, raw string) {
+	if key != voltage && key != current && key != charged && key != discharged {
+		return
+	}
+	if old, ok := r.lsb[key]; !ok || resolution(raw) < old {
+		r.lsb[key] = resolution(raw)
+	}
+}
+
+// power returns pack power and its quantization bound in kW while voltage and current are both fresh.
+func (r *recorder) power() (float64, float64, bool) {
+	v, okV := r.cur.values[voltage]
+	i, okI := r.cur.values[current]
+	if !okV || !okI || r.group-r.stamps[voltage] > holdLimit || r.group-r.stamps[current] > holdLimit {
+		return 0, 0, false
+	}
+	return v * i / 1000, (r.lsb[voltage]*math.Abs(i) + r.lsb[current]*v) / 2000, true
 }
 
 // against reports a cumulative counter sample that moves opposite to its counting direction.

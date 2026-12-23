@@ -24,11 +24,13 @@ type appServer struct {
 	limit  *throttle
 	secure bool
 	argon  chan struct{}
+	ref    *battery.Reference
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
-func New(db *store.Store, secure bool) http.Handler {
-	a := appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots)}
+// ref is the optional new-pack reference for relative figures.
+func New(db *store.Store, secure bool, ref *battery.Reference) http.Handler {
+	a := appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots), ref}
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", a.home)
 	m.HandleFunc("GET /static/app.css", ui.CSS)
@@ -40,6 +42,7 @@ func New(db *store.Store, secure bool) http.Handler {
 	m.HandleFunc("GET /reports/{id}/latest/pdf", a.show)
 	m.HandleFunc("POST /reports/{id}/intervals", a.confirm)
 	m.HandleFunc("POST /reports/{id}/name", a.rename)
+	m.HandleFunc("POST /reports/{id}/dashboard", a.dashboard)
 	m.HandleFunc("POST /open", a.open)
 	m.HandleFunc("POST /close", a.close)
 	m.HandleFunc("POST /enroll", a.enroll)
@@ -186,15 +189,15 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		e.Engine = version.Version + "@" + version.Commit
 		e.Alias += " (recalculated)"
 	}
-	if e, err = a.choose(r, v, e); err != nil {
+	if e, err = a.prepare(r, v, e, r.URL.Query().Get("interval")); err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	if !strings.HasSuffix(r.URL.Path, "/pdf") {
-		ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest}, 200)
+		ui.Render(w, a.page, a.view(r, v, e, latest), 200)
 		return
 	}
-	data, err := report.PDF(e, r.URL.Query().Get("sanitized") == "1")
+	data, err := report.PDF(e, r.URL.Query().Get("sanitized") == "1", a.ref)
 	if err != nil {
 		http.Error(w, "Could not generate PDF", 500)
 		return
