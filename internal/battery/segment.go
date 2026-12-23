@@ -8,7 +8,7 @@ import (
 )
 
 // Algorithm versions the segmentation rules. Change it whenever boundaries or statuses can change.
-const Algorithm = "segments/4"
+const Algorithm = "segments/5"
 
 const (
 	hysteresis = 3.0   // percentage points of sustained displayed change
@@ -48,8 +48,8 @@ const (
 )
 
 type delta struct {
-	dt, charge, drawn float64
-	hasOdo, moved     bool
+	dt, covered, charge, drawn float64
+	hasOdo, moved              bool
 }
 
 func classify(d delta) mode {
@@ -84,7 +84,7 @@ type run struct {
 
 func (u *run) extend(m mark, d delta, f flags) {
 	u.to = m.at
-	u.covered += min(d.dt, freshLimit)
+	u.covered += d.covered
 	u.flags |= f
 	u.moved = u.moved || d.moved
 	u.rebound = max(u.rebound, m.soc-u.low)
@@ -310,6 +310,6 @@ func (r Report) Select(i int) (Report, error) {
 	}
 	out := *iv.Result
 	out.CSV, out.Algorithm, out.Intervals, out.Selected = true, r.Algorithm, r.Intervals, i
-	out.Excess = r.Excess
+	out.Excess, out.Misread = r.Excess, r.Misread
 	return out, nil
 }

@@ -133,7 +133,7 @@ func TestDashboardOnConflictingInterval(t *testing.T) {
 	form := conflictForm(t, 2, "12")
 	body := check(t, h, visit(path+"?interval=2", c), 200).Body.String()
 	contains(t, body, "<strong>Unresolved</strong>", "55.67 kWh", "display 90.0%, BMS 87.0%", "display 10.0%, BMS 24.0%",
-		`name="algorithm" value="segments/4"`, `name="from" value="`+form.Get("from")+`"`)
+		`name="algorithm" value="`+battery.Algorithm+`"`, `name="from" value="`+form.Get("from")+`"`)
 	rejectStale := func(field, old string) {
 		stale := conflictForm(t, 2, "12")
 		stale.Set(field, old)

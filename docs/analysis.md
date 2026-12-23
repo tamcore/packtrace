@@ -103,6 +103,32 @@ An interval of a recording gets the status **unresolved** when the last values o
 
 **Change in `segments/4`.** Up to `segments/3`, such an interval was excluded, and a recording without another usable interval was rejected. Interval boundaries and all other figures are the same. A saved report keeps its result, algorithm version, confirmations and dashboard readings. **Recalculate** shows the new status. Confirmations and readings belong to one algorithm version. If you need them in the recalculated view of an older recording, enter them there again.
 
+## Single wrong charge readings
+
+Car Scanner sometimes writes one wrongly decoded block, for example a displayed charge of 5 % in a charge from 40 % to 47 %. The BMS charge of the same block is then wrong too, so the two channels do not reveal it. Packtrace excludes a displayed or BMS charge reading of a recording only if all of these are true:
+
+- **It jumps and returns.** It is at least 10 points above both neighbors or at least 10 points below both. The neighbors are the readings of the same channel before and after it, each at most 10 minutes away.
+- **The neighbors fit the counters.** Their difference has the direction of the measured energy and needs at least 0.15 kWh per point. A difference of up to 1 point can be rounding. The net energy is at most 1.1 kWh per point plus 3 kWh.
+- **The counters rule out the jump.** A real fall needs output and a real rise needs input. The reading is wrong if one of the two directions has less than 0.15 kWh per point.
+
+The energy is the full change of both counters around the two neighbors, plus one counter step. It starts at the last counter samples before the earlier neighbor, or up to 5 s after the first reading of the recording. It ends at the first counter samples after the later neighbor, or up to 5 s before it. So it normally includes more than the energy between the neighbors, and the rule excludes too few readings rather than too many. 0.15 and 1.1 kWh per point are the limits that every interval already has to pass (a pack of 15 kWh, and the largest plausible energy). They do not depend on the vehicle, so the rule needs no pack capacity and gives the same result for every [profile](profiles.md).
+
+Example: the reading falls from 43 % to 5 % and returns to 44 %. The fall needs at least 38 × 0.15 = 5.7 kWh of output. The discharge counter did not change, so the reading is wrong.
+
+The report counts the excluded readings, lists the first ten of each channel with value and time, and names the reason. No estimate replaces them. The other signals of the block stay in use: the counters still show a reset, and they still divide the time for coverage and pauses. An interval cannot start or end at an excluded displayed charge. The boundary moves to a neighboring complete set of key signals, so the energy of up to one step can count in the other interval. After an excluded BMS reading, the previous BMS reading stays the latest one, as for every channel without a new sample.
+
+**What stays as it was.** If one condition is not met, the reading stays and the interval keeps its warning, for example "Displayed charge fell 38 pp.". This applies to:
+
+- a jump that stays, two or more wrong readings in sequence, and wrong readings with only one good reading between them
+- the first and the last reading of a channel, and a neighbor more than 10 minutes away
+- a counter reset, a counter reversal or conflicting duplicates near the reading
+- a jump of less than 10 points
+- counters without samples before the earlier neighbor or up to the later one
+
+**Limits.** The rule cannot tell a decoding error from a vehicle that itself reports a false charge once and then corrects it. Neither value describes the energy in the pack. The limit of 0.15 kWh per point does not fit packs below 15 kWh, which Packtrace does not support for projections either.
+
+**Change in `segments/5`.** Up to `segments/4`, such a reading made the interval ambiguous. Recordings without an excluded reading have the same intervals and figures as before. Saved reports stay unchanged until you select **Recalculate**. As with every new algorithm version, confirmations and dashboard readings of a recording do not carry over.
+
 ## Integrated cross-check
 
 For a recording with `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current`, Packtrace integrates pack power P = V × I with the trapezoid rule. The signal mapping declares that positive current leaves the pack. It joins two power samples only if they are at most 60 s apart and voltage and current are each at most 5 s old. Output (P > 0) and input (P < 0) are integrated and compared separately with the discharge and charge counters, so regeneration never hides a difference. A step whose power changes sign is split at the zero crossing. Each part goes to its own direction, and the two parts share the step's sampling and quantization bounds by time. A ramp from +40 to −40 kW over 60 s therefore counts 0.1667 kWh output and 0.1667 kWh input. An interval boundary inside a step splits it the same way. The power at the boundary is interpolated linearly, and each part goes to its own interval. Time that two power samples do not bracket, for example before the first sample of a recording, counts as a gap and lowers the coverage. Coverage is never clipped, so no interval can hold more time or energy than its own span. Snapshot pairs and reports saved before this check have no cross-check.
