@@ -40,7 +40,7 @@ func TestSelectConflictingInterval(t *testing.T) {
 	if got.Check.Status != Consistent {
 		t.Fatalf("the counter check needs no charge channel: %+v", got.Check)
 	}
-	m, err := got.WithDashboard(Dashboard{Start: 90, End: 12})
+	m, err := got.WithDashboard(Dashboard{Start: 90, End: 12}, Profile{Provenance: Legacy})
 	if err != nil || m.Manual.Projected != "71.4" || m.Projected != "" || r.Intervals[2].Result.Manual != nil {
 		t.Fatalf("%v %+v", err, m.Manual)
 	}

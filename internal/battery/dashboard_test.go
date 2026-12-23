@@ -37,7 +37,7 @@ func conflictPair(t *testing.T) Report {
 
 func TestContradictorySoCKeepsSignals(t *testing.T) {
 	r := conflictPair(t)
-	if !r.Unresolved || r.Kind != kindDischarge || r.Energy != "64.00" || r.Projected != "" {
+	if !r.Unresolved || r.Kind != kindDischarge || r.Energy != driveEnergy || r.Projected != "" {
 		t.Fatalf("%+v", r)
 	}
 	if r.End.Display != "" || r.End.SoC != atEnd ||
@@ -52,7 +52,7 @@ func TestContradictorySoCKeepsSignals(t *testing.T) {
 
 func TestDashboardResolvesConflict(t *testing.T) {
 	r := conflictPair(t)
-	got, err := r.WithDashboard(Dashboard{Start: 100, End: 12})
+	got, err := r.WithDashboard(Dashboard{Start: 100, End: 12}, Profile{Provenance: Legacy})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,8 +73,8 @@ func TestDashboardBesideDisplayedChannel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.WithDashboard(Dashboard{Start: 98, End: 12})
-	if err != nil || got.Projected != "71.1" || got.Manual.Projected != "74.4" {
+	got, err := r.WithDashboard(Dashboard{Start: 98, End: 12}, Profile{Provenance: Legacy})
+	if err != nil || got.Projected != driveProjection || got.Manual.Projected != "74.4" {
 		t.Fatalf("%v %+v %+v", err, got, got.Manual)
 	}
 }
@@ -82,14 +82,14 @@ func TestDashboardBesideDisplayedChannel(t *testing.T) {
 func TestDashboardRejectsInvalid(t *testing.T) {
 	r := conflictPair(t)
 	for _, d := range []Dashboard{{-1, 10}, {100, 101}, {math.NaN(), 10}, {50, math.Inf(1)}} {
-		if _, err := r.WithDashboard(d); err == nil {
+		if _, err := r.WithDashboard(d, Profile{Provenance: Legacy}); err == nil {
 			t.Errorf("accepted %+v", d)
 		}
 	}
-	if _, err := (Report{Kind: "Snapshot"}).WithDashboard(Dashboard{90, 10}); err == nil {
+	if _, err := (Report{Kind: "Snapshot"}).WithDashboard(Dashboard{90, 10}, Profile{Provenance: Legacy}); err == nil {
 		t.Error("snapshot has no endpoints")
 	}
-	got, err := r.WithDashboard(Dashboard{Start: 100, End: 99.5})
+	got, err := r.WithDashboard(Dashboard{Start: 100, End: 99.5}, Profile{Provenance: Legacy})
 	if err != nil || got.Manual.Reason == "" || got.Manual.Projected != "" {
 		t.Fatalf("%v %+v", err, got.Manual)
 	}

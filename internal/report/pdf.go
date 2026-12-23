@@ -4,6 +4,7 @@ package report
 import (
 	"bytes"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
@@ -13,13 +14,6 @@ import (
 func (p *page) metric(x float64, name, val string) {
 	p.put(x, p.y+8, "", 8, name)
 	p.put(x, p.y+18, "B", 14, val)
-}
-
-func metricText(s, unit string) string {
-	if s == "" {
-		return "Unavailable"
-	}
-	return s + unit
 }
 
 func (p *page) header(e store.Entry) {
@@ -49,33 +43,18 @@ func (p *page) metrics(e store.Entry) {
 	p.SetFillColor(16, 65, 68)
 	p.Rect(left, p.y, width, height, "F")
 	p.SetTextColor(255, 255, 255)
-	if e.Start == nil {
-		p.metric(18, "GATEWAY MAXIMUM", metricText(e.End.Maximum, " kWh"))
-		p.metric(82, "RELATIVE TO REFERENCE", "No benchmark")
-		p.metric(143, "PACK VOLTAGE", metricText(e.End.Voltage, " V"))
-	} else {
-		p.metric(18, "NET PACK ENERGY", e.Energy+" kWh")
-		p.metric(82, "DISPLAYED CHARGE", charge(*e.Start, e.End))
-		p.metric(143, "PROJECTION", metricText(e.Projected, " kWh"))
+	for i, l := range e.Headline() {
+		p.metric([]float64{18, 82, 143}[i], strings.ToUpper(l.Label), l.Text)
 	}
 	p.SetTextColor(10, 55, 61)
 	p.y += height
 }
 
 func (p *page) summary(e store.Entry) {
-	first := fmt.Sprintf("Pack output %.2f kWh    /    Pack input %.2f kWh    /    Net %s kWh (%s)",
-		e.Drawn, e.Returned, e.Energy, e.Kind)
-	second := "Projection assumes equal energy per displayed percentage point. It excludes any hidden reserve."
-	if e.Start == nil {
-		first = "Packtrace does not compare this report with a new-pack capacity. See Validation and limits."
-		second = ""
-	}
 	p.y += 2
-	for _, s := range []string{first, second} {
-		if s != "" {
-			p.y++
-			p.text("", 10, 5.5, s)
-		}
+	for _, s := range e.Summary() {
+		p.y++
+		p.text("", 10, 5.5, s)
 	}
 }
 
@@ -130,13 +109,6 @@ func (p *page) limits(ls []battery.Line) {
 		p.text("B", 10, labelLead, l.Label)
 		p.text("", 9, lead, l.Text)
 	}
-}
-
-func charge(start, end battery.Point) string {
-	if start.Display == "" || end.Display == "" {
-		return "Unresolved"
-	}
-	return start.Display + " - " + end.Display + "%"
 }
 
 // PDF renders the report. A sanitized copy also replaces the document dates with a fixed epoch.

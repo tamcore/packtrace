@@ -21,6 +21,7 @@ const (
 	group108       = "\n[8C.BMS] HV Battery cell voltage #108: 3.70 V"
 	saveAction     = "save"
 	cancelAction   = "cancel"
+	assumedPack    = "77 kWh"
 	startFile      = "start.txt"
 	waitingNote    = "waits for your decision"
 )
@@ -159,16 +160,46 @@ func TestUnknownProfileShowsReadingsOnly(t *testing.T) {
 		body := page(t, h, c, p)
 		contains(t, body, "Imported without a vehicle profile", "<em>97</em>", "3.70",
 			"12.5 A in the export, direction unknown")
-		for _, wrong := range []string{"of 96", "of 24", "77 kWh", "of 108", "Škoda", "charging"} {
+		for _, wrong := range []string{"of 96", "of 24", assumedPack, "of 108", "Škoda", "charging"} {
 			if strings.Contains(body, wrong) {
 				t.Errorf("%s assumes %q", p, wrong)
 			}
 		}
 		check(t, h, visit(p+"/pdf", c), 200)
 	}
+}
+
+func TestUnknownVehicleWithPairOrRecording(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	check(t, h, uploadAs(t, c, "review", fixture(t, startFile), fixture(t, "end.txt")), 303)
+	contains(t, page(t, h, c, reviewPath), `value="`+unknownMapping+`"`)
 	for _, files := range [][]string{{fixture(t, startFile), fixture(t, "end.txt")}, {fixture(t, "drive.csv")}} {
-		contains(t, check(t, h, uploadAs(t, c, "unknown", files...), 422).Body.String(), "one parked snapshot only")
+		path := check(t, h, uploadAs(t, c, "unknown", files...), 303).Header().Get("Location")
+		e, _ := entry(t, db, path)
+		if e.Profile.Provenance != battery.Unidentified || e.Energy != "64.00" || e.Projected != "" {
+			t.Fatalf("%+v", e)
+		}
+		for _, p := range []string{path, path + "/latest"} {
+			body := page(t, h, c, p)
+			contains(t, body, "Net counter change", "64.00 kWh", "Nobody verified", "No benchmark")
+			for _, wrong := range []string{"71.1", assumedPack, "Net pack energy", "Škoda"} {
+				if strings.Contains(body, wrong) {
+					t.Errorf("%s assumes %q", p, wrong)
+				}
+			}
+			check(t, h, visit(p+"/pdf?sanitized=1", c), 200)
+		}
+		form, _ := url.ParseQuery("start=100&end=12")
+		if len(e.Intervals) == 0 {
+			check(t, h, confirmForm(c, path+"/dashboard", form), 303)
+			contains(t, page(t, h, c, path), "100.0 → 12.0%, projection with this window: none")
+		}
 	}
+	bad := strings.Replace(fixture(t, "end.txt"), "Total accumulated charge", "Other", 1)
+	path := check(t, h, uploadAs(t, c, "unknown", fixture(t, startFile), bad), 303).Header().Get("Location")
+	contains(t, page(t, h, c, path), "Two snapshots", "Not measured. Both endpoints need")
+	check(t, h, confirmForm(c, path+"/dashboard", url.Values{"start": {"100"}}), 400)
 }
 
 func TestOlderReportKeepsItsValues(t *testing.T) {

@@ -99,7 +99,9 @@ func figures(r Report) string {
 }
 
 func TestOppositeSignsGiveSameResults(t *testing.T) {
-	p := resolved(t, opposite(), variant(otherVariant, opposite()))
+	v := variant(otherVariant, opposite())
+	v.Capacities = []Capacity{{77, unitKWh, Net, synthetic}} // a projection needs a pack size
+	p := resolved(t, opposite(), v)
 	for _, names := range [][]string{{constantFile}, {"gaps.csv"}, {"regen.csv"}, {midtrip}, {"reset.csv"},
 		{"async.csv"}, {"edges.csv"}, {"drive.csv"}, {"start.txt", "end.txt"}} {
 		var raw, other []string

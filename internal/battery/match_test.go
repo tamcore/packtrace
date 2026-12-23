@@ -184,7 +184,7 @@ func TestMatchErrors(t *testing.T) {
 
 func TestWideRecordingMatches(t *testing.T) {
 	m := matched(t, shelf(), "time;Charge (%);Cell 6 (mV);LATITUDE;\n10:00:00;60;;9;\n10:00:01;;3800;9;\n")
-	if m.Snapshot || len(m.Mappings) != 1 || !m.Fits[0].Beyond || m.Fits[1].Beyond {
+	if len(m.Mappings) != 1 || !m.Fits[0].Beyond || m.Fits[1].Beyond {
 		t.Fatalf("%+v", m)
 	}
 }
@@ -200,11 +200,6 @@ func TestUnidentifiedProfile(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 	has(t, p.Line().Text, "without a vehicle profile", "synthetic-shared@1", "unknown")
-	for _, files := range [][]string{{scan("", 6), scan("", 6)}, {longHeader + "0;Charge;30;%"}} {
-		if _, err = g.Analyze(files, p); !errors.Is(err, ErrNeedsVariant) {
-			t.Error(err)
-		}
-	}
 	gone := p
 	gone.Mapping.Version = 2
 	if _, err = g.Reusable(gone); !errors.Is(err, ErrUnknownProfile) {

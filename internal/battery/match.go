@@ -14,7 +14,6 @@ type Match struct {
 	Fits     []Fit    // the variants whose mapping can read every file
 	Mappings []Ref    // the mappings that can read every file, for an unknown vehicle
 	Doubts   []string // differences between two snapshots that only the user can judge
-	Snapshot bool     // one parked snapshot
 }
 
 // Fit holds the evidence for and against one variant in plain words.
@@ -64,7 +63,7 @@ func (g Registry) Match(files []string) (Match, error) {
 }
 
 func (g Registry) compare(found []evidence) (Match, error) {
-	m := Match{Snapshot: len(found) == 1 && !found[0].recording}
+	var m Match
 	for i, mapping := range g.Mappings {
 		if slices.ContainsFunc(found, func(e evidence) bool { return len(e.coverages[i].fits) == 0 }) {
 			continue

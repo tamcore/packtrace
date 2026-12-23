@@ -21,6 +21,7 @@ const (
 	kindDischarge = "Discharge"
 	kindRecharge  = "Recharge"
 	partial       = "Partial"
+	kindRecording = "Recording"
 )
 
 const (
@@ -205,8 +206,7 @@ func (u run) interval(g gauges) Interval {
 		iv.Reasons = []string{"Failed checks: " + err.Error() + "."}
 		return iv
 	}
-	res.Check = u.tally.check(u.to-u.from, res.Drawn, res.Returned, 0, g.energy, powerSource)
-	res.ChargeCheck = u.chargeCheck(g)
+	res.Check, res.ChargeCheck = u.crossChecks(res, g)
 	iv.Result, iv.Direction, iv.Status = &res, res.Kind, Accepted
 	iv.Reasons = u.reasons(res.Kind, iv.Coverage)
 	if res.Unresolved {
@@ -256,13 +256,13 @@ func summarize(runs []run, g gauges) (Report, error) {
 			best = i
 		}
 	}
-	r := Report{Kind: "Recording", End: runs[len(runs)-1].end.point(), CSV: true, Algorithm: Algorithm,
+	r := Report{Kind: kindRecording, End: runs[len(runs)-1].end.point(), CSV: true, Algorithm: Algorithm,
 		Intervals: ivs, Selected: -1}
 	if best >= 0 {
 		return r.Select(best)
 	}
 	if !usable {
-		return Report{}, failure(ivs)
+		return r, failure(ivs)
 	}
 	return r, nil
 }

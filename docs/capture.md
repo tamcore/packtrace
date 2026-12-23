@@ -6,6 +6,15 @@ Choose the connection profile for your vehicle in Car Scanner and use English se
 
 **Field testing so far.** The only real-world export we’ve checked is a snapshot from a Škoda Enyaq with a 77 kWh pack. The repository uses synthetic examples to test drive and charging calculations. Other vehicles remain unverified, even if they share a platform.
 
+| Capability | Field evidence |
+| --- | --- |
+| Labels and units of a snapshot, English names | One export of a Škoda Enyaq, 77 kWh |
+| Counters of a drive or charge, projection, direction of the current | None. Synthetic data only |
+| Cross-checks in kWh and Ah, both CSV layouts | None. Synthetic data only |
+| Reports of an unknown vehicle, larger or sparse packs | None. Synthetic data only |
+| State of health reported by the vehicle | None. No shipped mapping has it |
+| Opel Corsa-e ([#13](https://github.com/tamcore/packtrace/issues/13)) and Nissan Leaf ([#14](https://github.com/tamcore/packtrace/issues/14)) | None. No export was checked. Only an import as [unknown vehicle](import.md#unknown-vehicle) is possible, if the signal names match |
+
 Start with a short export and compare it with the [supported data](#supported-data) below.
 
 - **For a parked snapshot**, look for recognized battery readings such as pack voltage. A snapshot can show individual readings without the three drive signals.

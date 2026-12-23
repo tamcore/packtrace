@@ -1,18 +1,41 @@
 # What the numbers mean
 
 - Net output equals the increase in discharge magnitude minus the increase in charge. Input during a drive includes regenerative braking. A net recharge is shown separately.
-- A discharge of at least 70 percentage points enables a linear full-window estimate. For example, 64 ÷ 0.90 gives 71.1 kWh. This assumes equal energy per displayed percentage point. The cutoff and plausibility checks are heuristics. They have not been validated across different battery designs.
+- A discharge of at least 70 percentage points enables a linear full-window estimate. For example, 64 ÷ 0.90 gives 71.1 kWh. This assumes equal energy per displayed percentage point.
+- The plausibility checks use the net capacity C of the stored profile. An interval may have at most 1.23 × C of net energy, and a projection must be between 0.19 × C and 1.17 × C. For 77 kWh these are the earlier fixed limits of 95, 15 and 90 kWh. A profile without a net capacity has no such limits, and its reports show no projection. The 70-point cutoff and the limits are heuristics. They have not been validated across different battery designs.
 - Temperature, balancing, reserves and load affect comparisons. Neither a drive projection nor a gateway estimate establishes certified state of health.
 
 ## Reference and channel limits
 
-Packtrace does not look up the original capacity from the VIN and does not compare reports with a capacity reference. Every report therefore shows **No benchmark** with the reason "Packtrace does not compare reports with a new-pack capacity", and never a percentage. A server-wide reference cannot match every vehicle on one instance, and a fixed value such as the earlier 77 kWh ratio gave wrong percentages for other packs. References per vehicle profile, with distinct gross, net, usable and nominal values and their source, exist in the [profile registry](profiles.md). Each new report [stores the net reference of its profile](profiles.md#profile-stored-with-a-report), but no figure uses it. A percentage is part of [#35](https://github.com/tamcore/packtrace/issues/35) and has [open conditions](profiles.md#before-any-percentage). The gateway maximum and a drive projection are shown as they are. Neither is a certified state of health. The gateway does not document whether its maximum covers net, usable or gross energy.
+Packtrace does not look up the original capacity from the VIN and has no capacity reference for the whole server. A fixed value such as the earlier 77 kWh ratio gave wrong percentages for other packs. The gateway maximum and a drive projection are shown as they are. The reference of a report is the [net capacity stored with its profile](profiles.md#profile-stored-with-a-report).
+
+A percentage needs a confirmed or manually selected profile. The figure and the reference must also describe the same capacity kind, method and charge window. The report then states the uncertainty, or says that none is known. Otherwise it shows **No benchmark** and names the reason. See [the conditions](profiles.md#before-any-percentage). Today every report shows **No benchmark**:
+
+- The gateway does not document whether its maximum covers net, usable or gross energy. It is an estimate of the vehicle and never gets a percentage.
+- A drive projection estimates usable energy between displayed 100 % and 0 %. The stored reference is a net capacity without a stated method or window.
+
+If a signal mapping has a state of health from the battery controller, the report shows it as **State of health reported by the vehicle**. Packtrace does not calculate or check it and does not use it for another figure. No shipped mapping has this signal. Only a synthetic mapping has tested it. No figure in a report is a certified state of health.
 
 The default [vehicle variant](profiles.md#vehicle-variants) declares cell groups 1–96 and temperature sensors 1–24. The maps show channel numbers in order. A dash means no usable reading was available for that position. A vehicle may have fewer channels. If an export has more, the readings above these counts are excluded from every figure, and the report shows a warning with their number. The profile then probably does not fit the pack, and the maps, the spread and the voltage range are incomplete.
 
 These reports do not certify battery health, clear faults, establish a fleet benchmark or determine warranty eligibility.
 
-Every HTML report and every PDF list the same **Validation and limits**: the [stored profile](profiles.md#profile-stored-with-a-report) and its origin, the energy window, the charge channels at both ends, the integrated cross-check, recharge losses and the benchmark or its absence. Follow the [measurement protocol](protocol.md) for results that you want to compare.
+Every HTML report and every PDF list the same **Validation and limits**: the [stored profile](profiles.md#profile-stored-with-a-report) and its origin, the energy window, the charge channels at both ends, the integrated cross-check, recharge losses, the reason for a missing projection and the benchmark or its absence. Follow the [measurement protocol](protocol.md) for results that you want to compare.
+
+## Partial reports
+
+A report shows only what the stored profile and the readings support. A missing value says "Not available" or has a dash. It is never zero.
+
+If a vehicle was imported as [unknown](import.md#unknown-vehicle), nobody verified the signal mapping for it. The report then changes in these ways:
+
+| Part | Report of an unknown vehicle |
+| --- | --- |
+| Readings, maps, spread, test conditions | Shown. Maps count only the channels in the export |
+| Energy | **Net counter change** instead of **Net pack energy**: the difference of the values that the vehicle states |
+| Projection and percentage | Never shown, because no pack size and no reference is known |
+| Cross-check of energy or charge | Withheld, because nobody verified the sign of the current |
+
+Even the counter change needs evidence from the same interval: accepted units, both counters at both ends in the direction of the mapping, and a displayed charge that moves with them. If the charge channels disagree, the interval is [unresolved](#conflicting-charge-channels), as for a known vehicle. Without this evidence, the report shows the readings only and gives the reason under **Energy window**. One charge or counter reading with a wrong sign, unit or range removes all energy figures of a recording. For a known vehicle, Packtrace still rejects such files. Snapshots in the wrong order are always rejected.
 
 ## Test conditions
 
@@ -73,7 +96,7 @@ Enter the charge that the dashboard showed at the start and the end in **Dashboa
 
 An interval of a recording gets the status **unresolved** when the last values of these channels differ by more than 10 points at its start or its end. Select it in the interval table to see its counters, all channel values and the cross-check, and to enter dashboard readings for exactly this interval. The other intervals do not change, and the report never opens on an unresolved interval by itself.
 
-- The counters still need to pass their checks. A counter reset, a pause, a partial end or more than 95 kWh net stays excluded.
+- The counters still need to pass their checks. A counter reset, a pause, a partial end or more net energy than the [plausibility limit](#what-the-numbers-mean) stays excluded.
 - A parked interval with less than 1 kWh net stays excluded as too small to measure.
 - An interval that is also doubtful, for example because of conflicting duplicates, is ambiguous. Confirm it first, then enter the readings.
 

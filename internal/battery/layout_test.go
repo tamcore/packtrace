@@ -74,7 +74,7 @@ func shift(src string, by float64, wrap bool) string {
 func same(t *testing.T, got, want Report) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) || !slices.Equal(got.Warnings(), want.Warnings()) ||
-		!slices.Equal(got.Validation(), want.Validation()) {
+		!slices.Equal(got.Validation(Profile{}), want.Validation(Profile{})) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)
 	}
 }

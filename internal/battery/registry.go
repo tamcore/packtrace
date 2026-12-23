@@ -90,6 +90,8 @@ type profile struct {
 	signs        map[Signal]Sign // as declared, for normalization
 	cells, temps *int
 	directions   []Signal // currents whose sign a recording confirmed for this mapping
+	unknown      bool     // the vehicle has no variant, so nobody verified the mapping for it
+	size         float64  // net kWh of the new pack, zero when unknown
 }
 
 // span is a numbered signal with the count that the variant declares.
@@ -135,7 +137,11 @@ func resolve(ms []Mapping, vs []Variant, want Ref) (*profile, error) {
 	v := vs[i]
 	m, _ := mappingFor(ms, v)
 	rules, err := m.compile()
-	return &profile{rules: rules, signs: m.signs(), cells: v.CellGroups, temps: v.TempSensors}, err
+	p := &profile{rules: rules, signs: m.signs(), cells: v.CellGroups, temps: v.TempSensors}
+	if c := v.reference(); c != nil {
+		p.size = c.Value
+	}
+	return p, err
 }
 
 // Name describes the variant for people.

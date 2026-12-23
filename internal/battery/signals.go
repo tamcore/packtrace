@@ -24,6 +24,7 @@ const (
 	Odometer
 	CellHigh
 	CellLow
+	HealthBMS // state of health in % as the vehicle states it, never an estimate of Packtrace
 
 	CellVoltage Signal = 1000 // group n is CellVoltage + n
 	Temperature Signal = 2000 // sensor n is Temperature + n
@@ -89,6 +90,7 @@ var quantities = map[Signal]quantity{
 	Odometer:         {unit: unitKm, max: inf},
 	CellHigh:         {unit: unitV, max: inf},
 	CellLow:          {unit: unitV, max: inf},
+	HealthBMS:        {unit: unitPercent, max: inf},
 	CellVoltage:      {unit: unitV, max: inf, numbered: true},
 	Temperature:      {unit: unitC, min: -273.15, max: inf, numbered: true},
 }

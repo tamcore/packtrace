@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 )
 
 // Provenance says how a report got its profile. It never claims that the profile is right.
@@ -29,10 +28,6 @@ var origins = map[Provenance]string{
 
 // ErrUnknownProfile reports a variant or mapping that this build does not contain.
 var ErrUnknownProfile = errors.New("unknown vehicle profile")
-
-// ErrNeedsVariant limits an unknown vehicle to readings that need no assumption about the pack.
-var ErrNeedsVariant = errors.New("an import with an unknown profile takes one parked snapshot only. " +
-	"Energy figures of pairs and recordings need a vehicle profile")
 
 // Profile is the snapshot stored with a report. A nil Capacity means that the variant has no net reference.
 type Profile struct {
@@ -68,6 +63,18 @@ func (p Profile) Check() error {
 		return errors.New("a stored capacity must be a net kWh value")
 	}
 	return checkCapacities([]Capacity{*p.Capacity})
+}
+
+// size is the net new-pack energy that limits plausible figures, or zero. Before reports stored a profile, all
+// limits were those of one pack.
+func (p Profile) size() float64 {
+	switch {
+	case p.Provenance == Legacy:
+		return limitsPack
+	case p.Capacity == nil:
+		return 0
+	}
+	return p.Capacity.Value
 }
 
 // Line describes the profile for the HTML page and the PDF.
@@ -168,20 +175,13 @@ func (g Registry) Analyze(files []string, p Profile) (Report, error) {
 	return analyze(files, rules)
 }
 
-// observe reads one snapshot without any expectation about the pack. Evidence for a mapping does not cover an
-// unknown vehicle, so its currents have no direction.
+// observe reads the files without any expectation about the pack. Evidence for a mapping does not cover an unknown
+// vehicle, so its currents have no direction and its counters stay unverified.
 func (g Registry) observe(files []string, mapping Ref) (Report, error) {
-	if len(files) != 1 {
-		return Report{}, ErrNeedsVariant
-	}
-	header, _, _ := strings.Cut(clean(files[0]), "\n")
-	if isRecording(header) {
-		return Report{}, ErrNeedsVariant
-	}
 	m, _ := g.mapping(mapping)
 	rules, err := m.compile()
 	if err != nil {
 		return Report{}, err
 	}
-	return analyze(files, &profile{rules: rules, signs: m.signs()})
+	return analyze(files, &profile{rules: rules, signs: m.signs(), unknown: true})
 }

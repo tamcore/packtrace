@@ -24,13 +24,14 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 | `MaxEnergy`, `StoredEnergy` | kWh | Full and remaining energy reported by the vehicle |
 | `Odometer` | km | Increases |
 | `CellHigh`, `CellLow`, `CellVoltage` | V | Extremes and numbered groups |
+| `HealthBMS` | % | State of health reported by the vehicle. Shown under that name only. No calculation reads it, and no shipped mapping has it |
 | `Temperature` | °C | Numbered sensors |
 
 - **Units** set the scale. `Wh`, `mV` and `°F` convert to the canonical unit. Ah never converts to kWh, because that needs a validated voltage. Ah counters appear only in the [charge cross-check](analysis.md#charge-cross-check). No shipped mapping has them.
 - **Sign** is `Same` or `Opposite` for each signal, never for a whole platform. `Unverified` is possible only for `SecondCurrent`. If the sign of another signal is unknown, leave the signal out. The declared sign serves normalization and the cross-check. It does not verify the [direction of the current](#verified-current-direction).
 - **SoC definition:** choose the signal by what the channel means, not by its label. If the meaning is unknown, leave the channel out.
 - **Missing signals** stay missing. Every signal is optional, and a signal without an entry or without a reading has no value. It never becomes zero.
-- **Range** limits apply in the canonical unit and sign. A reading outside the range is excluded and flagged. An invalid charge or energy counter reading rejects a recording.
+- **Range** limits apply in the canonical unit and sign. A reading outside the range is excluded and flagged. An invalid charge or energy counter reading rejects a recording. For an unknown vehicle it [removes the energy figures](analysis.md#partial-reports) instead.
 - **Aliases** are alternative labels for the same signal, for example in another app language. An export that contains two of them for one signal is rejected.
 
 ## Vehicle variants
@@ -44,7 +45,7 @@ Extra channels often mean that the profile does not fit the vehicle. Packtrace [
 
 The default mapping reads channel numbers up to 999, the limit of the registry. The default variant declares 96 cell groups and 24 temperature sensors. An export with 108 cell groups therefore [needs a decision](import.md). If a user selects the default variant anyway, the report shows figures for groups 1–96 only and a warning that names the other 12. This is not support for such a pack: its figures are incomplete, and it needs its own variant with [evidence](#evidence-for-support). For a new mapping, set `Channels` higher than the largest known pack, because labels above that limit are ignored without a warning.
 
-A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Net`, `Usable`, `Nominal` or `Undocumented`. `Net` is the net capacity as stated by the manufacturer. `Usable` is reserved for a value whose source defines the usable window, for example from displayed 100 % to 0 %. Never record a net value as usable, or the reverse. See [energy terms](protocol.md#energy-terms). Reports store the net reference in kWh but do not use it yet, and show **No benchmark**. An `Undocumented` value must never become the basis of a percentage.
+A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Net`, `Usable`, `Nominal` or `Undocumented`. `Net` is the net capacity as stated by the manufacturer. `Usable` is reserved for a value whose source defines the usable window, for example from displayed 100 % to 0 %. Never record a net value as usable, or the reverse. See [energy terms](protocol.md#energy-terms). Reports store the net reference in kWh. It sets the [plausibility limits](analysis.md#what-the-numbers-mean) of energy figures. No percentage uses it yet. An `Undocumented` value must never become the basis of a percentage.
 
 The only shipped variant is the Škoda Enyaq with a 77 kWh pack, 96 cell groups and 24 temperature sensors. Škoda states both capacities in its [technical specifications of the Enyaq iV](https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf) of 28 March 2022: "Battery capacity brutto (netto)" is 82 (77) kWh for the Enyaq iV 80 and 80x. The [sheet for the Enyaq iV 4×4](https://cdn.skoda-storyboard.com/2023/01/Technical_data_Enyaq_iV_4%C3%974_1e0ac647.pdf) of 17 January 2023 repeats the values for the 80x. The registry records 82 kWh as `Gross` and 77 kWh as `Net`. The sheets do not define "netto" and do not say how the value was measured. Battery test providers publish a usable value below the net value, so the two are different quantities. No usable value is recorded. The model years of the variant stay unknown, because the sheets do not state them. The only real export was a snapshot: it confirms the labels, units and the negative discharge counter. The sign of `DC Battery Current` during a drive has no field evidence yet, so the [cross-check](analysis.md#integrated-cross-check) is withheld when it contradicts the counters. The sign of `DC Battery Current #2` is unverified.
 
@@ -104,10 +105,19 @@ Different provenance does not split a series, because the same rules read the va
 
 ### Before any percentage
 
-A percentage compares two values, so both must describe the same energy window. For [#35](https://github.com/tamcore/packtrace/issues/35) this means:
+Packtrace shows a percentage only if all of these are true. Otherwise the report names a condition that fails:
+
+1. The provenance is `confirmed` or `manual`, and the profile has a reference.
+2. The figure and the reference have the same kind. An `Undocumented` figure never gets a percentage.
+3. Both state the same method and the same charge window. A missing method or window never counts as equal.
+4. Both have the same unit and a positive value.
+
+The percentage states its uncertainty only if the uncertainty of both values is known. Otherwise the report says that none is known.
+
+The shipped data meets these conditions for no figure:
 
 - It must be known whether the gateway maximum of the vehicle describes the net, usable or gross window. That is undocumented today, so no percentage of the gateway maximum is possible yet.
-- A drive projection estimates the energy of the displayed 0–100 % window. The stored net value does not state that it covers this window.
+- A drive projection estimates the energy of the displayed 0–100 % window. The stored net value has another kind and states neither a method nor this window. A future reference needs all three, with a source.
 
 Net and usable values of one pack can differ by several percent. The wrong reference moves the result by the same amount.
 
