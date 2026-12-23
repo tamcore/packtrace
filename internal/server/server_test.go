@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/tamcore/packtrace/internal/store"
+	"github.com/tamcore/packtrace/internal/version"
 )
 
 func upload(t *testing.T, cookie *http.Cookie, files ...string) *http.Request {
@@ -187,4 +188,31 @@ func TestReadinessFollowsDatabase(t *testing.T) {
 		t.Fatal("readiness must not expose details", b)
 	}
 	check(t, h, httptest.NewRequest("GET", "/healthz", nil), 200)
+}
+
+func TestFooterLinksToRunningVersion(t *testing.T) {
+	previous := version.Version
+	t.Cleanup(func() { version.Version = previous })
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	path := check(t, h, upload(t, c, fixture(t, "snapshot.txt")), 303).Header().Get("Location")
+	for _, v := range []string{"dev", "v1.2.3"} {
+		version.Version = v
+		want := `<footer><a href="https://github.com/tamcore/packtrace" referrerpolicy="no-referrer">Packtrace ` + v +
+			`</a></footer>`
+		for name, req := range map[string]*http.Request{
+			"landing page": httptest.NewRequest("GET", "/", nil),
+			"history":      visit("/", c),
+			"report":       visit(path, c),
+			"new analysis": visit(path+"/latest", c),
+		} {
+			b := check(t, h, req, 200).Body.String()
+			if !strings.Contains(b, want) {
+				t.Errorf("%s %s: footer link missing", v, name)
+			}
+			if strings.Contains(b, "Owner measurements only") {
+				t.Errorf("%s %s: old footer text", v, name)
+			}
+		}
+	}
 }

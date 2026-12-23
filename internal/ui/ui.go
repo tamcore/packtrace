@@ -13,6 +13,7 @@ import (
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/store"
+	"github.com/tamcore/packtrace/internal/version"
 )
 
 //go:embed index.html
@@ -65,7 +66,8 @@ func isCoarse(g battery.Grid) bool {
 
 func New() *template.Template {
 	funcs := template.FuncMap{"tiles": tiles, "mv": func(v float64) float64 { return v * 1000 },
-		"exact": func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
+		"version": func() string { return version.Version },
+		"exact":   func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup))
 }
 
