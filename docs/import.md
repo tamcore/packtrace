@@ -1,0 +1,64 @@
+# Choose the vehicle profile at import
+
+Packtrace compares every export with its [profiles](profiles.md) before it saves a report. It uses only the export and the registry in the binary. It never looks up a VIN and sends nothing to another service.
+
+## What happens after an upload
+
+| Result of the comparison | What Packtrace does | Stored provenance |
+| --- | --- | --- |
+| Exactly one variant is detected | Saves the report | `detected` |
+| Only the default variant is possible, but the export does not identify the pack | Saves the report and says that nobody confirmed the profile | `default` |
+| A [remembered profile](profiles.md#remembered-profile) exists and nothing contradicts it | Saves the report | `confirmed` |
+| Every other result, for example two possible variants | Asks. Saves nothing before the answer | `confirmed` for the suggestion, `manual` for another variant, `unknown` for an unknown vehicle |
+
+An export that fits the shipped Škoda Enyaq variant needs no extra step. A full snapshot with all channels is `detected`. A CSV recording has no profile name and a short snapshot has no channels, so both stay `default`.
+
+**Vehicle profile** in the upload form changes this for one import. **Show matches and ask** always opens the review page. A selected variant or **Unknown** applies directly, with the provenance `manual` or `unknown`, also when it differs from the remembered profile. If the export has more channels than the selected variant, the report shows the [warning about extra channels](profiles.md#vehicle-variants).
+
+## Matching rule
+
+A variant is **detected** only if all of these are true:
+
+1. Its mapping reads at least three different signals. All cell groups together count as one signal, and so do all temperature sensors.
+2. No known signal has a unit that the mapping does not accept.
+3. The highest valid cell group and the highest valid temperature sensor equal the counts that the variant declares.
+4. The line `Selected connection profile:` of a snapshot names the model.
+
+A variant is **possible** if its mapping reads at least one signal and the export has no valid channel above the declared counts. Missing channels are not a contradiction.
+
+- One shared signal, the VIN or a capacity value never identifies a pack. The rule does not read the VIN or a capacity.
+- **The profile name is a hint.** One name covers many models, and its text changes with app versions. A matching name alone never decides. A name that does not contain the model leads to a question, except for a remembered profile. Packtrace never derives a pack size from it.
+- **Detected is not proof.** Another pack can have the same labels, channel counts and name.
+
+A remembered profile is contradicted if it cannot read the export, if the export has more channels than its pack, if the channel counts equal another variant and not the remembered one, or if another variant is detected and the remembered one is not. This can mean that the pack was replaced or that the file belongs to another vehicle.
+
+## Two snapshots
+
+Both files must fit together. Packtrace rejects the pair before it saves or holds anything in two cases: no mapping reads both files, or one file has more channels than a pack whose cell groups the other file matches exactly.
+
+It asks if the files name different connection profiles or end at different cell groups, because a missing reading can also cause this. No selection in the upload form skips this question.
+
+## Review page
+
+The page lists each variant that can read the export, with the reasons for and against it. Nothing is preselected. The choice applies to this report only and does not change the remembered profile.
+
+You do not need to select the file again. The server holds the upload under these rules:
+
+- **Only in memory.** It is never written to the database, a temporary file or a backup. A restart removes it.
+- **At most 10 minutes**, and never longer than the session.
+- **One upload per session.** Another session cannot see it, not even a session for the same VIN or for a VIN with the same last four characters. A new upload that needs a decision replaces the old one.
+- **At most 16 uploads and 32 MiB in total** for the server. If this is full, the import stops with HTTP 503. Try again later, or select the profile in the upload form. The 16 MiB limit per request does not change.
+- **Removed** when you save, cancel, close the vehicle or open another one. A new, changed or removed password removes the uploads of all sessions of the vehicle.
+
+If the selected profile cannot analyze the files, the upload stays and you can select another one. `packtrace delete` cannot reach a held upload, because it works on the database. The logs contain neither the choice nor the reasons.
+
+## Unknown vehicle
+
+**Unknown** is for a vehicle without a profile. It works for one parked snapshot. The report shows the readings that a mapping accepts and stores that mapping, no variant and no capacity. It counts the channels in the export and names no expected number. The PDF continues a large map on the next page.
+
+Matching labels do not prove that a value has the same meaning in another vehicle. Two snapshots and recordings give energy figures, and their signs and checks need a known vehicle. Packtrace refuses them with an unknown vehicle until [#35](https://github.com/tamcore/packtrace/issues/35) defines which figures are safe.
+
+## Errors
+
+- **No supported battery readings:** no mapping knows a signal with a valid value. Check the Car Scanner profile and use English sensor names.
+- **None in a supported unit:** the signals are known, but every unit differs. The message names one signal and its unit. If only some units differ, a snapshot import continues and the report warns about excluded readings.

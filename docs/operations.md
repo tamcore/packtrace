@@ -55,7 +55,7 @@ packtrace backup --data ./data --out ./packtrace-backup.db
 
 The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a complete schema for its version, readable stored results and profiles for every report, a rehearsed upgrade on a temporary copy and a recalculation of up to three recent reports from their stored inputs. A report saved by the same build must give the same kind of report again. A report saved by another version can give a different result because the analysis changed. The command counts it and does not fail. A recalculation uses the profile stored with the report. A sampled report whose profile this release does not contain is counted as `profile unknown to this version` and does not fail either. A failed verification deletes the file.
 
-The backup contains original inputs, stored and remembered profiles, password hashes, active sessions and the full VIN of each session. Encrypt it and restrict access. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
+The backup contains original inputs, stored and remembered profiles, password hashes, active sessions and the full VIN of each session. Encrypt it and restrict access. An [upload that waits for a decision](import.md#review-page) exists only in memory and is not part of a backup. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
 
 ## Restore
 

@@ -66,3 +66,11 @@ h2{font-size:19px}dl,footer{font-size:13px}
 .intervals{overflow-x:auto;margin-top:22px}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 tr.selected{background:light-dark(#e2f5ee,#1f4a45)}td button.link{width:auto;margin:0}
+form select{display:block;width:100%;margin:7px 0 14px;padding:12px;border-radius:9px;text-overflow:ellipsis}
+.review{max-width:760px}.review .card{margin-top:22px}
+fieldset{border:0;margin:0;padding:0;min-width:0}legend{padding:0;font-weight:650;font-size:18px}
+.option{display:flex;gap:12px;border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+.option>div{min-width:0;overflow-wrap:anywhere}.option label{display:inline;margin:0;font-size:16px}
+.option ul{color:var(--muted);font-size:14px}
+input[type=radio]{width:22px;height:22px;flex:none;margin:1px 0 0;padding:0;accent-color:var(--green)}
+.tag{display:inline-block;margin-left:6px;padding:0 8px;border:1px solid var(--green);border-radius:99px;color:var(--green);font-size:12px}

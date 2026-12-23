@@ -5,7 +5,7 @@ Packtrace keeps a small registry as Go data in `internal/battery/profiles.go`. I
 - A **signal mapping** says how to read one export layout: source labels, accepted units, sign and plausible range for each signal. Several vehicles can share it.
 - A **vehicle variant** says what the vehicle is: make, model, model years, pack, expected cell groups and temperature sensors, and capacity references. It points to one mapping.
 
-An import uses the [remembered profile](#remembered-profile) of the vehicle, or else the default variant `skoda-enyaq-77@1`. Matching and choosing a profile at import is planned in [#34](https://github.com/tamcore/packtrace/issues/34).
+An import uses the [remembered profile](#remembered-profile), the variant that the export identifies, or the default variant `skoda-enyaq-77@1`. If the result is not clear, Packtrace asks. See [Choose the vehicle profile at import](import.md).
 
 ## Canonical readings
 
@@ -40,9 +40,9 @@ Unknown optional fields stay empty. `nil` means an unknown number, so zero is ne
 - **Declared count:** the grid always has this size. If the mapping can read more channels and the export has some beyond the count, the report warns with the declared count, the number of extra channels and the highest number. Only a valid reading counts as an extra channel: a placeholder, a wrong unit or a value outside the range is ignored without a warning. The warning covers the whole file, also when the extra channels appear only in another interval. These readings never enter the grid, count, minimum, maximum, spread or interval checks.
 - **Unknown count:** the grid ends at the highest channel in the export.
 
-Extra channels often mean that the profile does not fit the vehicle. Packtrace warns instead of rejecting the export, because the other readings do not depend on these channels and one stray channel should not discard them. Check the profile before you use the report.
+Extra channels often mean that the profile does not fit the vehicle. Packtrace [asks](import.md) and then warns instead of rejecting the export, because the other readings do not depend on these channels and one stray channel should not discard them. Check the profile before you use the report.
 
-The default mapping reads channel numbers up to 999, the limit of the registry. The default variant declares 96 cell groups and 24 temperature sensors. An export with 108 cell groups therefore shows figures for groups 1–96 only and a warning that names the other 12. This is not support for such a pack: its figures are incomplete, and it needs its own variant with [evidence](#evidence-for-support). For a new mapping, set `Channels` higher than the largest known pack, because labels above that limit are ignored without a warning.
+The default mapping reads channel numbers up to 999, the limit of the registry. The default variant declares 96 cell groups and 24 temperature sensors. An export with 108 cell groups therefore [needs a decision](import.md). If a user selects the default variant anyway, the report shows figures for groups 1–96 only and a warning that names the other 12. This is not support for such a pack: its figures are incomplete, and it needs its own variant with [evidence](#evidence-for-support). For a new mapping, set `Channels` higher than the largest known pack, because labels above that limit are ignored without a warning.
 
 A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Net`, `Usable`, `Nominal` or `Undocumented`. `Net` is the net capacity as stated by the manufacturer. `Usable` is reserved for a value whose source defines the usable window, for example from displayed 100 % to 0 %. Never record a net value as usable, or the reverse. See [energy terms](protocol.md#energy-terms). Reports store the net reference in kWh but do not use it yet, and show **No benchmark**. An `Undocumented` value must never become the basis of a percentage.
 
@@ -61,10 +61,11 @@ Each new report stores a snapshot in the same database statement as the analysis
 
 | Provenance | Meaning |
 | --- | --- |
-| `default` | Automatic default. Nobody chose it and Packtrace did not check it against the export |
-| `detected` | Matched from evidence in the export. Reserved for #34, not used yet |
-| `confirmed` | A user confirmed it. Used now for a remembered profile |
-| `manual` | A user selected it for this import. Reserved for #34, not used yet |
+| `default` | Automatic default. It was the only possible variant, but the export did not identify the pack and nobody confirmed it |
+| `detected` | The export met the whole [matching rule](import.md#matching-rule). No user confirmed it |
+| `confirmed` | A user remembered it for the vehicle or accepted the suggestion for this import |
+| `manual` | A user selected it for this import |
+| `unknown` | A user imported [without a vehicle profile](import.md#unknown-vehicle). Only the mapping is stored. Variant and capacity are empty |
 | `legacy` | The report is older than schema 8. No variant, mapping or capacity is stored |
 
 No provenance proves that the profile fits the vehicle. An export that Packtrace can read is not evidence for the pack.
@@ -77,7 +78,7 @@ The snapshot never changes. A changed preference, a new registry version or a re
 
 ## Remembered profile
 
-The history page shows under **Vehicle profile** which profile applies to the next import. **Remember this profile** stores the shown variant for this vehicle. **Clear remembered profile** returns to the automatic default. An import never changes this setting. With one shipped variant there is nothing to choose, so the only effect of remembering it is that new reports say `confirmed` instead of `default`.
+The history page shows under **Vehicle profile** how the next import gets its profile. Select a variant and **Remember this profile** to store it for this vehicle. **Clear remembered profile** returns to the automatic selection. An import never changes this setting. Packtrace asks if an export [contradicts](import.md#matching-rule) the remembered profile.
 
 - The setting belongs to the full VIN. Another VIN with the same last four characters has its own.
 - It needs the same session, password and session-bound form value as an upload. After the password changes, old sessions cannot change it.
@@ -95,8 +96,9 @@ A history or trend ([#4](https://github.com/tamcore/packtrace/issues/4)) may put
 1. `Variant` has the same ID and version.
 2. `Mapping` has the same ID and version. Another mapping can read another channel under the same signal name.
 3. Neither report is `legacy`. Legacy reports form their own series, because their model is unknown. They never join the series of a variant.
+4. Neither report is `unknown`. Two reports without a variant can come from different packs.
 
-For a figure relative to a new pack, two more rules apply. `Capacity` must be present in both reports with the same value, unit and kind, and the provenance must not be `default` or `legacy`.
+For a figure relative to a new pack, two more rules apply. `Capacity` must be present in both reports with the same value, unit and kind, and the provenance must be `confirmed` or `manual`. `detected` is not enough, because another pack can have the same labels and channel counts.
 
 Different provenance does not split a series, because the same rules read the values. Show it for each report. A report that is left out needs a visible reason, for example "other vehicle variant". An ID with another version counts as different, even if the change looks small.
 

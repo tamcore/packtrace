@@ -90,6 +90,7 @@ func (a appServer) grant(w http.ResponseWriter, r *http.Request, token string) {
 
 func (a appServer) revoke(r *http.Request) error {
 	if c, err := r.Cookie(cookieName); err == nil {
+		a.waiting.drop(binding(r))
 		return a.db.Lock(r.Context(), c.Value)
 	}
 	return nil

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Provenance says how a report got its profile. It never claims that the profile is right.
@@ -15,6 +16,8 @@ const (
 	Detected  Provenance = "detected"
 	Confirmed Provenance = "confirmed" // a user accepted it, for one import or as the vehicle's preference
 	ByHand    Provenance = "manual"
+	// Unidentified marks an import without a vehicle variant. Its profile has a mapping, but no pack.
+	Unidentified Provenance = "unknown"
 )
 
 var origins = map[Provenance]string{
@@ -26,6 +29,10 @@ var origins = map[Provenance]string{
 
 // ErrUnknownProfile reports a variant or mapping that this build does not contain.
 var ErrUnknownProfile = errors.New("unknown vehicle profile")
+
+// ErrNeedsVariant limits an unknown vehicle to readings that need no assumption about the pack.
+var ErrNeedsVariant = errors.New("an import with an unknown profile takes one parked snapshot only. " +
+	"Energy figures of pairs and recordings need a vehicle profile")
 
 // Profile is the snapshot stored with a report. A nil Capacity means that the variant has no net reference.
 type Profile struct {
@@ -41,6 +48,12 @@ func (p Profile) Check() error {
 			return errors.New("a legacy report has no model")
 		}
 		return nil
+	}
+	if p.Provenance == Unidentified {
+		if p.Variant != (Ref{}) || p.Capacity != nil {
+			return errors.New("an unknown vehicle has no variant and no capacity")
+		}
+		return p.Mapping.check(false)
 	}
 	if origins[p.Provenance] == "" {
 		return errors.New("unknown profile provenance")
@@ -62,6 +75,10 @@ func (p Profile) Line() Line {
 	text := "No profile is stored with this report. The vehicle model and pack are unknown."
 	if p.Variant != (Ref{}) {
 		text = fmt.Sprintf("%s with signal mapping %s. %s", p.Variant, p.Mapping, origins[p.Provenance])
+	}
+	if p.Provenance == Unidentified {
+		text = fmt.Sprintf("Imported without a vehicle profile. The vehicle model, pack, capacity and expected channel "+
+			"numbers are unknown. Signal mapping %s read the values. Nobody verified it for this vehicle.", p.Mapping)
 	}
 	return Line{"Profile", text}
 }
@@ -94,6 +111,15 @@ func (g Registry) Apply(want Ref, how Provenance) (Profile, error) {
 	return Profile{Variant: v.Ref, Mapping: v.Mapping, Capacity: v.reference(), Provenance: how}, nil
 }
 
+// Unidentified returns the profile for an unknown vehicle that a mapping can read.
+func (g Registry) Unidentified(mapping Ref) (Profile, error) {
+	return g.Reusable(Profile{Mapping: mapping, Provenance: Unidentified})
+}
+
+func (g Registry) mapping(want Ref) (Mapping, bool) {
+	return mappingFor(g.Mappings, Variant{Mapping: want})
+}
+
 // reference is the net value in kWh. Other kinds describe other quantities and never replace it.
 func (v Variant) reference() *Capacity {
 	for _, c := range v.Capacities {
@@ -110,6 +136,12 @@ func (g Registry) Reusable(p Profile) (Profile, error) {
 	if p.Provenance == Legacy {
 		return g.Apply(legacyVariant, ByDefault)
 	}
+	if p.Provenance == Unidentified {
+		if _, ok := g.mapping(p.Mapping); !ok {
+			return Profile{}, fmt.Errorf("%w with signal mapping %s", ErrUnknownProfile, p.Mapping)
+		}
+		return p, nil
+	}
 	if v, ok := g.Find(p.Variant.String()); !ok || v.Mapping != p.Mapping {
 		return Profile{}, fmt.Errorf("%w %s with signal mapping %s", ErrUnknownProfile, p.Variant, p.Mapping)
 	}
@@ -122,9 +154,29 @@ func (g Registry) Analyze(files []string, p Profile) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	if p.Provenance == Unidentified {
+		return g.observe(files, p.Mapping)
+	}
 	rules, err := resolve(g.Mappings, g.Variants, p.Variant)
 	if err != nil {
 		return Report{}, err
 	}
 	return analyze(files, rules)
+}
+
+// observe reads one snapshot without any expectation about the pack.
+func (g Registry) observe(files []string, mapping Ref) (Report, error) {
+	if len(files) != 1 {
+		return Report{}, ErrNeedsVariant
+	}
+	header, _, _ := strings.Cut(clean(files[0]), "\n")
+	if isRecording(header) {
+		return Report{}, ErrNeedsVariant
+	}
+	m, _ := g.mapping(mapping)
+	rules, err := m.compile()
+	if err != nil {
+		return Report{}, err
+	}
+	return analyze(files, &profile{rules: rules})
 }

@@ -115,9 +115,11 @@ It is not compared with a new-pack capacity. See Validation and limits.{{end}}</
 {{template "channels" .End}}
 {{if .Start}}<details><summary>Starting readings</summary>{{template "channels" .Start}}</details>{{end}}
 {{end}}
+{{else if .Review}}{{template "review" .}}
 {{else}}
 <h1>Vehicle history</h1>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{if .Waits}}<aside><b>An upload waits for your decision</b><p>It is not saved yet. <a href="/import">Choose the vehicle profile</a></p></aside>{{end}}
 <div class="split">
 <div class="side">
 <section class="card">
@@ -128,6 +130,14 @@ It is not compared with a new-pack capacity. See Validation and limits.{{end}}</
 <label>Report name <em>optional</em><input name="name" maxlength="80" autocomplete="off" placeholder="For example Road trip 21.12.26"></label>
 <label>Snapshot or recording<input type="file" name="start" accept=".txt,.csv" required></label>
 <label>End snapshot <em>optional</em><input type="file" name="end" accept=".txt"></label>
+<label for="profile">Vehicle profile</label>
+<select id="profile" name="profile" aria-describedby="profile-hint">
+<option value="">Automatic</option>
+<option value="review">Show matches and ask</option>
+{{range .Variants}}<option value="{{.Ref}}">{{.Name}}</option>
+{{end}}<option value="unknown">Unknown, one snapshot only</option>
+</select>
+<p class="hint" id="profile-hint">Packtrace compares the export with its profiles on this server. It never looks up the VIN.</p>
 <p class="hint">16 MiB total. Original files stay in this server’s database for recalculation until the operator removes them. Exports can contain GPS coordinates.</p>
 <button>Generate report <span>→</span></button>
 </form>
@@ -135,14 +145,14 @@ It is not compared with a new-pack capacity. See Validation and limits.{{end}}</
 <section class="card">
 <h2>Vehicle profile</h2>
 {{with .Next}}
-<p>New reports use <b>{{.Ref}}</b>{{if .Known}}: {{.Variant.Make}} {{.Variant.Model}}{{with .Variant.Pack}}, {{.}}{{end}}{{end}}.
-{{if .Remembered}}A user remembered this profile for the vehicle.{{else}}This is the automatic default. Packtrace did not detect it and nobody confirmed it.{{end}}</p>
+<p>{{if .Remembered}}New reports use the remembered profile <b>{{.Ref}}</b>{{if .Known}}: {{.Variant.Name}}{{end}}. Packtrace asks if an export contradicts it.{{else}}Packtrace compares each export with its profiles and asks if the result is unclear. If only the automatic default <b>{{.Ref}}</b>: {{.Variant.Name}} is possible and the export does not identify the pack, the report uses it and says that nobody confirmed it.{{end}}</p>
 {{if not .Known}}<p>This version of Packtrace does not contain this profile. Clear it to import new reports.</p>{{end}}
 <form action="/profile" method="post">
 <input type="hidden" name="binding" value="{{$.Binding}}">
-<p class="hint">{{if .Remembered}}After clearing, new reports use the automatic default.{{else}}Remember it only if it matches the vehicle. This affects future imports only.{{end}} Saved reports keep their own profile.</p>
+<p class="hint">{{if .Remembered}}After clearing, Packtrace selects a profile from the export again.{{else}}Remember it only if it matches the vehicle. This affects future imports only.{{end}} Saved reports keep their own profile.</p>
 {{if .Remembered}}<button class="secondary" name="action" value="clear">Clear remembered profile</button>
-{{else}}<input type="hidden" name="profile" value="{{.Ref}}">
+{{else}}<label for="remember">Profile to remember</label>
+<select id="remember" name="profile" required><option value="">Select a profile</option>{{range $.Variants}}<option value="{{.Ref}}">{{.Name}}</option>{{end}}</select>
 <button class="secondary" name="action" value="remember">Remember this profile</button>{{end}}
 </form>
 {{end}}
@@ -186,13 +196,13 @@ It is not compared with a new-pack capacity. See Validation and limits.{{end}}</
 {{define "channels"}}
 {{if .Cells.Count}}
 <section class="card">
-<h2>Cell-group voltages <em>{{.Cells.Count}} of 96</em></h2>
+<h2>Cell-group voltages <em>{{.Cells.Count}}{{if not .Cells.Open}} of 96{{end}}</em></h2>
 <p>{{printf "%.3f" .Cells.Min}} – {{printf "%.3f" .Cells.Max}} V · {{printf "%.0f" (mv .Cells.Span)}} mV spread</p>
 <div class="grid">{{range tiles .Cells true}}<div class="{{.Shade}}"><span>{{printf "%02d" .ID}}</span>{{.Value}}</div>{{end}}</div>
 <p class="hint">Darker shades show higher voltages in this scan. Dashes indicate missing groups.</p>
 </section>{{end}}
 {{if .Temps.Count}}
-<section class="card"><h2>Temperature sensors <em>{{.Temps.Count}} of 24</em></h2>
+<section class="card"><h2>Temperature sensors <em>{{.Temps.Count}}{{if not .Temps.Open}} of 24{{end}}</em></h2>
 <p>{{printf "%.2f" .Temps.Min}} – {{printf "%.2f" .Temps.Max}} °C · {{printf "%.2f" .Temps.Span}} °C spread</p>
 <div class="grid">{{range tiles .Temps false}}<div class="{{.Shade}}"><span>{{printf "%02d" .ID}}</span>{{.Value}}</div>{{end}}</div></section>
 {{end}}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/tamcore/packtrace/internal/battery"
@@ -18,6 +19,9 @@ import (
 
 //go:embed index.html
 var markup string
+
+//go:embed review.html
+var review string
 
 //go:embed app.css
 var stylesheet string
@@ -32,6 +36,13 @@ type Choice struct {
 	Remembered, Known bool
 }
 
+// Review asks for the profile of an upload that is not saved yet.
+type Review struct {
+	ID      string
+	Minutes int
+	battery.Match
+}
+
 type View struct {
 	Entry                  *store.Entry
 	History                []store.Entry
@@ -41,6 +52,16 @@ type View struct {
 	Fixed  bool
 	Next   Choice
 	Limits []battery.Line
+	Review *Review
+	// Waits marks an upload that still needs a decision.
+	Waits    bool
+	Variants []battery.Variant
+}
+
+// Lost reports that the remembered profile cannot read the upload under review.
+func (v View) Lost() bool {
+	return v.Next.Remembered && !slices.ContainsFunc(v.Review.Fits,
+		func(f battery.Fit) bool { return f.Ref == v.Next.Ref })
 }
 
 type tile struct {
@@ -79,7 +100,7 @@ func New() *template.Template {
 	funcs := template.FuncMap{"tiles": tiles, "mv": func(v float64) float64 { return v * 1000 },
 		"version": func() string { return version.Version },
 		"exact":   func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
-	return template.Must(template.New("app").Funcs(funcs).Parse(markup))
+	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

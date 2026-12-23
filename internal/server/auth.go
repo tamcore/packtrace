@@ -141,6 +141,7 @@ func (a appServer) enroll(w http.ResponseWriter, r *http.Request) {
 	token, status := a.claim(r.Context(), v, r.PostForm.Get("code"), pw, now)
 	if status == 0 {
 		a.limit.reset(key)
+		a.waiting.dropVehicle(v.Key)
 		if a.revoke(r) != nil {
 			status = http.StatusInternalServerError
 		}
@@ -224,5 +225,6 @@ func (a appServer) password(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Cannot change password", 500)
 		return
 	}
+	a.waiting.dropVehicle(v.Key)
 	a.grant(w, r, token)
 }

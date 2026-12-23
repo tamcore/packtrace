@@ -38,7 +38,7 @@ func appWith(t *testing.T, g battery.Registry) (http.Handler, *store.Store) {
 }
 
 func prefer(c *http.Cookie, action, profile string) *http.Request {
-	return confirmForm(c, "/profile", url.Values{"action": {action}, "profile": {profile}})
+	return confirmForm(c, "/profile", url.Values{fieldAction: {action}, fieldProfile: {profile}})
 }
 
 func page(t *testing.T, h http.Handler, c *http.Cookie, path string) string {
@@ -65,7 +65,7 @@ func TestImportNeverRemembersProfile(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	contains(t, page(t, h, c, "/"), "Vehicle profile", defaultProfile, "automatic default")
-	path := imported(t, h, c, fixture(t, "snapshot.txt"))
+	path := imported(t, h, c, fixture(t, "rounded.txt"))
 	contains(t, page(t, h, c, "/"), "automatic default", "Remember this profile")
 	for _, p := range []string{path, path + "/latest"} {
 		contains(t, page(t, h, c, p), defaultProfile, "skoda-enyaq-en@1", unconfirmed, "No benchmark")
@@ -83,14 +83,14 @@ func TestImportNeverRemembersProfile(t *testing.T) {
 func TestPreferenceAppliesToFutureImports(t *testing.T) {
 	h, db := appWith(t, twoPacks())
 	c := login(t, h, testVIN)
-	src := fixture(t, "rounded.txt") + "\n[8C.BMS] HV Battery cell voltage #108: 3.70 V"
+	src := fixture(t, "rounded.txt")
 	check(t, h, prefer(c, "remember", defaultProfile), 303)
 	first := imported(t, h, c, src)
 	before, raw := entry(t, db, first)
 	original, again := page(t, h, c, first), page(t, h, c, first+"/latest")
 	check(t, h, prefer(c, "remember", otherProfile), 303)
 	contains(t, page(t, h, c, "/"), otherProfile, "Clear remembered profile")
-	second := imported(t, h, c, src)
+	second := imported(t, h, c, src+group108)
 	if page(t, h, c, first) != original || page(t, h, c, first+"/latest") != again {
 		t.Fatal("a preference change altered an older report or its recalculation")
 	}
@@ -98,7 +98,7 @@ func TestPreferenceAppliesToFutureImports(t *testing.T) {
 	if !reflect.DeepEqual(before, after) || !slices.Equal(raw, rawAfter) {
 		t.Fatal("stored data changed")
 	}
-	contains(t, again, "A user confirmed", "expects 96 cell groups")
+	contains(t, again, "A user confirmed", defaultProfile)
 	for _, p := range []string{second, second + "/latest"} {
 		body := page(t, h, c, p)
 		contains(t, body, otherProfile, "3.70")
@@ -107,10 +107,7 @@ func TestPreferenceAppliesToFutureImports(t *testing.T) {
 		}
 	}
 	check(t, h, prefer(c, "clear", ""), 303)
-	third, _ := entry(t, db, imported(t, h, c, src))
-	if third.Profile.Provenance != battery.ByDefault || third.Profile.Variant.String() != defaultProfile {
-		t.Fatalf("%+v", third.Profile)
-	}
+	asked(t, h, c, src)
 }
 
 func TestPreferenceAccess(t *testing.T) {
@@ -191,7 +188,7 @@ func TestWideRecordingUsesStoredProfile(t *testing.T) {
 	check(t, h, prefer(c, "remember", otherProfile), 303)
 	large := imported(t, h, c, src)
 	check(t, h, prefer(c, "clear", ""), 303)
-	small := imported(t, h, c, src)
+	small := check(t, h, uploadAs(t, c, defaultProfile, src), 303).Header().Get("Location")
 	for path, want := range map[string]string{large: otherProfile, small: defaultProfile} {
 		e, raw := entry(t, db, path)
 		if e.Profile.Variant.String() != want || raw[0] != src || e.Energy != "8.00" {

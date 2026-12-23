@@ -2,7 +2,7 @@
 
 ## Vehicle compatibility
 
-Choose the connection profile for your vehicle in Car Scanner and use English sensor names. Packtrace currently reads one set of signal names, units and counter conventions, the default [signal mapping](profiles.md). The VIN opens a vehicle’s history. It does not select a parser or battery size.
+Choose the connection profile for your vehicle in Car Scanner and use English sensor names. Packtrace currently reads one set of signal names, units and counter conventions, the default [signal mapping](profiles.md). Packtrace [selects or asks for the vehicle profile](import.md) at import. The VIN opens a vehicle’s history. It does not select a parser or battery size.
 
 **Field testing so far.** The only real-world export we’ve checked is a snapshot from a Škoda Enyaq with a 77 kWh pack. The repository uses synthetic examples to test drive and charging calculations. Other vehicles remain unverified, even if they share a platform.
 

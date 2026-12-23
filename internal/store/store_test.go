@@ -81,6 +81,12 @@ func TestSession(t *testing.T) {
 	if _, err := db.Lookup(ctx, token, now.Add(time.Hour)); err == nil {
 		t.Error("expired session accepted")
 	}
+	if end, err := db.SessionEnd(ctx, token, now); err != nil || end.Unix() != now.Add(TTL).Unix() {
+		t.Error(end, err)
+	}
+	if _, err := db.SessionEnd(ctx, token, now.Add(TTL)); err == nil {
+		t.Error("expired session has an end")
+	}
 	if err = db.Lock(ctx, token); err != nil {
 		t.Fatal(err)
 	}

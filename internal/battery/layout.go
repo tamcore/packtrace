@@ -38,6 +38,18 @@ func isRecording(header string) bool {
 }
 
 func layout(src, header string, p *profile) (*csv.Reader, feed, error) {
+	reader, cols, wide, err := table(src, header)
+	if err != nil {
+		return nil, nil, err
+	}
+	if wide {
+		return reader, wideForm(cols, p), nil
+	}
+	return reader, longForm, nil
+}
+
+// table opens a recording, reads its header and reports whether it has the wide layout.
+func table(src, header string) (*csv.Reader, []string, bool, error) {
 	reader := csv.NewReader(strings.NewReader(src))
 	reader.ReuseRecord = true
 	wide := wideHeader.FindStringSubmatch(header)
@@ -45,16 +57,16 @@ func layout(src, header string, p *profile) (*csv.Reader, feed, error) {
 		reader.Comma = ';'
 	}
 	if crowded(src, byte(reader.Comma)) {
-		return nil, nil, fmt.Errorf("too many CSV columns. The limit is %d", maxColumns)
+		return nil, nil, false, fmt.Errorf("too many CSV columns. The limit is %d", maxColumns)
 	}
 	cols, err := reader.Read()
 	if err != nil {
-		return nil, nil, errors.New("invalid CSV header")
+		return nil, nil, false, errors.New("invalid CSV header")
 	}
-	if wide != nil {
-		return reader, wideForm(cols, p), nil
+	if wide == nil {
+		err = checkLong(cols)
 	}
-	return reader, longForm, checkLong(cols)
+	return reader, cols, wide != nil, err
 }
 
 // crowded finds a record above the column limit before the CSV reader allocates its fields.

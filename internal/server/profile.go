@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -25,21 +24,6 @@ func (a appServer) choice(ctx context.Context, v store.Vehicle) (ui.Choice, erro
 	}
 	c.Variant, c.Known = a.profiles.Find(c.String())
 	return c, nil
-}
-
-// analyze reads an upload with the profile that applies to v now.
-func (a appServer) analyze(files []string, c ui.Choice) (battery.Report, battery.Profile, error) {
-	how := battery.ByDefault
-	if c.Remembered {
-		how = battery.Confirmed
-	}
-	p, err := a.profiles.Apply(c.Ref, how)
-	if err != nil {
-		return battery.Report{}, p, fmt.Errorf("this version of Packtrace does not contain the remembered profile %s. "+
-			"Clear it and import again", c.Ref)
-	}
-	r, err := a.profiles.Analyze(files, p)
-	return r, p, err
 }
 
 // recalculate analyzes the stored inputs with the profile stored in the report, never with the preference.

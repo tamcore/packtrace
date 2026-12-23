@@ -204,6 +204,7 @@ func TestPDFLayout(t *testing.T) {
 		"empty":     {store.Entry{}, 1, 1},
 		"long":      {longEntry(t), 4, 12},
 		"large":     {largeEntry(t), 2, 3},
+		"unknown":   {unknownEntry(t), 3, 5},
 	} {
 		for _, sanitized := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/sanitized=%v", name, sanitized), func(t *testing.T) {
@@ -267,29 +268,85 @@ func TestPDFKeepsLongTexts(t *testing.T) {
 	}
 }
 
+// tilesUnder counts the filled tiles of each channel below the headings of one grid.
+func tilesUnder(pages [][]box, name, unit string) (seen map[string]int, headings []string) {
+	seen = map[string]int{}
+	for _, page := range pages {
+		body, _ := split(page)
+		inside := false
+		for i, s := range body {
+			if strings.HasPrefix(s, "Cell groups") || strings.HasPrefix(s, "Temperature sensors") {
+				if inside = strings.HasPrefix(s, name); inside {
+					headings = append(headings, s)
+				}
+			}
+			if inside && i+1 < len(body) && strings.HasSuffix(body[i+1], unit) && !strings.Contains(s, "/") {
+				seen[s]++
+			}
+		}
+	}
+	return seen, headings
+}
+
+// sparse has every third channel missing and no declared count.
+func sparse(n int) battery.Grid {
+	g := filled(n)
+	g.Open = true
+	for i := 1; i < n-1; i += 3 {
+		g.Values[i], g.Present[i] = 0, false
+		g.Count--
+	}
+	return g
+}
+
+func unknownEntry(t *testing.T) store.Entry {
+	t.Helper()
+	e := entry(analyze(t, "snapshot.txt"))
+	e.Profile = battery.Profile{Mapping: battery.Shipped.Mappings[0].Ref, Provenance: battery.Unidentified}
+	e.End.Cells, e.End.Temps = sparse(400), sparse(290)
+	return e
+}
+
+func TestPDFUnknownVehicleGrid(t *testing.T) {
+	e := unknownEntry(t)
+	for _, sanitized := range []bool{false, true} {
+		b, err := PDF(e, sanitized)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages := boxes(t, b)
+		checkOpenGrid(t, pages, "Cell groups", " V", e.End.Cells)
+		checkOpenGrid(t, pages, "Temperature sensors", " \xb0C", e.End.Temps)
+	}
+}
+
+func checkOpenGrid(t *testing.T, pages [][]box, name, unit string, g battery.Grid) {
+	t.Helper()
+	seen, headings := tilesUnder(pages, name, unit)
+	for i, present := range g.Present {
+		if n := seen[fmt.Sprintf("%02d", i+1)]; n > 1 || (n == 1) != present {
+			t.Errorf("%s: channel %d drawn %d times", name, i+1, n)
+		}
+	}
+	first := fmt.Sprintf("%s    /    %d in the export", name, g.Count)
+	if len(headings) < 2 || headings[0] != first {
+		t.Fatalf("headings %q, want %q and a continuation", headings, first)
+	}
+	for _, h := range headings[1:] {
+		if h != name+"    /    continued" {
+			t.Errorf("continuation %q", h)
+		}
+	}
+}
+
 func TestPDFGridAcrossPages(t *testing.T) {
 	b, err := PDF(largeEntry(t), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen, continued := map[string]int{}, 0
-	for _, page := range boxes(t, b) {
-		body, _ := split(page)
-		title := slices.IndexFunc(body, func(s string) bool { return strings.HasPrefix(s, "Cell groups") })
-		if title < 0 {
-			continue
-		}
-		if strings.HasSuffix(body[title], "continued") {
-			continued++
-		}
-		for i := title; i < len(body)-1 && !strings.HasPrefix(body[i], "Temperature"); i++ {
-			if strings.HasSuffix(body[i+1], " V") {
-				seen[body[i]]++
-			}
-		}
-	}
-	if continued != 1 {
-		t.Errorf("%d pages continue the cell grid", continued)
+	seen, headings := tilesUnder(boxes(t, b), "Cell groups", " V")
+	if len(headings) != 2 || !strings.HasSuffix(headings[1], "continued") {
+		t.Errorf("headings of the cell grid: %q", headings)
 	}
 	for i := range 192 {
 		if n := seen[fmt.Sprintf("%02d", i+1)]; n != 1 {
