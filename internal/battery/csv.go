@@ -73,7 +73,7 @@ type recorder struct {
 	pause     float64 // s, the longest wait for such a set since the last epoch
 	covered   float64 // s within freshLimit of such a set since the last epoch
 	missed    uint8   // key signals excluded since the last set
-	breaks    int     // counter reversals and conflicting duplicates
+	broken    float64 // time of the last counter reversal or conflicting duplicate
 	watches   [len(watched)]watch
 	misreads  misreads
 }
@@ -119,7 +119,7 @@ func replay(src string, p *profile, wrong misreads) (*recorder, error) {
 	}
 	rec := &recorder{cur: fresh(p), prev: fresh(p), stamps: map[Signal]float64{}, names: map[Signal]string{},
 		lastMove: math.Inf(-1), originAt: math.Inf(1), lsb: map[Signal]float64{},
-		misreads: wrong}
+		broken: math.Inf(-1), misreads: wrong}
 	for {
 		row, err := reader.Read()
 		if err == io.EOF {
@@ -190,12 +190,12 @@ func (r *recorder) store(key Signal, when, v float64) {
 	if seen && t == when {
 		if r.cur.values[key] != v {
 			r.flags |= flagConflict
-			r.breaks++
+			r.broken = when
 		}
 		return
 	}
 	if seen && against(key, r.cur.values[key], v) {
-		r.breaks++
+		r.broken = when
 		if slices.Contains(keySignals[:], key) {
 			r.reversal = true
 		} else {
@@ -228,7 +228,7 @@ func (r *recorder) mark() mark {
 }
 
 func (r *recorder) flush() error {
-	r.judge()
+	r.judge(0)
 	if p, q, ok := r.power(); ok {
 		r.sample(r.group, p, q)
 	}
@@ -368,6 +368,7 @@ func (r *recorder) finish() ([]run, error) {
 	if err := r.flush(); err != nil {
 		return nil, err
 	}
+	r.judge(holdLimit)
 	if len(r.runs) == 0 {
 		return nil, errEndpoints
 	}

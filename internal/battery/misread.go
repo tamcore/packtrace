@@ -20,8 +20,8 @@ var watched = [...]Signal{SoCDisplay, SoCBMS}
 // reading is one charge sample with the counters known at its time.
 type reading struct {
 	at, value, in, out float64
-	known              bool // both counters had a sample
-	breaks             int
+	known              bool    // both counters had a sample
+	since              float64 // from here on, a counter break makes the evidence unclear
 }
 
 // suspect is a reading that leaves the line of its neighbors and returns.
@@ -86,7 +86,7 @@ func (r *recorder) observe(key Signal, when, v float64) {
 		return
 	}
 	w := &r.watches[i]
-	next := r.counters(reading{at: when, value: v, breaks: r.breaks})
+	next := r.counters(reading{at: when, value: v})
 	if w.count >= 2 && jumps(w.older, w.last, next) {
 		w.suspects = append(w.suspects, suspect{before: w.older, at: w.last, after: next, index: w.count - 1})
 	}
@@ -97,9 +97,12 @@ func (r *recorder) observe(key Signal, when, v float64) {
 func (r *recorder) counters(s reading) reading {
 	in, a := r.cur.values[ChargedEnergy]
 	out, b := r.cur.values[DischargedEnergy]
-	s.in, s.out, s.known = in, -out, a && b
+	s.in, s.out, s.known, s.since = in, -out, a && b, min(s.at-holdLimit, r.polled())
 	return s
 }
+
+// polled is the time up to which both energy counters are known.
+func (r *recorder) polled() float64 { return min(r.stamps[ChargedEnergy], r.stamps[DischargedEnergy]) }
 
 func jumps(a, b, c reading) bool {
 	away, back := b.value-a.value, b.value-c.value
@@ -107,18 +110,18 @@ func jumps(a, b, c reading) bool {
 		b.at-a.at <= gapLimit && c.at-b.at <= gapLimit
 }
 
-// judge decides each suspect once both counters have a sample from the time of its later neighbor.
-func (r *recorder) judge() {
-	polled := min(r.stamps[ChargedEnergy], r.stamps[DischargedEnergy])
+// judge decides each suspect once both counters have a sample at or after its later neighbor. Only the end of the
+// recording allows a slack in s for held counters, because no later sample can follow.
+func (r *recorder) judge(slack float64) {
 	for i := range r.watches {
 		w := &r.watches[i]
 		if w.count == 1 && !w.last.known && r.group-w.last.at <= holdLimit {
 			w.last = r.counters(w.last)
 		}
-		for ; w.judged < len(w.suspects) && polled >= w.suspects[w.judged].after.at-holdLimit; w.judged++ {
+		for ; w.judged < len(w.suspects) && r.polled() >= w.suspects[w.judged].after.at-slack; w.judged++ {
 			s := &w.suspects[w.judged]
 			now := r.counters(reading{})
-			s.wrong = s.before.known && s.before.breaks == r.breaks &&
+			s.wrong = s.before.known && r.broken < s.before.since &&
 				s.ruledOut(now.in-s.before.in, now.out-s.before.out, r.lsb[ChargedEnergy], r.lsb[DischargedEnergy])
 		}
 	}

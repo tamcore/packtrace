@@ -3,6 +3,7 @@ package battery
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func write(blocks []block) string {
 		for i, c := range []struct {
 			name, unit string
 			v          float64
-		}{{display, "%", k.soc}, {soc, "%", k.bms}, {charged, "kWh", k.in}, {discharged, "kWh", -k.out},
+		}{{display, "%", k.soc}, {soc, "%", k.bms}, {charged, unitKWh, k.in}, {discharged, unitKWh, -k.out},
 			{distance, "km", k.odo}} {
 			fmt.Fprintf(&b, "%.1f;%s;%.2f;%s\n", k.at+float64(i)/10, c.name, c.v, c.unit)
 		}
@@ -222,4 +223,131 @@ func TestManyExcludedReadingsCounted(t *testing.T) {
 		t.Fatalf("%q", r.Misread)
 	}
 	has(t, r.Misread[0], "15 displayed charge readings", "and 5 more")
+}
+
+// polled writes rounds 0.2 s per channel. A row of twice at the given round is repeated with another value.
+func polled(blocks []block, countersFirst bool, at int, twice string) string {
+	order := []string{display, charged, discharged}
+	if countersFirst {
+		order = []string{charged, discharged, display}
+	}
+	var b strings.Builder
+	b.WriteString(longHeader)
+	for i, k := range blocks {
+		for j, name := range order {
+			v, unit := k.soc, "%"
+			switch name {
+			case charged:
+				v, unit = k.in, unitKWh
+			case discharged:
+				v, unit = -k.out, unitKWh
+			}
+			when := k.at + float64(j)/5
+			fmt.Fprintf(&b, "%.1f;%s;%.2f;%s\n", when, name, v, unit)
+			if i == at && name == twice {
+				fmt.Fprintf(&b, "%.1f;%s;%.2f;%s\n", when, name, v+0.5, unit)
+			}
+		}
+	}
+	return b.String()
+}
+
+// quick is a charge with a round every 4 s and one wrong displayed charge in round 30.
+func quick() []block {
+	blocks := make([]block, 60)
+	for i := range blocks {
+		k := float64(i) / 8
+		blocks[i] = block{at: float64(i) * 4, soc: 40 + k, in: 2000 + 0.77*k, out: 3000}
+	}
+	blocks[30].soc = 5
+	return blocks
+}
+
+// disturbances change a counter for good or repeat one row of a round with another value.
+var disturbances = map[string]struct {
+	change func(*block)
+	twice  string
+}{
+	"charge counter reset":    {change: func(b *block) { b.in -= 1000 }},
+	"discharge counter reset": {change: func(b *block) { b.out -= 1000 }},
+	"charge conflict":         {twice: display},
+	"counter conflict":        {twice: charged},
+}
+
+// A reset or conflict in the round of the reading or of a neighbor counts in every polling order.
+func TestDisturbanceNearJumpKeepsReading(t *testing.T) {
+	for name, d := range disturbances {
+		for round := 29; round <= 31; round++ {
+			for _, countersFirst := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s, round %d, counters first %t", name, round, countersFirst), func(t *testing.T) {
+					blocks := quick()
+					if d.change != nil {
+						since(round, blocks, d.change)
+					}
+					src := polled(blocks, countersFirst, round, d.twice)
+					raw, err := replay(src, defaults(t), misreads{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					want, err := summarize(raw.runs, raw.gauges())
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, form := range []string{src, widen(src, ","), widen(src, ";")} {
+						r := analyzeShape(t, form)
+						if len(r.Misread) != 0 || !reflect.DeepEqual(r.Intervals, want.Intervals) {
+							t.Fatalf("%q %v, want %v", r.Misread, shape(r), shape(want))
+						}
+						reasons := "Conflicting duplicate"
+						if d.change != nil {
+							reasons = "counter reset or reversed"
+						}
+						has(t, fmt.Sprint(r.Intervals), reasons)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestQuickPollingExcludesSingleReading(t *testing.T) {
+	for _, countersFirst := range []bool{false, true} {
+		src := polled(quick(), countersFirst, -1, "")
+		for _, form := range []string{src, widen(src, ","), widen(src, ";")} {
+			r := analyzeShape(t, form)
+			if len(r.Misread) != 1 || fmt.Sprint(shape(r)) != "[{Recharge accepted}]" {
+				t.Errorf("counters first %t: %q %+v", countersFirst, r.Misread, r.Intervals)
+			}
+		}
+	}
+}
+
+// With slow rounds, the evidence starts at the counters of the round before the earlier neighbor.
+func TestConflictAtFirstCounters(t *testing.T) {
+	for round, want := range map[int]int{4: 1, 5: 0} {
+		r := analyzeShape(t, polled(misread(charging(), 7), false, round, charged))
+		if len(r.Misread) != want {
+			t.Errorf("conflict in round %d: %q", round, r.Misread)
+		}
+	}
+}
+
+// The recording ends before the counters follow the return.
+func TestLastReturnUsesHeldCounters(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(*block)
+		at     float64
+		want   int
+	}{
+		"clean": {func(*block) {}, 124, 1}, "reset between": {func(b *block) { b.in -= 1000 }, 124, 0},
+		"held too long": {func(*block) {}, 140, 0},
+	} {
+		blocks := quick()[:31]
+		c.change(&blocks[30])
+		src := polled(blocks, false, -1, "") + fmt.Sprintf("%.1f;%s;44;%%\n", c.at, display)
+		rec, err := record(src, defaults(t))
+		if err != nil || len(rec.misreads[0]) != c.want {
+			t.Errorf("%s: %v %q", name, err, rec.misreads.lines())
+		}
+	}
 }

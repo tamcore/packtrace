@@ -111,7 +111,7 @@ Car Scanner sometimes writes one wrongly decoded block, for example a displayed 
 - **The neighbors fit the counters.** Their difference has the direction of the measured energy and needs at least 0.15 kWh per point. A difference of up to 1 point can be rounding. The net energy is at most 1.1 kWh per point plus 3 kWh.
 - **The counters rule out the jump.** A real fall needs output and a real rise needs input. The reading is wrong if one of the two directions has less than 0.15 kWh per point.
 
-The energy is the full change of both counters around the two neighbors, plus one counter step. It starts at the last counter samples before the earlier neighbor, or up to 5 s after the first reading of the recording. It ends at the first counter samples after the later neighbor, or up to 5 s before it. So it normally includes more than the energy between the neighbors, and the rule excludes too few readings rather than too many. 0.15 and 1.1 kWh per point are the limits that every interval already has to pass (a pack of 15 kWh, and the largest plausible energy). They do not depend on the vehicle, so the rule needs no pack capacity and gives the same result for every [profile](profiles.md).
+The energy is the full change of both counters around the two neighbors, plus one counter step. It starts at the last counter samples before the earlier neighbor, or up to 5 s after the first reading of the recording. It ends at the first samples of both counters at or after the later neighbor. Only if the recording ends before that, samples up to 5 s before the later neighbor are enough. So it normally includes more than the energy between the neighbors, and the rule excludes too few readings rather than too many. 0.15 and 1.1 kWh per point are the limits that every interval already has to pass (a pack of 15 kWh, and the largest plausible energy). They do not depend on the vehicle, so the rule needs no pack capacity and gives the same result for every [profile](profiles.md).
 
 Example: the reading falls from 43 % to 5 % and returns to 44 %. The fall needs at least 38 × 0.15 = 5.7 kWh of output. The discharge counter did not change, so the reading is wrong.
 
@@ -121,7 +121,7 @@ The report counts the excluded readings, lists the first ten of each channel wit
 
 - a jump that stays, two or more wrong readings in sequence, and wrong readings with only one good reading between them
 - the first and the last reading of a channel, and a neighbor more than 10 minutes away
-- a counter reset, a counter reversal or conflicting duplicates near the reading
+- a counter reset, a counter reversal or conflicting duplicates within this energy measurement or in the 5 s before the earlier neighbor, in any order of the channels
 - a jump of less than 10 points
 - counters without samples before the earlier neighbor or up to the later one
 
