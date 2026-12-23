@@ -6,6 +6,7 @@
 <p>This import needs your decision. Nothing is saved yet. The server keeps the upload in memory for at most {{.Review.Minutes}} minutes and removes it when you save, cancel or close the vehicle.</p>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 {{with .Review.Doubts}}<aside><b>Check the two snapshots</b><ul>{{range .}}<li>{{.}}</li>{{end}}</ul><p>Save them only if both come from the same vehicle.</p></aside>{{end}}
+{{if .Review.Nameless}}<aside><b>Check the vehicle</b><p>The recording has no valid VIN. Save it only if it comes from the vehicle that is open.</p></aside>{{end}}
 {{if .Lost}}<aside><b>Profile conflict</b><p>The remembered profile {{.Next.Ref}} cannot read this export.</p></aside>{{end}}
 <form class="card" action="/import" method="post">
 <input type="hidden" name="binding" value="{{.Binding}}">

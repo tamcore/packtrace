@@ -102,6 +102,7 @@ type Report struct {
 	Excess            []string    `json:",omitempty"`
 	Unmeasured        string      `json:",omitempty"` // why a partial report has no energy figures
 	Misread           []string    `json:",omitempty"` // excluded wrong charge readings of a recording
+	Native            *Native     `json:",omitempty"` // set only for a native .brc recording
 }
 
 func (r Report) Warnings() []string {
@@ -123,7 +124,9 @@ func (r Report) Warnings() []string {
 	if p.Mismatch {
 		w = append(w, "The BMS voltage summary differs from the individual group readings.")
 	}
-	if r.CSV {
+	if r.Native != nil {
+		w = append(w, r.Native.warnings()...)
+	} else if r.CSV {
 		w = append(w, "CSV channels are polled at different times. The final readings may be asynchronous.")
 	}
 	return append(append(w, r.manualWarnings()...), r.intervalWarnings()...)
@@ -151,14 +154,12 @@ func (r Report) intervalWarnings() []string {
 
 var (
 	errCount  = errors.New("select one export or two ordered snapshots")
-	errOneCSV = errors.New("upload one CSV at a time")
+	errOneCSV = errors.New("upload one recording at a time")
 	// errSequence marks files that do not belong together in this order, for any vehicle.
 	errSequence = errors.New("chronological order")
 )
 
-func clean(src string) string { return strings.TrimPrefix(strings.TrimSpace(src), "\ufeff") }
-
-// Analyze accepts one snapshot, two ordered snapshots or one single-session CSV.
+// Analyze accepts one snapshot, two ordered snapshots or one recording.
 func Analyze(files []string) (Report, error) {
 	p, err := standard()
 	if err != nil {
@@ -172,8 +173,11 @@ func analyze(files []string, p *profile) (Report, error) {
 		return Report{}, errCount
 	}
 	files = slices.Clone(files)
-	for i := range files {
-		files[i] = clean(files[i])
+	for i, f := range files {
+		var err error
+		if files[i], err = prepare(f); err != nil {
+			return Report{}, err
+		}
 	}
 	header, _, _ := strings.Cut(files[0], "\n")
 	if isRecording(header) {

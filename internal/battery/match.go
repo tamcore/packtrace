@@ -48,8 +48,11 @@ func (g Registry) Match(files []string) (Match, error) {
 	}
 	found := make([]evidence, len(files))
 	for i, f := range files {
-		var err error
-		if found[i], err = gather(clean(f), sets); err == nil {
+		text, err := prepare(f)
+		if err == nil {
+			found[i], err = gather(text, sets)
+		}
+		if err == nil {
 			continue
 		}
 		if len(files) == 2 {

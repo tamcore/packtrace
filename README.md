@@ -14,7 +14,7 @@ Requires Go 1.27. SQLite, the UI and the PDF renderer ship in the binary.
 go run ./cmd/packtrace serve --listen 127.0.0.1:8080 --data ./data
 ```
 
-Open [localhost:8080](http://127.0.0.1:8080/). Try the synthetic identifier `TEST0000000000001` and the synthetic examples below. Their readings illustrate the calculations. Enter your own VIN for real uploads. The VIN comes from the form. Confirm the vehicle before each import because the source may have no VIN.
+Open [localhost:8080](http://127.0.0.1:8080/). Try the synthetic identifier `TEST0000000000001` and the synthetic examples below. Their readings illustrate the calculations. Enter your own VIN for real uploads. TXT and CSV files contain no VIN, so confirm the vehicle before each import. A native `.brc` recording contains the VIN: [drop it on the start page](docs/brc.md#drop-a-recording) to save and open its report.
 
 | Example | Upload | Result |
 | --- | --- | --- |
@@ -31,6 +31,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 ## Documentation
 
 - [Vehicle compatibility and capture](docs/capture.md) covers signal requirements and recording steps
+- [Native .brc recordings](docs/brc.md): drop a file, support, private data and the observed format
 - [Choose the vehicle profile](docs/import.md): automatic matching, review and unknown vehicles
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
 - [Measurement protocol](docs/protocol.md): repeatable capacity tests and energy terms

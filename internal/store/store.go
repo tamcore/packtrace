@@ -196,30 +196,40 @@ func (s *Store) Lock(ctx context.Context, token string) error {
 	return err
 }
 
-// Save writes the analysis, its profile, ordered source blobs and optional name in one atomic statement.
+// Save writes the analysis, its profile, ordered source blobs and optional name in one atomic statement. Requests of
+// users go through Import, which also checks the session.
 func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
 	raw []string, name string) (string, error) {
+	id := randomID()
+	return id, insert(ctx, s.db, id, v, now, r, p, raw, name)
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func insert(ctx context.Context, db execer, id string, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
+	raw []string, name string) error {
 	if v.Key == "" || len(raw) < 1 || len(raw) > 2 {
-		return "", errors.New("missing vehicle or invalid source count")
+		return errors.New("missing vehicle or invalid source count")
 	}
 	data, err := json.Marshal(r)
 	if err != nil {
-		return "", err
+		return err
 	}
 	profile, err := encodeProfile(p)
 	if err != nil {
-		return "", err
+		return err
 	}
-	id := randomID()
 	var second []byte
 	if len(raw) == 2 {
 		second = []byte(raw[1])
 	}
 	const query = `INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export,name,profile)
 VALUES(?,?,?,?,?,?,?,?,?)`
-	_, err = s.db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second,
+	_, err = db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second,
 		nullable(name), profile)
-	return id, err
+	return err
 }
 
 func build() string { return version.Version + "@" + version.Commit }

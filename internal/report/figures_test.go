@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/brctest"
 	"github.com/tamcore/packtrace/internal/store"
 	"github.com/tamcore/packtrace/internal/ui"
 )
@@ -215,6 +217,24 @@ func TestContradictoryChargeShowsNoEnergyOfUnknownVehicle(t *testing.T) {
 	for format, text := range formats(t, conflicting(t, shown+"70 %", shown+"60 %")) {
 		if !strings.Contains(text, "8.00kWh") || !strings.Contains(text, "Unresolved") {
 			t.Errorf("%s lost the unresolved interval", format)
+		}
+	}
+}
+
+func TestNativeRecordingHidesMetadata(t *testing.T) {
+	start := time.Date(2026, 2, 3, 10, 0, 0, 0, time.UTC)
+	src := brctest.FromLong(fixtures(t, "constant.csv")[0], start).WithLocation().BRC()
+	for format, text := range formats(t, unidentified(t, src[:len(src)-1])) {
+		if !strings.Contains(text, squeeze("ends with an incomplete record")) {
+			t.Errorf("%s hides the incomplete record", format)
+		}
+		if strings.Contains(text, "2026-02-03") == (format == "sanitized PDF") {
+			t.Errorf("%s: wrong handling of the capture time", format)
+		}
+		for _, c := range brctest.Canaries {
+			if strings.Contains(strings.ToLower(text), c) {
+				t.Errorf("%s contains the metadata %q", format, c)
+			}
 		}
 	}
 }

@@ -83,9 +83,19 @@ func (a appServer) open(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a appServer) grant(w http.ResponseWriter, r *http.Request, token string) {
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: a.secure || r.TLS != nil, MaxAge: int(store.TTL.Seconds())})
+	a.startSession(w, r, token)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// startSession hands the session to the browser and removes an upload that waited there for a vehicle.
+func (a appServer) startSession(w http.ResponseWriter, r *http.Request, token string) {
+	a.unpark(w, r)
+	a.setCookie(w, r, cookieName, token, int(store.TTL.Seconds()))
+}
+
+func (a appServer) setCookie(w http.ResponseWriter, r *http.Request, name, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteStrictMode, Secure: a.secure || r.TLS != nil, MaxAge: maxAge})
 }
 
 func (a appServer) revoke(r *http.Request) error {
@@ -102,8 +112,8 @@ func (a appServer) close(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Cannot end session", 500)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Path: "/", HttpOnly: true, MaxAge: -1,
-		SameSite: http.SameSiteStrictMode, Secure: a.secure || r.TLS != nil})
+	a.unpark(w, r)
+	a.setCookie(w, r, cookieName, "", -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

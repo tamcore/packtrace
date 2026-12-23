@@ -163,7 +163,7 @@ func TestMatchErrors(t *testing.T) {
 		{"“Current” needs A", []string{"Current: 5 hp\nCharge: 60"}},
 		{"different packs", []string{scan("", 4), scan("", 8)}},
 		{"no common signals", []string{scan("", 0), oneLocal}},
-		{"one CSV at a time", []string{scan("", 0), longHeader + "0;Charge;30;%"}},
+		{"one recording at a time", []string{scan("", 0), longHeader + "0;Charge;30;%"}},
 		{"malformed", []string{longHeader + "0;Charge"}},
 		{"SECONDS, PID", []string{"PID;VALUE;UNITS;X\n1;2;3;4"}},
 		{"select one export", nil},

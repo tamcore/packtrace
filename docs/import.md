@@ -11,7 +11,7 @@ Packtrace compares every export with its [profiles](profiles.md) before it saves
 | A [remembered profile](profiles.md#remembered-profile) exists and nothing contradicts it | Saves the report | `confirmed` |
 | Every other result, for example two possible variants | Asks. Saves nothing before the answer | `confirmed` for the suggestion, `manual` for another variant, `unknown` for an unknown vehicle |
 
-An export that fits the shipped Škoda Enyaq variant needs no extra step. A full snapshot with all channels is `detected`. A CSV recording has no profile name and a short snapshot has no channels, so both stay `default`.
+An export that fits the shipped Škoda Enyaq variant needs no extra step. A full snapshot with all channels is `detected`. A CSV recording has no profile name and a short snapshot has no channels, so both stay `default`. A native [`.brc` recording](brc.md) has a profile name, so it can be `detected` if it contains all channels.
 
 **Vehicle profile** in the upload form changes this for one import. **Show matches and ask** always opens the review page. A selected variant or **Unknown** applies directly, with the provenance `manual` or `unknown`, also when it differs from the remembered profile. If the export has more channels than the selected variant, the report shows the [warning about extra channels](profiles.md#vehicle-variants).
 
@@ -22,7 +22,7 @@ A variant is **detected** only if all of these are true:
 1. Its mapping reads at least three different signals. All cell groups together count as one signal, and so do all temperature sensors.
 2. No known signal has a unit that the mapping does not accept.
 3. The highest valid cell group and the highest valid temperature sensor equal the counts that the variant declares.
-4. The line `Selected connection profile:` of a snapshot names the model.
+4. The line `Selected connection profile:` of a snapshot, or the same field of a `.brc` recording, names the model.
 
 A variant is **possible** if its mapping reads at least one signal and the export has no valid channel above the declared counts. Missing channels are not a contradiction.
 
@@ -47,8 +47,8 @@ You do not need to select the file again. The server holds the upload under thes
 - **Only in memory.** It is never written to the database, a temporary file or a backup. A restart removes it.
 - **At most 10 minutes**, and never longer than the session.
 - **One upload per session.** Another session cannot see it, not even a session for the same VIN or for a VIN with the same last four characters. A new upload that needs a decision replaces the old one.
-- **At most 16 uploads and 32 MiB in total** for the server. If this is full, the import stops with HTTP 503. Try again later, or select the profile in the upload form. The 16 MiB limit per request does not change.
-- **Removed** when you save, cancel, close the vehicle or open another one. A new, changed or removed password removes the uploads of all sessions of the vehicle.
+- **At most 16 uploads and 32 MiB in total** for the server. Uploads from the start page that wait for a [VIN or a password](brc.md#drop-a-recording) can use at most half of both. They belong to the browser through a separate cookie that opens no vehicle. If this is full, the import stops with HTTP 503. Try again later, or select the profile in the upload form. The 16 MiB limit per request does not change.
+- **Removed** when you save, cancel, close the vehicle or open another one. A save needs a session that is still valid. A new, changed or removed password removes the uploads of all sessions of the vehicle.
 
 If the selected profile cannot analyze the files, the upload stays and you can select another one. `packtrace delete` cannot reach a held upload, because it works on the database. The logs contain neither the choice nor the reasons.
 
@@ -60,5 +60,6 @@ Matching labels do not prove that a value has the same meaning in another vehicl
 
 ## Errors
 
+- **This Car Scanner recording (.brc) cannot be imported:** the file is damaged or has an unsupported form. The message gives the [reason](brc.md#how-packtrace-reads-it). Export the recording as CSV and upload that file.
 - **No supported battery readings:** no mapping knows a signal with a valid value. Check the Car Scanner profile and use English sensor names.
 - **None in a supported unit:** the signals are known, but every unit differs. The message names one signal and its unit. If only some units differ, a snapshot import continues and the report warns about excluded readings.

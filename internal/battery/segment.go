@@ -310,6 +310,6 @@ func (r Report) Select(i int) (Report, error) {
 	}
 	out := *iv.Result
 	out.CSV, out.Algorithm, out.Intervals, out.Selected = true, r.Algorithm, r.Intervals, i
-	out.Excess, out.Misread = r.Excess, r.Misread
+	out.Excess, out.Misread, out.Native = r.Excess, r.Misread, r.Native
 	return out, nil
 }

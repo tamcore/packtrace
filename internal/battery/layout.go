@@ -27,20 +27,29 @@ type column struct {
 	index int
 }
 
+// rows yields the rows of a recording until io.EOF.
+type rows interface{ Read() ([]string, error) }
+
 // feed passes the samples of one row to the recorder.
 type feed func(r *recorder, row []string) error
 
 var wideHeader = regexp.MustCompile(`(?i)^"?time"?([,;])`)
 
 func isRecording(header string) bool {
+	if isBRC(header) {
+		return true
+	}
 	upper := strings.ToUpper(header)
 	return wideHeader.MatchString(header) || strings.Contains(upper, "PID") && strings.Contains(upper, "VALUE")
 }
 
-func layout(src, header string, p *profile) (*csv.Reader, feed, error) {
+func layout(src, header string, p *profile) (rows, feed, error) {
 	reader, cols, wide, err := table(src, header)
 	if err != nil {
 		return nil, nil, err
+	}
+	if b, ok := reader.(*brcReader); ok {
+		return b, b.feed, nil
 	}
 	if wide {
 		return reader, wideForm(cols, p), nil
@@ -48,8 +57,13 @@ func layout(src, header string, p *profile) (*csv.Reader, feed, error) {
 	return reader, longForm, nil
 }
 
-// table opens a recording, reads its header and reports whether it has the wide layout.
-func table(src, header string) (*csv.Reader, []string, bool, error) {
+// table opens a recording, reads its header and reports whether it has the wide layout. A native recording has rows
+// like the long layout.
+func table(src, header string) (rows, []string, bool, error) {
+	if isBRC(src) {
+		b, err := openBRC(src)
+		return b, nil, false, err
+	}
 	reader := csv.NewReader(strings.NewReader(src))
 	reader.ReuseRecord = true
 	wide := wideHeader.FindStringSubmatch(header)

@@ -43,7 +43,7 @@ The block **Test conditions** near the top of the page and the PDF shows under w
 
 | Row | Meaning |
 | --- | --- |
-| Capture time | The date and time in a TXT snapshot, exactly as written. The time zone is unknown, so Packtrace does not convert it. It is separate from the import time. A CSV recording states no date and has no such row |
+| Capture time | The date and time in a TXT snapshot, exactly as written. The time zone is unknown, so Packtrace does not convert it. It is separate from the import time. A native [`.brc` recording](brc.md) gives the date and time of the readings. A CSV recording states no date and has no such row |
 | Displayed, BMS and normalized charge | Each charge channel under its own name, also when they disagree. If the displayed charge is missing, the report says so and shows the others. No calculation uses them in its place |
 | Temperature range | The lowest and highest sensor and the number of sensors with a reading |
 | Pack current | The current at the reading with the sign of the export. Its direction, charging or discharging, appears only if it is [verified](profiles.md#verified-current-direction). A note then states the limit of the evidence: regeneration during a drive is not confirmed. The report rounds a current to 0.01 A. A rounded value of 0 A is "at rest" at that moment. It does not prove a rest before it |

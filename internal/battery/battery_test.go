@@ -104,7 +104,8 @@ func FuzzAnalyze(f *testing.F) {
 			t.Error("invalid channel count")
 		}
 		p, _ := standard()
-		if _, matchErr := gather(clean(s), []map[string]rule{p.rules}); err == nil && matchErr != nil {
+		text, _ := prepare(s)
+		if _, matchErr := gather(text, []map[string]rule{p.rules}); err == nil && matchErr != nil {
 			t.Error("a readable export has no match", matchErr)
 		}
 	})

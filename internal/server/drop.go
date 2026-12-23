@@ -1,0 +1,277 @@
+package server
+
+import (
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
+	"github.com/tamcore/packtrace/internal/ui"
+)
+
+// dropCookie binds an upload to the browser that sent it while no vehicle is open. It gives access to nothing else.
+const dropCookie = "packtrace_drop"
+
+const (
+	noRecording = "This is not a native Car Scanner recording (.brc). Enter the VIN to open the vehicle and import " +
+		"a TXT or CSV export there."
+	otherVehicle = "This recording belongs to another vehicle than the one that is open. Nothing was saved. Close " +
+		"the vehicle first, then drop the file on the start page."
+	otherOpen    = "Another vehicle is open in this browser. Close it first, then drop the file again."
+	noAnswer     = "Confirm that the recording comes from this vehicle."
+	tooManyDrops = "Too many uploads wait for an answer now. Nothing was saved. Try again in a few minutes, or enter " +
+		"the VIN to open the vehicle and import the file there."
+)
+
+// outcome is an analyzed upload. ask means that only the user can select the profile.
+type outcome struct {
+	result  battery.Report
+	profile battery.Profile
+	ask     bool
+}
+
+// drop imports a native recording from the start page. The VIN in the file only finds the vehicle. It proves nothing,
+// so a protected vehicle still needs its password or an open session.
+func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
+	if !parseUpload(w, r) {
+		return
+	}
+	files, err := readFiles(r)
+	if err != nil || len(files) != 1 {
+		a.intro(w, "Select one recording.", http.StatusBadRequest)
+		return
+	}
+	vin, native, err := battery.EmbeddedVIN(files[0])
+	if err != nil {
+		a.intro(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	if !native {
+		a.intro(w, noRecording, http.StatusUnprocessableEntity)
+		return
+	}
+	match, err := a.profiles.Match(files)
+	if err != nil {
+		a.intro(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	p := pending{files: files, match: match}
+	if open, ok := a.vehicle(r); ok {
+		a.join(w, r, open, p, "")
+		return
+	}
+	owner, known := store.VehicleFor(vin)
+	if !known {
+		a.park(w, r, p)
+		return
+	}
+	hash, err := a.db.Credential(r.Context(), owner)
+	switch {
+	case err != nil:
+		http.Error(w, "Cannot open vehicle", 500)
+	case hash != "":
+		p.owner, p.vehicle = owner, owner.Key
+		a.park(w, r, p)
+	default:
+		a.admit(w, r, owner, hash, p)
+	}
+}
+
+// join imports an upload into the open vehicle, unless a recording names another one.
+func (a appServer) join(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, want string) {
+	vin, native, err := battery.EmbeddedVIN(p.files[0])
+	if err != nil {
+		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	if native {
+		owner, known := store.VehicleFor(vin)
+		if known && owner.Key != v.Key {
+			a.history(w, r, v, otherVehicle, http.StatusConflict)
+			return
+		}
+		if p.nameless = !known && !p.confirmed; p.nameless {
+			want = askFirst
+		}
+	}
+	o, err := a.evaluate(r, v, p, want)
+	if err != nil {
+		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	a.finish(w, r, v, p, o)
+}
+
+// admit opens an authorized vehicle for an upload that can be imported. hash is the credential that was checked.
+func (a appServer) admit(w http.ResponseWriter, r *http.Request, v store.Vehicle, hash string, p pending) {
+	o, err := a.evaluate(r, v, p, "")
+	if err != nil {
+		a.unpark(w, r)
+		a.intro(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	token, err := a.db.Unlock(r.Context(), v, hash, time.Now())
+	if errors.Is(err, store.ErrDenied) {
+		a.unpark(w, r)
+		a.intro(w, denied, http.StatusUnauthorized)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Cannot open vehicle", 500)
+		return
+	}
+	a.startSession(w, r, token)
+	p.anonymous = false
+	a.finish(w, withSession(r, token), v, p, o)
+}
+
+// withSession returns the request as if the browser had sent it with the new session.
+func withSession(r *http.Request, token string) *http.Request {
+	r = r.Clone(r.Context())
+	r.Header.Del("Cookie")
+	r.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+	return r
+}
+
+func (a appServer) evaluate(r *http.Request, v store.Vehicle, p pending, want string) (outcome, error) {
+	next, err := a.choice(r.Context(), v)
+	if err != nil {
+		return outcome{}, errors.New("could not read the remembered profile")
+	}
+	var o outcome
+	if o.profile, o.ask, err = a.resolve(p.match, next, want); o.ask || err != nil {
+		return o, err
+	}
+	o.result, err = a.profiles.Analyze(p.files, o.profile)
+	return o, err
+}
+
+func (a appServer) finish(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, o outcome) {
+	if o.ask {
+		a.hold(w, r, v, p)
+		return
+	}
+	a.save(w, r, v, p, o.result, o.profile)
+}
+
+// park keeps an upload in memory until this browser names or unlocks its vehicle.
+func (a appServer) park(w http.ResponseWriter, r *http.Request, p pending) {
+	a.unpark(w, r)
+	token := rand.Text()
+	p.id, p.anonymous = rand.Text(), true
+	if !a.waiting.hold(dropKey(token), p, time.Now().Add(reviewTime)) {
+		a.intro(w, tooManyDrops, http.StatusServiceUnavailable)
+		return
+	}
+	a.setCookie(w, r, dropCookie, token, int(reviewTime.Seconds()))
+	http.Redirect(w, r, "/drop", http.StatusSeeOther)
+}
+
+func dropKey(token string) string { return "drop:" + token }
+
+func (a appServer) parked(r *http.Request) (string, pending, bool) {
+	c, err := r.Cookie(dropCookie)
+	if err != nil {
+		return "", pending{}, false
+	}
+	p, ok := a.waiting.get(dropKey(c.Value))
+	return dropKey(c.Value), p, ok
+}
+
+// unpark removes the upload that waits for this browser.
+func (a appServer) unpark(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(dropCookie); err == nil {
+		a.waiting.drop(dropKey(c.Value))
+		a.setCookie(w, r, dropCookie, "", -1)
+	}
+}
+
+func (a appServer) ask(w http.ResponseWriter, r *http.Request) {
+	if _, p, ok := a.parked(r); ok {
+		a.askOwner(w, p, "", http.StatusOK)
+		return
+	}
+	a.intro(w, nothingWaits, http.StatusGone)
+}
+
+func (a appServer) askOwner(w http.ResponseWriter, p pending, msg string, status int) {
+	ui.Render(w, a.page, ui.View{Error: msg,
+		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Minutes: int(reviewTime.Minutes())}}, status)
+}
+
+// reply answers the question of a parked upload and continues the import.
+func (a appServer) reply(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
+	if r.ParseForm() != nil {
+		a.intro(w, "Invalid request", http.StatusBadRequest)
+		return
+	}
+	key, p, ok := a.parked(r)
+	if !ok || p.id != r.PostForm.Get("id") {
+		a.intro(w, nothingWaits, http.StatusGone)
+		return
+	}
+	if r.PostForm.Get("action") == "cancel" {
+		a.unpark(w, r)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	owner := p.owner
+	if owner.Key == "" {
+		var msg string
+		if owner, msg = named(r); msg != "" {
+			a.askOwner(w, p, msg, http.StatusBadRequest)
+			return
+		}
+		p.confirmed = true
+	}
+	a.unlock(w, r, key, p, owner)
+}
+
+// named reads a VIN that the user entered and confirmed.
+func named(r *http.Request) (store.Vehicle, string) {
+	v, ok := store.VehicleFor(r.PostForm.Get("vin"))
+	switch {
+	case !ok:
+		return v, badVIN
+	case r.PostForm.Get("confirm") != "yes":
+		return v, noAnswer
+	}
+	return v, ""
+}
+
+// unlock continues a parked upload with an open session of its vehicle or with the password.
+func (a appServer) unlock(w http.ResponseWriter, r *http.Request, key string, p pending, owner store.Vehicle) {
+	open, isOpen := a.vehicle(r)
+	if isOpen && open.Key != owner.Key {
+		a.askOwner(w, p, otherOpen, http.StatusConflict)
+		return
+	}
+	hash := ""
+	if !isOpen {
+		var err error
+		if hash, err = a.db.Credential(r.Context(), owner); err != nil {
+			http.Error(w, "Cannot open vehicle", 500)
+			return
+		}
+	}
+	if hash != "" {
+		if status := a.verify(r.Context(), owner.Key, hash, r.PostForm.Get("password")); status != 0 {
+			a.askOwner(w, p, failure[status], status)
+			return
+		}
+	}
+	// The upload can have ended during the check, for example because of a new password.
+	if !a.waiting.take(key, p.id) {
+		a.intro(w, nothingWaits, http.StatusGone)
+		return
+	}
+	if isOpen {
+		a.unpark(w, r)
+		a.join(w, r, open, p, "")
+		return
+	}
+	a.admit(w, r, owner, hash, p)
+}

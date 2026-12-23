@@ -1,0 +1,38 @@
+{{define "drop"}}
+<form class="card drop" id="drop" action="/drop" method="post" enctype="multipart/form-data" data-once data-limit="16777216">
+<h2>Drop a recording</h2>
+<p>Drop a native Car Scanner recording anywhere on this page, or select it here. Packtrace saves the report and opens it.</p>
+<label for="recording">Recording <em>.brc, up to 16 MiB</em></label>
+<input id="recording" type="file" name="start" accept=".brc,application/octet-stream" required aria-describedby="drop-hint">
+<p class="hint" id="drop-hint">Packtrace reads the VIN in the file and adds the report to the history of this vehicle. It keeps the original file, which also contains the address of the adapter, fault codes and possibly the location. A CSV export contains less.</p>
+<button>Save and open report <span>→</span></button>
+<p class="hint" data-status role="status"></p>
+<progress aria-label="Upload" hidden></progress>
+</form>
+{{end}}
+{{define "owner"}}
+<section class="review">
+<h1>{{if .Drop.Suffix}}Enter the vehicle password{{else}}Which vehicle is this?{{end}}</h1>
+<p>Nothing is saved yet. The server keeps the upload in memory for at most {{.Drop.Minutes}} minutes and removes it when you cancel or open a vehicle.</p>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+<form class="card" action="/drop/open" method="post" data-once>
+<input type="hidden" name="id" value="{{.Drop.ID}}">
+{{if .Drop.Suffix}}
+<p>The recording belongs to the vehicle with the VIN ···· {{.Drop.Suffix}}. This vehicle has a password.</p>
+<label for="password">Vehicle password</label>
+<input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
+{{else}}
+<p>The recording has no valid VIN. Enter the VIN of the vehicle that made it.</p>
+<label for="vin">Vehicle identification number</label>
+<input id="vin" name="vin" required autocomplete="off" autocapitalize="characters" spellcheck="false"
+ maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" placeholder="Enter 17 characters">
+<label for="password">Vehicle password <em>only if set</em></label>
+<input id="password" name="password" type="password" autocomplete="current-password" maxlength="128">
+<div class="option"><input type="checkbox" id="confirm" name="confirm" value="yes" required>
+<div><label for="confirm">The recording comes from this vehicle.</label></div></div>
+{{end}}
+<button name="action" value="open">Save and open report <span>→</span></button>
+<button class="secondary" name="action" value="cancel" formnovalidate>Cancel and remove upload</button>
+</form>
+</section>
+{{end}}
