@@ -14,7 +14,7 @@ The choice applies per browser profile. Private windows and browsers that block 
 - `/static/theme.js` loads in `<head>` before the page renders. It sets `data-theme` on `<html>` from the stored choice, so the page never shows the wrong theme first. The menu stays hidden when script does not run.
 - The Content Security Policy allows only same-origin scripts: `default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'`.
 
-Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same shades in both themes, so a report reads the same in light and dark.
+Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same colors in both themes and in the PDF, so a report reads the same everywhere. Each tile also shows its deviation with a sign, so the map works without color. See [the color steps](analysis.md#cell-group-and-temperature-spread).
 
 ## Footer
 

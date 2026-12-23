@@ -49,7 +49,10 @@ ul{margin:6px 0 0;padding-left:17px}
 .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:18px;font-variant-numeric:tabular-nums}
 .grid div{font-weight:650;font-size:14px;text-align:center;padding:7px 0;border-radius:5px}
 .grid span{display:block;font-weight:480;font-size:11px}
-.s0,.s1,.s2{color:#142f32}.s0{background:#e2f5ee}.s1{background:#b4e7d5}.s2{background:#70c8b3}.s3{background:#16786c;color:white}.s4{background:#103f42;color:white}.missing{background:light-dark(#f3eee1,#2e2c24)}
+.s0{color:#ffffff;background:#1d5c94}.s1{color:#142f32;background:#7fb2dc}.s2{color:#142f32;background:#c4ddf0}.s3{color:#142f32;background:#e3e7e6}.s4{color:#142f32;background:#f8d9b0}.s5{color:#142f32;background:#eea04f}.s6{color:#ffffff;background:#94460f}
+.missing{outline:1px dashed var(--field);outline-offset:-1px}
+.legend{display:flex;flex-wrap:wrap;gap:4px;padding:0;list-style:none;font-size:12px;font-variant-numeric:tabular-nums}.legend li{padding:3px 8px;border-radius:5px;white-space:nowrap}
+.stats{margin-top:12px;column-gap:14px}
 .hint+.card,details .card{margin-top:22px}summary{cursor:pointer;font-weight:650}
 dl{display:grid;grid-template-columns:auto auto;margin-bottom:0}dt,dd{padding:6px 0}dd{text-align:right;font-weight:620;margin:0}
 footer{padding:22px 0 42px;border-top:1px solid var(--line);margin-top:46px}

@@ -80,56 +80,6 @@ func (p *page) summary(e store.Entry) {
 	}
 }
 
-func (p *page) grid(g battery.Grid, cells bool) {
-	const columns, tileWidth, rowHeight = 12, 15.2, 10.7
-	name, kind := "Temperature sensors", "temperature"
-	bounds := fmt.Sprintf("%.2f to %.2f °C    /    %.2f °C spread", g.Min, g.Max, g.Span())
-	if cells {
-		name, kind = "Cell groups", "cell-group"
-		bounds = fmt.Sprintf("%.3f to %.3f V    /    %.0f mV spread", g.Min, g.Max, 1000*g.Span())
-	}
-	if g.Count == 0 {
-		p.y++
-		p.text("", 10, 5.5, "This export has no usable "+kind+" channels.")
-		return
-	}
-	count := fmt.Sprintf("%d of %d", g.Count, len(g.Values))
-	if g.Open {
-		count = fmt.Sprintf("%d in the export", g.Count)
-	}
-	p.heading(name+"    /    "+count, 4+2*rowHeight)
-	p.put(116, p.y, "", 9, bounds)
-	p.y += 4
-	for i := range g.Values {
-		if i%columns == 0 && i > 0 {
-			p.y += rowHeight
-			if p.room(rowHeight) {
-				p.heading(name+"    /    continued", rowHeight)
-				p.y += 4
-			}
-		}
-		p.tile(g, i, left+float64(i%columns)*tileWidth, cells)
-	}
-	p.y += rowHeight
-}
-
-func (p *page) tile(g battery.Grid, i int, x float64, cells bool) {
-	p.SetFillColor(239, 239, 235)
-	value := "-"
-	if i < len(g.Present) && g.Present[i] {
-		v := g.Values[i]
-		intensity := int(100 * (v - g.Min) / max(0.001, g.Span()))
-		p.SetFillColor(217-intensity, 244-intensity/3, 237-intensity/2)
-		value = fmt.Sprintf("%.2f °C", v)
-		if cells {
-			value = fmt.Sprintf("%.3f V", v)
-		}
-	}
-	p.Rect(x, p.y, 14.7, 10, "F")
-	p.put(x+1.2, p.y+3.4, "", 6.6, fmt.Sprintf("%02d", i+1))
-	p.put(x+1.2, p.y+8, "B", 8.2, value)
-}
-
 func (p *page) quality(e store.Entry) {
 	w := e.Warnings()
 	if len(w) == 0 {
@@ -142,7 +92,7 @@ func (p *page) quality(e store.Entry) {
 	}
 	p.y += 4
 	if e.End.Cells.Count+e.End.Temps.Count > 0 {
-		p.text("", 8, 5, "Final readings. Darker cells indicate higher values within the scan. Dashes mark missing data.")
+		p.text("", 8, 5, "The maps show the final readings.")
 	}
 	p.text("", 8, 5, "Compare similar temperatures and charge intervals. Check original readings for sensor errors.")
 }
@@ -184,8 +134,11 @@ func PDF(e store.Entry, sanitized bool) ([]byte, error) {
 	}
 	p.header(e)
 	p.summary(e)
-	p.grid(e.End.Cells, true)
-	p.grid(e.End.Temps, false)
+	c, t := e.End.Cells, e.End.Temps
+	p.grid(e.End.CellSpread(), title{"Cell groups", "cell-group", c.Count,
+		fmt.Sprintf("%.3f to %.3f V    /    %.0f mV spread", c.Min, c.Max, 1000*c.Span())})
+	p.grid(e.End.TempSpread(), title{"Temperature sensors", "temperature", t.Count,
+		fmt.Sprintf("%.2f to %.2f °C    /    %.2f K spread", t.Min, t.Max, t.Span())})
 	p.quality(e)
 	p.limits(e.Validation())
 	p.number()
