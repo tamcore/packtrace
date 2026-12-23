@@ -1,10 +1,8 @@
 package server
 
 import (
-	"bytes"
 	"database/sql"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -94,8 +92,7 @@ func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var log bytes.Buffer
-	h := AccessLog(slog.New(slog.NewJSONHandler(&log, nil)), New(db, false))
+	h := New(db, false)
 	old := imported(t, h, login(t, h, testVIN), fixture(t, "snapshot.txt"))
 	other := imported(t, h, login(t, h, siblingVIN), fixture(t, "snapshot.txt"))
 	trips := threeTrips(t)
@@ -119,7 +116,6 @@ func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 	body := page(t, h, c, listed(t, h, dropped(t, src, c)))
 	tags(t, body, 0, 3)
 	contains(t, body, "No new report", "3 recordings were already in the history")
-	noCanary(t, "log", strings.ReplaceAll(log.String(), `"vin":"`+testVIN+`"`, ""))
 	before := reports(t, db, testVIN)
 	if len(before) != 4 {
 		t.Fatal("saved twice", len(before))

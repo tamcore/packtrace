@@ -77,7 +77,7 @@ func TestNativeUpload(t *testing.T) {
 	if len(reports(t, db, siblingVIN)) != 0 {
 		t.Fatal("the report belongs to another vehicle")
 	}
-	noCanary(t, "log", strings.ReplaceAll(log.String(), `"vin":"`+testVIN+`"`, ""))
+	onlySessionVIN(t, &log)
 }
 
 func TestNativeReview(t *testing.T) {

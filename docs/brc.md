@@ -77,7 +77,7 @@ To recover, upload the `.brc` files one at a time, or make a new archive that co
 A `.brc` file contains the VIN, the name of the vehicle in the app, the type and network address of the adapter, fault codes and possibly the location. A CSV contains less.
 
 - Packtrace skips the vehicle name, the adapter, the fault codes and the location. They do not appear in a report, a log or an error, and are not saved outside the original file.
-- Packtrace uses the VIN to find the vehicle. It shows only the last four characters and never puts the VIN into an address or an error. The [access log](deployment.md) contains the VIN of an open vehicle as before. A drop adds no VIN to it before the vehicle is open.
+- Packtrace uses the VIN to find the vehicle. It shows only the last four characters and never puts the VIN into an address or an error. The [access log](deployment.md) contains the full VIN in its field `vin` for each request of an open vehicle. A session that a drop opens is logged like every other session. For the drop itself, a request before the correct password, and a rejected or mixed upload, Packtrace writes no VIN of the file to the log. It writes no file name and no name from an archive.
 - The original file stays unchanged in the database for recalculation, like every upload. [Retention, deletion and backups](operations.md) work in the same way.
 - The name of the connection profile is a [hint for the profile matching](import.md#matching-rule), like the same line in a TXT snapshot. It is not saved or shown.
 
