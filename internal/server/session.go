@@ -96,6 +96,7 @@ func (a appServer) revoke(r *http.Request) error {
 }
 
 func (a appServer) close(w http.ResponseWriter, r *http.Request) {
+	a.vehicle(r) // adds the VIN to the access log
 	if err := a.revoke(r); err != nil {
 		http.Error(w, "Cannot end session", 500)
 		return

@@ -107,3 +107,14 @@ func TestAccessLogRecordsClientFields(t *testing.T) {
 		t.Fatalf("bare line: %v", empty)
 	}
 }
+
+func TestAccessLogRecordsVINOnClose(t *testing.T) {
+	var buf bytes.Buffer
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	h = AccessLog(slog.New(slog.NewJSONHandler(&buf, nil)), h)
+	check(t, h, post("/close", nil, c), http.StatusSeeOther)
+	if line := logged(t, &buf)[0]; line["vin"] != testVIN {
+		t.Fatalf("close line: %v", line)
+	}
+}
