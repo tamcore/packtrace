@@ -26,7 +26,7 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 | `CellHigh`, `CellLow`, `CellVoltage` | V | Extremes and numbered groups |
 | `Temperature` | °C | Numbered sensors |
 
-- **Units** set the scale. `Wh`, `mV` and `°F` convert to the canonical unit. Ah never converts to kWh, because that needs a validated voltage. Reports do not show Ah readings yet.
+- **Units** set the scale. `Wh`, `mV` and `°F` convert to the canonical unit. Ah never converts to kWh, because that needs a validated voltage. Ah counters appear only in the [charge cross-check](analysis.md#charge-cross-check). No shipped mapping has them.
 - **Sign** is `Same` or `Opposite` for each signal, never for a whole platform. `Unverified` is possible only for `SecondCurrent`. If the sign of another signal is unknown, leave the signal out.
 - **SoC definition:** choose the signal by what the channel means, not by its label. If the meaning is unknown, leave the channel out.
 - **Missing signals** stay missing. Every signal is optional, and a signal without an entry or without a reading has no value. It never becomes zero.

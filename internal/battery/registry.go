@@ -101,6 +101,15 @@ func (p *profile) spans() [2]span {
 	return [2]span{{CellVoltage, "cell groups", p.cells}, {Temperature, "temperature sensors", p.temps}}
 }
 
+// reads reports whether the mapping has a source for every signal.
+func (p *profile) reads(signals ...Signal) bool {
+	found := map[Signal]bool{}
+	for _, r := range p.rules {
+		found[r.signal] = true
+	}
+	return !slices.ContainsFunc(signals, func(s Signal) bool { return !found[s] })
+}
+
 // beyond reports a numbered channel above the declared count.
 func (p *profile) beyond(s Signal) bool {
 	for _, n := range p.spans() {

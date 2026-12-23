@@ -1,0 +1,778 @@
+SECONDS;PID;VALUE;UNITS
+0;[8C.BMS] State of charge Display;100.0;%
+0;[8C.BMS] State of charge BMS;96.0;%
+0;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+0;[8C.BMS] Total accumulated discharge (kWh);-1000.000;kWh
+0;[8C.BMS] Odometer;10000;km
+0;[8C.BMS] DC Battery voltage;400.0;V
+0;[8C.BMS] DC Battery Current;100.0;A
+60;[8C.BMS] State of charge Display;99.0;%
+60;[8C.BMS] State of charge BMS;95.1;%
+60;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+60;[8C.BMS] Total accumulated discharge (kWh);-1000.667;kWh
+60;[8C.BMS] Odometer;10001;km
+60;[8C.BMS] DC Battery voltage;400.0;V
+60;[8C.BMS] DC Battery Current;100.0;A
+120;[8C.BMS] State of charge Display;98.0;%
+120;[8C.BMS] State of charge BMS;94.2;%
+120;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+120;[8C.BMS] Total accumulated discharge (kWh);-1001.333;kWh
+120;[8C.BMS] Odometer;10002;km
+120;[8C.BMS] DC Battery voltage;400.0;V
+120;[8C.BMS] DC Battery Current;100.0;A
+180;[8C.BMS] State of charge Display;97.0;%
+180;[8C.BMS] State of charge BMS;93.3;%
+180;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+180;[8C.BMS] Total accumulated discharge (kWh);-1002.000;kWh
+180;[8C.BMS] Odometer;10003;km
+180;[8C.BMS] DC Battery voltage;400.0;V
+180;[8C.BMS] DC Battery Current;100.0;A
+240;[8C.BMS] State of charge Display;96.0;%
+240;[8C.BMS] State of charge BMS;92.4;%
+240;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+240;[8C.BMS] Total accumulated discharge (kWh);-1002.667;kWh
+240;[8C.BMS] Odometer;10004;km
+240;[8C.BMS] DC Battery voltage;400.0;V
+240;[8C.BMS] DC Battery Current;100.0;A
+300;[8C.BMS] State of charge Display;95.0;%
+300;[8C.BMS] State of charge BMS;91.5;%
+300;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+300;[8C.BMS] Total accumulated discharge (kWh);-1003.333;kWh
+300;[8C.BMS] Odometer;10005;km
+300;[8C.BMS] DC Battery voltage;400.0;V
+300;[8C.BMS] DC Battery Current;100.0;A
+360;[8C.BMS] State of charge Display;94.0;%
+360;[8C.BMS] State of charge BMS;90.6;%
+360;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+360;[8C.BMS] Total accumulated discharge (kWh);-1004.000;kWh
+360;[8C.BMS] Odometer;10006;km
+360;[8C.BMS] DC Battery voltage;400.0;V
+360;[8C.BMS] DC Battery Current;100.0;A
+420;[8C.BMS] State of charge Display;93.0;%
+420;[8C.BMS] State of charge BMS;89.7;%
+420;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+420;[8C.BMS] Total accumulated discharge (kWh);-1004.667;kWh
+420;[8C.BMS] Odometer;10007;km
+420;[8C.BMS] DC Battery voltage;400.0;V
+420;[8C.BMS] DC Battery Current;100.0;A
+480;[8C.BMS] State of charge Display;92.0;%
+480;[8C.BMS] State of charge BMS;88.8;%
+480;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+480;[8C.BMS] Total accumulated discharge (kWh);-1005.333;kWh
+480;[8C.BMS] Odometer;10008;km
+480;[8C.BMS] DC Battery voltage;400.0;V
+480;[8C.BMS] DC Battery Current;100.0;A
+540;[8C.BMS] State of charge Display;91.0;%
+540;[8C.BMS] State of charge BMS;87.9;%
+540;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+540;[8C.BMS] Total accumulated discharge (kWh);-1006.000;kWh
+540;[8C.BMS] Odometer;10009;km
+540;[8C.BMS] DC Battery voltage;400.0;V
+540;[8C.BMS] DC Battery Current;100.0;A
+600;[8C.BMS] State of charge Display;90.0;%
+600;[8C.BMS] State of charge BMS;87.0;%
+600;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+600;[8C.BMS] Total accumulated discharge (kWh);-1006.667;kWh
+600;[8C.BMS] Odometer;10010;km
+600;[8C.BMS] DC Battery voltage;400.0;V
+600;[8C.BMS] DC Battery Current;100.0;A
+660;[8C.BMS] State of charge Display;90.0;%
+660;[8C.BMS] State of charge BMS;87.0;%
+660;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+660;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+660;[8C.BMS] Odometer;10010;km
+660;[8C.BMS] DC Battery voltage;400.0;V
+660;[8C.BMS] DC Battery Current;0.0;A
+720;[8C.BMS] State of charge Display;90.0;%
+720;[8C.BMS] State of charge BMS;87.0;%
+720;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+720;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+720;[8C.BMS] Odometer;10010;km
+720;[8C.BMS] DC Battery voltage;400.0;V
+720;[8C.BMS] DC Battery Current;0.0;A
+780;[8C.BMS] State of charge Display;90.0;%
+780;[8C.BMS] State of charge BMS;87.0;%
+780;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+780;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+780;[8C.BMS] Odometer;10010;km
+780;[8C.BMS] DC Battery voltage;400.0;V
+780;[8C.BMS] DC Battery Current;0.0;A
+840;[8C.BMS] State of charge Display;90.0;%
+840;[8C.BMS] State of charge BMS;87.0;%
+840;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+840;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+840;[8C.BMS] Odometer;10010;km
+840;[8C.BMS] DC Battery voltage;400.0;V
+840;[8C.BMS] DC Battery Current;0.0;A
+900;[8C.BMS] State of charge Display;90.0;%
+900;[8C.BMS] State of charge BMS;87.0;%
+900;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+900;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+900;[8C.BMS] Odometer;10010;km
+900;[8C.BMS] DC Battery voltage;400.0;V
+900;[8C.BMS] DC Battery Current;0.0;A
+960;[8C.BMS] State of charge Display;90.0;%
+960;[8C.BMS] State of charge BMS;87.0;%
+960;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+960;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+960;[8C.BMS] Odometer;10010;km
+960;[8C.BMS] DC Battery voltage;400.0;V
+960;[8C.BMS] DC Battery Current;0.0;A
+1020;[8C.BMS] State of charge Display;90.0;%
+1020;[8C.BMS] State of charge BMS;87.0;%
+1020;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1020;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1020;[8C.BMS] Odometer;10010;km
+1020;[8C.BMS] DC Battery voltage;400.0;V
+1020;[8C.BMS] DC Battery Current;0.0;A
+1080;[8C.BMS] State of charge Display;90.0;%
+1080;[8C.BMS] State of charge BMS;87.0;%
+1080;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1080;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1080;[8C.BMS] Odometer;10010;km
+1080;[8C.BMS] DC Battery voltage;400.0;V
+1080;[8C.BMS] DC Battery Current;0.0;A
+1140;[8C.BMS] State of charge Display;90.0;%
+1140;[8C.BMS] State of charge BMS;87.0;%
+1140;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1140;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1140;[8C.BMS] Odometer;10010;km
+1140;[8C.BMS] DC Battery voltage;400.0;V
+1140;[8C.BMS] DC Battery Current;0.0;A
+1200;[8C.BMS] State of charge Display;90.0;%
+1200;[8C.BMS] State of charge BMS;87.0;%
+1200;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1200;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1200;[8C.BMS] Odometer;10010;km
+1200;[8C.BMS] DC Battery voltage;400.0;V
+1200;[8C.BMS] DC Battery Current;0.0;A
+1260;[8C.BMS] State of charge Display;90.0;%
+1260;[8C.BMS] State of charge BMS;87.0;%
+1260;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1260;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1260;[8C.BMS] Odometer;10010;km
+1260;[8C.BMS] DC Battery voltage;400.0;V
+1260;[8C.BMS] DC Battery Current;0.0;A
+1320;[8C.BMS] State of charge Display;90.0;%
+1320;[8C.BMS] State of charge BMS;87.0;%
+1320;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1320;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1320;[8C.BMS] Odometer;10010;km
+1320;[8C.BMS] DC Battery voltage;400.0;V
+1320;[8C.BMS] DC Battery Current;0.0;A
+1380;[8C.BMS] State of charge Display;90.0;%
+1380;[8C.BMS] State of charge BMS;87.0;%
+1380;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1380;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1380;[8C.BMS] Odometer;10010;km
+1380;[8C.BMS] DC Battery voltage;400.0;V
+1380;[8C.BMS] DC Battery Current;0.0;A
+1440;[8C.BMS] State of charge Display;90.0;%
+1440;[8C.BMS] State of charge BMS;87.0;%
+1440;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1440;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1440;[8C.BMS] Odometer;10010;km
+1440;[8C.BMS] DC Battery voltage;400.0;V
+1440;[8C.BMS] DC Battery Current;0.0;A
+1500;[8C.BMS] State of charge Display;90.0;%
+1500;[8C.BMS] State of charge BMS;87.0;%
+1500;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1500;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1500;[8C.BMS] Odometer;10010;km
+1500;[8C.BMS] DC Battery voltage;400.0;V
+1500;[8C.BMS] DC Battery Current;0.0;A
+1560;[8C.BMS] State of charge Display;90.0;%
+1560;[8C.BMS] State of charge BMS;87.0;%
+1560;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1560;[8C.BMS] Total accumulated discharge (kWh);-1007.000;kWh
+1560;[8C.BMS] Odometer;10010;km
+1560;[8C.BMS] DC Battery voltage;400.0;V
+1560;[8C.BMS] DC Battery Current;0.0;A
+1620;[8C.BMS] State of charge Display;89.0;%
+1620;[8C.BMS] State of charge BMS;86.2;%
+1620;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1620;[8C.BMS] Total accumulated discharge (kWh);-1007.333;kWh
+1620;[8C.BMS] Odometer;10011;km
+1620;[8C.BMS] DC Battery voltage;400.0;V
+1620;[8C.BMS] DC Battery Current;100.0;A
+1680;[8C.BMS] State of charge Display;88.1;%
+1680;[8C.BMS] State of charge BMS;85.5;%
+1680;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1680;[8C.BMS] Total accumulated discharge (kWh);-1008.000;kWh
+1680;[8C.BMS] Odometer;10012;km
+1680;[8C.BMS] DC Battery voltage;400.0;V
+1680;[8C.BMS] DC Battery Current;100.0;A
+1740;[8C.BMS] State of charge Display;87.1;%
+1740;[8C.BMS] State of charge BMS;84.8;%
+1740;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1740;[8C.BMS] Total accumulated discharge (kWh);-1008.667;kWh
+1740;[8C.BMS] Odometer;10013;km
+1740;[8C.BMS] DC Battery voltage;400.0;V
+1740;[8C.BMS] DC Battery Current;100.0;A
+1800;[8C.BMS] State of charge Display;86.2;%
+1800;[8C.BMS] State of charge BMS;84.0;%
+1800;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1800;[8C.BMS] Total accumulated discharge (kWh);-1009.333;kWh
+1800;[8C.BMS] Odometer;10014;km
+1800;[8C.BMS] DC Battery voltage;400.0;V
+1800;[8C.BMS] DC Battery Current;100.0;A
+1860;[8C.BMS] State of charge Display;85.2;%
+1860;[8C.BMS] State of charge BMS;83.2;%
+1860;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1860;[8C.BMS] Total accumulated discharge (kWh);-1010.000;kWh
+1860;[8C.BMS] Odometer;10015;km
+1860;[8C.BMS] DC Battery voltage;400.0;V
+1860;[8C.BMS] DC Battery Current;100.0;A
+1920;[8C.BMS] State of charge Display;84.3;%
+1920;[8C.BMS] State of charge BMS;82.5;%
+1920;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1920;[8C.BMS] Total accumulated discharge (kWh);-1010.667;kWh
+1920;[8C.BMS] Odometer;10016;km
+1920;[8C.BMS] DC Battery voltage;400.0;V
+1920;[8C.BMS] DC Battery Current;100.0;A
+1980;[8C.BMS] State of charge Display;83.3;%
+1980;[8C.BMS] State of charge BMS;81.8;%
+1980;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+1980;[8C.BMS] Total accumulated discharge (kWh);-1011.333;kWh
+1980;[8C.BMS] Odometer;10017;km
+1980;[8C.BMS] DC Battery voltage;400.0;V
+1980;[8C.BMS] DC Battery Current;100.0;A
+2040;[8C.BMS] State of charge Display;82.4;%
+2040;[8C.BMS] State of charge BMS;81.0;%
+2040;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2040;[8C.BMS] Total accumulated discharge (kWh);-1012.000;kWh
+2040;[8C.BMS] Odometer;10018;km
+2040;[8C.BMS] DC Battery voltage;400.0;V
+2040;[8C.BMS] DC Battery Current;100.0;A
+2100;[8C.BMS] State of charge Display;81.4;%
+2100;[8C.BMS] State of charge BMS;80.2;%
+2100;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2100;[8C.BMS] Total accumulated discharge (kWh);-1012.667;kWh
+2100;[8C.BMS] Odometer;10019;km
+2100;[8C.BMS] DC Battery voltage;400.0;V
+2100;[8C.BMS] DC Battery Current;100.0;A
+2160;[8C.BMS] State of charge Display;80.5;%
+2160;[8C.BMS] State of charge BMS;79.5;%
+2160;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2160;[8C.BMS] Total accumulated discharge (kWh);-1013.333;kWh
+2160;[8C.BMS] Odometer;10020;km
+2160;[8C.BMS] DC Battery voltage;400.0;V
+2160;[8C.BMS] DC Battery Current;100.0;A
+2220;[8C.BMS] State of charge Display;79.5;%
+2220;[8C.BMS] State of charge BMS;78.8;%
+2220;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2220;[8C.BMS] Total accumulated discharge (kWh);-1014.000;kWh
+2220;[8C.BMS] Odometer;10021;km
+2220;[8C.BMS] DC Battery voltage;400.0;V
+2220;[8C.BMS] DC Battery Current;100.0;A
+2280;[8C.BMS] State of charge Display;78.6;%
+2280;[8C.BMS] State of charge BMS;78.0;%
+2280;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2280;[8C.BMS] Total accumulated discharge (kWh);-1014.667;kWh
+2280;[8C.BMS] Odometer;10022;km
+2280;[8C.BMS] DC Battery voltage;400.0;V
+2280;[8C.BMS] DC Battery Current;100.0;A
+2340;[8C.BMS] State of charge Display;77.6;%
+2340;[8C.BMS] State of charge BMS;77.2;%
+2340;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2340;[8C.BMS] Total accumulated discharge (kWh);-1015.333;kWh
+2340;[8C.BMS] Odometer;10023;km
+2340;[8C.BMS] DC Battery voltage;400.0;V
+2340;[8C.BMS] DC Battery Current;100.0;A
+2400;[8C.BMS] State of charge Display;76.7;%
+2400;[8C.BMS] State of charge BMS;76.5;%
+2400;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2400;[8C.BMS] Total accumulated discharge (kWh);-1016.000;kWh
+2400;[8C.BMS] Odometer;10024;km
+2400;[8C.BMS] DC Battery voltage;400.0;V
+2400;[8C.BMS] DC Battery Current;100.0;A
+2460;[8C.BMS] State of charge Display;75.7;%
+2460;[8C.BMS] State of charge BMS;75.8;%
+2460;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2460;[8C.BMS] Total accumulated discharge (kWh);-1016.667;kWh
+2460;[8C.BMS] Odometer;10025;km
+2460;[8C.BMS] DC Battery voltage;400.0;V
+2460;[8C.BMS] DC Battery Current;100.0;A
+2520;[8C.BMS] State of charge Display;74.8;%
+2520;[8C.BMS] State of charge BMS;75.0;%
+2520;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2520;[8C.BMS] Total accumulated discharge (kWh);-1017.333;kWh
+2520;[8C.BMS] Odometer;10026;km
+2520;[8C.BMS] DC Battery voltage;400.0;V
+2520;[8C.BMS] DC Battery Current;100.0;A
+2580;[8C.BMS] State of charge Display;73.8;%
+2580;[8C.BMS] State of charge BMS;74.2;%
+2580;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2580;[8C.BMS] Total accumulated discharge (kWh);-1018.000;kWh
+2580;[8C.BMS] Odometer;10027;km
+2580;[8C.BMS] DC Battery voltage;400.0;V
+2580;[8C.BMS] DC Battery Current;100.0;A
+2640;[8C.BMS] State of charge Display;72.9;%
+2640;[8C.BMS] State of charge BMS;73.5;%
+2640;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2640;[8C.BMS] Total accumulated discharge (kWh);-1018.667;kWh
+2640;[8C.BMS] Odometer;10028;km
+2640;[8C.BMS] DC Battery voltage;400.0;V
+2640;[8C.BMS] DC Battery Current;100.0;A
+2700;[8C.BMS] State of charge Display;71.9;%
+2700;[8C.BMS] State of charge BMS;72.8;%
+2700;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2700;[8C.BMS] Total accumulated discharge (kWh);-1019.333;kWh
+2700;[8C.BMS] Odometer;10029;km
+2700;[8C.BMS] DC Battery voltage;400.0;V
+2700;[8C.BMS] DC Battery Current;100.0;A
+2760;[8C.BMS] State of charge Display;71.0;%
+2760;[8C.BMS] State of charge BMS;72.0;%
+2760;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2760;[8C.BMS] Total accumulated discharge (kWh);-1020.000;kWh
+2760;[8C.BMS] Odometer;10030;km
+2760;[8C.BMS] DC Battery voltage;400.0;V
+2760;[8C.BMS] DC Battery Current;100.0;A
+2820;[8C.BMS] State of charge Display;70.0;%
+2820;[8C.BMS] State of charge BMS;71.2;%
+2820;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2820;[8C.BMS] Total accumulated discharge (kWh);-1020.667;kWh
+2820;[8C.BMS] Odometer;10031;km
+2820;[8C.BMS] DC Battery voltage;400.0;V
+2820;[8C.BMS] DC Battery Current;100.0;A
+2880;[8C.BMS] State of charge Display;69.0;%
+2880;[8C.BMS] State of charge BMS;70.5;%
+2880;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2880;[8C.BMS] Total accumulated discharge (kWh);-1021.333;kWh
+2880;[8C.BMS] Odometer;10032;km
+2880;[8C.BMS] DC Battery voltage;400.0;V
+2880;[8C.BMS] DC Battery Current;100.0;A
+2940;[8C.BMS] State of charge Display;68.1;%
+2940;[8C.BMS] State of charge BMS;69.8;%
+2940;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+2940;[8C.BMS] Total accumulated discharge (kWh);-1022.000;kWh
+2940;[8C.BMS] Odometer;10033;km
+2940;[8C.BMS] DC Battery voltage;400.0;V
+2940;[8C.BMS] DC Battery Current;100.0;A
+3000;[8C.BMS] State of charge Display;67.1;%
+3000;[8C.BMS] State of charge BMS;69.0;%
+3000;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3000;[8C.BMS] Total accumulated discharge (kWh);-1022.667;kWh
+3000;[8C.BMS] Odometer;10034;km
+3000;[8C.BMS] DC Battery voltage;400.0;V
+3000;[8C.BMS] DC Battery Current;100.0;A
+3060;[8C.BMS] State of charge Display;66.2;%
+3060;[8C.BMS] State of charge BMS;68.2;%
+3060;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3060;[8C.BMS] Total accumulated discharge (kWh);-1023.333;kWh
+3060;[8C.BMS] Odometer;10035;km
+3060;[8C.BMS] DC Battery voltage;400.0;V
+3060;[8C.BMS] DC Battery Current;100.0;A
+3120;[8C.BMS] State of charge Display;65.2;%
+3120;[8C.BMS] State of charge BMS;67.5;%
+3120;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3120;[8C.BMS] Total accumulated discharge (kWh);-1024.000;kWh
+3120;[8C.BMS] Odometer;10036;km
+3120;[8C.BMS] DC Battery voltage;400.0;V
+3120;[8C.BMS] DC Battery Current;100.0;A
+3180;[8C.BMS] State of charge Display;64.3;%
+3180;[8C.BMS] State of charge BMS;66.8;%
+3180;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3180;[8C.BMS] Total accumulated discharge (kWh);-1024.667;kWh
+3180;[8C.BMS] Odometer;10037;km
+3180;[8C.BMS] DC Battery voltage;400.0;V
+3180;[8C.BMS] DC Battery Current;100.0;A
+3240;[8C.BMS] State of charge Display;63.3;%
+3240;[8C.BMS] State of charge BMS;66.0;%
+3240;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3240;[8C.BMS] Total accumulated discharge (kWh);-1025.333;kWh
+3240;[8C.BMS] Odometer;10038;km
+3240;[8C.BMS] DC Battery voltage;400.0;V
+3240;[8C.BMS] DC Battery Current;100.0;A
+3300;[8C.BMS] State of charge Display;62.4;%
+3300;[8C.BMS] State of charge BMS;65.2;%
+3300;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3300;[8C.BMS] Total accumulated discharge (kWh);-1026.000;kWh
+3300;[8C.BMS] Odometer;10039;km
+3300;[8C.BMS] DC Battery voltage;400.0;V
+3300;[8C.BMS] DC Battery Current;100.0;A
+3360;[8C.BMS] State of charge Display;61.4;%
+3360;[8C.BMS] State of charge BMS;64.5;%
+3360;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3360;[8C.BMS] Total accumulated discharge (kWh);-1026.667;kWh
+3360;[8C.BMS] Odometer;10040;km
+3360;[8C.BMS] DC Battery voltage;400.0;V
+3360;[8C.BMS] DC Battery Current;100.0;A
+3420;[8C.BMS] State of charge Display;60.5;%
+3420;[8C.BMS] State of charge BMS;63.8;%
+3420;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3420;[8C.BMS] Total accumulated discharge (kWh);-1027.333;kWh
+3420;[8C.BMS] Odometer;10041;km
+3420;[8C.BMS] DC Battery voltage;400.0;V
+3420;[8C.BMS] DC Battery Current;100.0;A
+3480;[8C.BMS] State of charge Display;59.5;%
+3480;[8C.BMS] State of charge BMS;63.0;%
+3480;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3480;[8C.BMS] Total accumulated discharge (kWh);-1028.000;kWh
+3480;[8C.BMS] Odometer;10042;km
+3480;[8C.BMS] DC Battery voltage;400.0;V
+3480;[8C.BMS] DC Battery Current;100.0;A
+3540;[8C.BMS] State of charge Display;58.6;%
+3540;[8C.BMS] State of charge BMS;62.2;%
+3540;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3540;[8C.BMS] Total accumulated discharge (kWh);-1028.667;kWh
+3540;[8C.BMS] Odometer;10043;km
+3540;[8C.BMS] DC Battery voltage;400.0;V
+3540;[8C.BMS] DC Battery Current;100.0;A
+3600;[8C.BMS] State of charge Display;57.6;%
+3600;[8C.BMS] State of charge BMS;61.5;%
+3600;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3600;[8C.BMS] Total accumulated discharge (kWh);-1029.333;kWh
+3600;[8C.BMS] Odometer;10044;km
+3600;[8C.BMS] DC Battery voltage;400.0;V
+3600;[8C.BMS] DC Battery Current;100.0;A
+3660;[8C.BMS] State of charge Display;56.7;%
+3660;[8C.BMS] State of charge BMS;60.8;%
+3660;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3660;[8C.BMS] Total accumulated discharge (kWh);-1030.000;kWh
+3660;[8C.BMS] Odometer;10045;km
+3660;[8C.BMS] DC Battery voltage;400.0;V
+3660;[8C.BMS] DC Battery Current;100.0;A
+3720;[8C.BMS] State of charge Display;55.7;%
+3720;[8C.BMS] State of charge BMS;60.0;%
+3720;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3720;[8C.BMS] Total accumulated discharge (kWh);-1030.667;kWh
+3720;[8C.BMS] Odometer;10046;km
+3720;[8C.BMS] DC Battery voltage;400.0;V
+3720;[8C.BMS] DC Battery Current;100.0;A
+3780;[8C.BMS] State of charge Display;54.8;%
+3780;[8C.BMS] State of charge BMS;59.2;%
+3780;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3780;[8C.BMS] Total accumulated discharge (kWh);-1031.333;kWh
+3780;[8C.BMS] Odometer;10047;km
+3780;[8C.BMS] DC Battery voltage;400.0;V
+3780;[8C.BMS] DC Battery Current;100.0;A
+3840;[8C.BMS] State of charge Display;53.8;%
+3840;[8C.BMS] State of charge BMS;58.5;%
+3840;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3840;[8C.BMS] Total accumulated discharge (kWh);-1032.000;kWh
+3840;[8C.BMS] Odometer;10048;km
+3840;[8C.BMS] DC Battery voltage;400.0;V
+3840;[8C.BMS] DC Battery Current;100.0;A
+3900;[8C.BMS] State of charge Display;52.9;%
+3900;[8C.BMS] State of charge BMS;57.8;%
+3900;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3900;[8C.BMS] Total accumulated discharge (kWh);-1032.667;kWh
+3900;[8C.BMS] Odometer;10049;km
+3900;[8C.BMS] DC Battery voltage;400.0;V
+3900;[8C.BMS] DC Battery Current;100.0;A
+3960;[8C.BMS] State of charge Display;51.9;%
+3960;[8C.BMS] State of charge BMS;57.0;%
+3960;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+3960;[8C.BMS] Total accumulated discharge (kWh);-1033.333;kWh
+3960;[8C.BMS] Odometer;10050;km
+3960;[8C.BMS] DC Battery voltage;400.0;V
+3960;[8C.BMS] DC Battery Current;100.0;A
+4020;[8C.BMS] State of charge Display;51.0;%
+4020;[8C.BMS] State of charge BMS;56.2;%
+4020;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4020;[8C.BMS] Total accumulated discharge (kWh);-1034.000;kWh
+4020;[8C.BMS] Odometer;10051;km
+4020;[8C.BMS] DC Battery voltage;400.0;V
+4020;[8C.BMS] DC Battery Current;100.0;A
+4080;[8C.BMS] State of charge Display;50.0;%
+4080;[8C.BMS] State of charge BMS;55.5;%
+4080;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4080;[8C.BMS] Total accumulated discharge (kWh);-1034.667;kWh
+4080;[8C.BMS] Odometer;10052;km
+4080;[8C.BMS] DC Battery voltage;400.0;V
+4080;[8C.BMS] DC Battery Current;100.0;A
+4140;[8C.BMS] State of charge Display;49.0;%
+4140;[8C.BMS] State of charge BMS;54.8;%
+4140;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4140;[8C.BMS] Total accumulated discharge (kWh);-1035.333;kWh
+4140;[8C.BMS] Odometer;10053;km
+4140;[8C.BMS] DC Battery voltage;400.0;V
+4140;[8C.BMS] DC Battery Current;100.0;A
+4200;[8C.BMS] State of charge Display;48.1;%
+4200;[8C.BMS] State of charge BMS;54.0;%
+4200;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4200;[8C.BMS] Total accumulated discharge (kWh);-1036.000;kWh
+4200;[8C.BMS] Odometer;10054;km
+4200;[8C.BMS] DC Battery voltage;400.0;V
+4200;[8C.BMS] DC Battery Current;100.0;A
+4260;[8C.BMS] State of charge Display;47.1;%
+4260;[8C.BMS] State of charge BMS;53.2;%
+4260;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4260;[8C.BMS] Total accumulated discharge (kWh);-1036.667;kWh
+4260;[8C.BMS] Odometer;10055;km
+4260;[8C.BMS] DC Battery voltage;400.0;V
+4260;[8C.BMS] DC Battery Current;100.0;A
+4320;[8C.BMS] State of charge Display;46.2;%
+4320;[8C.BMS] State of charge BMS;52.5;%
+4320;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4320;[8C.BMS] Total accumulated discharge (kWh);-1037.333;kWh
+4320;[8C.BMS] Odometer;10056;km
+4320;[8C.BMS] DC Battery voltage;400.0;V
+4320;[8C.BMS] DC Battery Current;100.0;A
+4380;[8C.BMS] State of charge Display;45.2;%
+4380;[8C.BMS] State of charge BMS;51.8;%
+4380;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4380;[8C.BMS] Total accumulated discharge (kWh);-1038.000;kWh
+4380;[8C.BMS] Odometer;10057;km
+4380;[8C.BMS] DC Battery voltage;400.0;V
+4380;[8C.BMS] DC Battery Current;100.0;A
+4440;[8C.BMS] State of charge Display;44.3;%
+4440;[8C.BMS] State of charge BMS;51.0;%
+4440;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4440;[8C.BMS] Total accumulated discharge (kWh);-1038.667;kWh
+4440;[8C.BMS] Odometer;10058;km
+4440;[8C.BMS] DC Battery voltage;400.0;V
+4440;[8C.BMS] DC Battery Current;100.0;A
+4500;[8C.BMS] State of charge Display;43.3;%
+4500;[8C.BMS] State of charge BMS;50.2;%
+4500;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4500;[8C.BMS] Total accumulated discharge (kWh);-1039.333;kWh
+4500;[8C.BMS] Odometer;10059;km
+4500;[8C.BMS] DC Battery voltage;400.0;V
+4500;[8C.BMS] DC Battery Current;100.0;A
+4560;[8C.BMS] State of charge Display;42.4;%
+4560;[8C.BMS] State of charge BMS;49.5;%
+4560;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4560;[8C.BMS] Total accumulated discharge (kWh);-1040.000;kWh
+4560;[8C.BMS] Odometer;10060;km
+4560;[8C.BMS] DC Battery voltage;400.0;V
+4560;[8C.BMS] DC Battery Current;100.0;A
+4620;[8C.BMS] State of charge Display;41.4;%
+4620;[8C.BMS] State of charge BMS;48.8;%
+4620;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4620;[8C.BMS] Total accumulated discharge (kWh);-1040.667;kWh
+4620;[8C.BMS] Odometer;10061;km
+4620;[8C.BMS] DC Battery voltage;400.0;V
+4620;[8C.BMS] DC Battery Current;100.0;A
+4680;[8C.BMS] State of charge Display;40.5;%
+4680;[8C.BMS] State of charge BMS;48.0;%
+4680;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4680;[8C.BMS] Total accumulated discharge (kWh);-1041.333;kWh
+4680;[8C.BMS] Odometer;10062;km
+4680;[8C.BMS] DC Battery voltage;400.0;V
+4680;[8C.BMS] DC Battery Current;100.0;A
+4740;[8C.BMS] State of charge Display;39.5;%
+4740;[8C.BMS] State of charge BMS;47.2;%
+4740;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4740;[8C.BMS] Total accumulated discharge (kWh);-1042.000;kWh
+4740;[8C.BMS] Odometer;10063;km
+4740;[8C.BMS] DC Battery voltage;400.0;V
+4740;[8C.BMS] DC Battery Current;100.0;A
+4800;[8C.BMS] State of charge Display;38.6;%
+4800;[8C.BMS] State of charge BMS;46.5;%
+4800;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4800;[8C.BMS] Total accumulated discharge (kWh);-1042.667;kWh
+4800;[8C.BMS] Odometer;10064;km
+4800;[8C.BMS] DC Battery voltage;400.0;V
+4800;[8C.BMS] DC Battery Current;100.0;A
+4860;[8C.BMS] State of charge Display;37.6;%
+4860;[8C.BMS] State of charge BMS;45.8;%
+4860;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4860;[8C.BMS] Total accumulated discharge (kWh);-1043.333;kWh
+4860;[8C.BMS] Odometer;10065;km
+4860;[8C.BMS] DC Battery voltage;400.0;V
+4860;[8C.BMS] DC Battery Current;100.0;A
+4920;[8C.BMS] State of charge Display;36.7;%
+4920;[8C.BMS] State of charge BMS;45.0;%
+4920;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4920;[8C.BMS] Total accumulated discharge (kWh);-1044.000;kWh
+4920;[8C.BMS] Odometer;10066;km
+4920;[8C.BMS] DC Battery voltage;400.0;V
+4920;[8C.BMS] DC Battery Current;100.0;A
+4980;[8C.BMS] State of charge Display;35.7;%
+4980;[8C.BMS] State of charge BMS;44.2;%
+4980;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+4980;[8C.BMS] Total accumulated discharge (kWh);-1044.667;kWh
+4980;[8C.BMS] Odometer;10067;km
+4980;[8C.BMS] DC Battery voltage;400.0;V
+4980;[8C.BMS] DC Battery Current;100.0;A
+5040;[8C.BMS] State of charge Display;34.8;%
+5040;[8C.BMS] State of charge BMS;43.5;%
+5040;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5040;[8C.BMS] Total accumulated discharge (kWh);-1045.333;kWh
+5040;[8C.BMS] Odometer;10068;km
+5040;[8C.BMS] DC Battery voltage;400.0;V
+5040;[8C.BMS] DC Battery Current;100.0;A
+5100;[8C.BMS] State of charge Display;33.8;%
+5100;[8C.BMS] State of charge BMS;42.8;%
+5100;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5100;[8C.BMS] Total accumulated discharge (kWh);-1046.000;kWh
+5100;[8C.BMS] Odometer;10069;km
+5100;[8C.BMS] DC Battery voltage;400.0;V
+5100;[8C.BMS] DC Battery Current;100.0;A
+5160;[8C.BMS] State of charge Display;32.9;%
+5160;[8C.BMS] State of charge BMS;42.0;%
+5160;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5160;[8C.BMS] Total accumulated discharge (kWh);-1046.667;kWh
+5160;[8C.BMS] Odometer;10070;km
+5160;[8C.BMS] DC Battery voltage;400.0;V
+5160;[8C.BMS] DC Battery Current;100.0;A
+5220;[8C.BMS] State of charge Display;31.9;%
+5220;[8C.BMS] State of charge BMS;41.2;%
+5220;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5220;[8C.BMS] Total accumulated discharge (kWh);-1047.333;kWh
+5220;[8C.BMS] Odometer;10071;km
+5220;[8C.BMS] DC Battery voltage;400.0;V
+5220;[8C.BMS] DC Battery Current;100.0;A
+5280;[8C.BMS] State of charge Display;31.0;%
+5280;[8C.BMS] State of charge BMS;40.5;%
+5280;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5280;[8C.BMS] Total accumulated discharge (kWh);-1048.000;kWh
+5280;[8C.BMS] Odometer;10072;km
+5280;[8C.BMS] DC Battery voltage;400.0;V
+5280;[8C.BMS] DC Battery Current;100.0;A
+5340;[8C.BMS] State of charge Display;30.0;%
+5340;[8C.BMS] State of charge BMS;39.8;%
+5340;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5340;[8C.BMS] Total accumulated discharge (kWh);-1048.667;kWh
+5340;[8C.BMS] Odometer;10073;km
+5340;[8C.BMS] DC Battery voltage;400.0;V
+5340;[8C.BMS] DC Battery Current;100.0;A
+5400;[8C.BMS] State of charge Display;29.0;%
+5400;[8C.BMS] State of charge BMS;39.0;%
+5400;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5400;[8C.BMS] Total accumulated discharge (kWh);-1049.333;kWh
+5400;[8C.BMS] Odometer;10074;km
+5400;[8C.BMS] DC Battery voltage;400.0;V
+5400;[8C.BMS] DC Battery Current;100.0;A
+5460;[8C.BMS] State of charge Display;28.1;%
+5460;[8C.BMS] State of charge BMS;38.2;%
+5460;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5460;[8C.BMS] Total accumulated discharge (kWh);-1050.000;kWh
+5460;[8C.BMS] Odometer;10075;km
+5460;[8C.BMS] DC Battery voltage;400.0;V
+5460;[8C.BMS] DC Battery Current;100.0;A
+5520;[8C.BMS] State of charge Display;27.1;%
+5520;[8C.BMS] State of charge BMS;37.5;%
+5520;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5520;[8C.BMS] Total accumulated discharge (kWh);-1050.667;kWh
+5520;[8C.BMS] Odometer;10076;km
+5520;[8C.BMS] DC Battery voltage;400.0;V
+5520;[8C.BMS] DC Battery Current;100.0;A
+5580;[8C.BMS] State of charge Display;26.2;%
+5580;[8C.BMS] State of charge BMS;36.8;%
+5580;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5580;[8C.BMS] Total accumulated discharge (kWh);-1051.333;kWh
+5580;[8C.BMS] Odometer;10077;km
+5580;[8C.BMS] DC Battery voltage;400.0;V
+5580;[8C.BMS] DC Battery Current;100.0;A
+5640;[8C.BMS] State of charge Display;25.2;%
+5640;[8C.BMS] State of charge BMS;36.0;%
+5640;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5640;[8C.BMS] Total accumulated discharge (kWh);-1052.000;kWh
+5640;[8C.BMS] Odometer;10078;km
+5640;[8C.BMS] DC Battery voltage;400.0;V
+5640;[8C.BMS] DC Battery Current;100.0;A
+5700;[8C.BMS] State of charge Display;24.3;%
+5700;[8C.BMS] State of charge BMS;35.2;%
+5700;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5700;[8C.BMS] Total accumulated discharge (kWh);-1052.667;kWh
+5700;[8C.BMS] Odometer;10079;km
+5700;[8C.BMS] DC Battery voltage;400.0;V
+5700;[8C.BMS] DC Battery Current;100.0;A
+5760;[8C.BMS] State of charge Display;23.3;%
+5760;[8C.BMS] State of charge BMS;34.5;%
+5760;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5760;[8C.BMS] Total accumulated discharge (kWh);-1053.333;kWh
+5760;[8C.BMS] Odometer;10080;km
+5760;[8C.BMS] DC Battery voltage;400.0;V
+5760;[8C.BMS] DC Battery Current;100.0;A
+5820;[8C.BMS] State of charge Display;22.4;%
+5820;[8C.BMS] State of charge BMS;33.8;%
+5820;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5820;[8C.BMS] Total accumulated discharge (kWh);-1054.000;kWh
+5820;[8C.BMS] Odometer;10081;km
+5820;[8C.BMS] DC Battery voltage;400.0;V
+5820;[8C.BMS] DC Battery Current;100.0;A
+5880;[8C.BMS] State of charge Display;21.4;%
+5880;[8C.BMS] State of charge BMS;33.0;%
+5880;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5880;[8C.BMS] Total accumulated discharge (kWh);-1054.667;kWh
+5880;[8C.BMS] Odometer;10082;km
+5880;[8C.BMS] DC Battery voltage;400.0;V
+5880;[8C.BMS] DC Battery Current;100.0;A
+5940;[8C.BMS] State of charge Display;20.5;%
+5940;[8C.BMS] State of charge BMS;32.2;%
+5940;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+5940;[8C.BMS] Total accumulated discharge (kWh);-1055.333;kWh
+5940;[8C.BMS] Odometer;10083;km
+5940;[8C.BMS] DC Battery voltage;400.0;V
+5940;[8C.BMS] DC Battery Current;100.0;A
+6000;[8C.BMS] State of charge Display;19.5;%
+6000;[8C.BMS] State of charge BMS;31.5;%
+6000;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6000;[8C.BMS] Total accumulated discharge (kWh);-1056.000;kWh
+6000;[8C.BMS] Odometer;10084;km
+6000;[8C.BMS] DC Battery voltage;400.0;V
+6000;[8C.BMS] DC Battery Current;100.0;A
+6060;[8C.BMS] State of charge Display;18.6;%
+6060;[8C.BMS] State of charge BMS;30.8;%
+6060;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6060;[8C.BMS] Total accumulated discharge (kWh);-1056.667;kWh
+6060;[8C.BMS] Odometer;10085;km
+6060;[8C.BMS] DC Battery voltage;400.0;V
+6060;[8C.BMS] DC Battery Current;100.0;A
+6120;[8C.BMS] State of charge Display;17.6;%
+6120;[8C.BMS] State of charge BMS;30.0;%
+6120;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6120;[8C.BMS] Total accumulated discharge (kWh);-1057.333;kWh
+6120;[8C.BMS] Odometer;10086;km
+6120;[8C.BMS] DC Battery voltage;400.0;V
+6120;[8C.BMS] DC Battery Current;100.0;A
+6180;[8C.BMS] State of charge Display;16.7;%
+6180;[8C.BMS] State of charge BMS;29.2;%
+6180;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6180;[8C.BMS] Total accumulated discharge (kWh);-1058.000;kWh
+6180;[8C.BMS] Odometer;10087;km
+6180;[8C.BMS] DC Battery voltage;400.0;V
+6180;[8C.BMS] DC Battery Current;100.0;A
+6240;[8C.BMS] State of charge Display;15.7;%
+6240;[8C.BMS] State of charge BMS;28.5;%
+6240;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6240;[8C.BMS] Total accumulated discharge (kWh);-1058.667;kWh
+6240;[8C.BMS] Odometer;10088;km
+6240;[8C.BMS] DC Battery voltage;400.0;V
+6240;[8C.BMS] DC Battery Current;100.0;A
+6300;[8C.BMS] State of charge Display;14.8;%
+6300;[8C.BMS] State of charge BMS;27.8;%
+6300;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6300;[8C.BMS] Total accumulated discharge (kWh);-1059.333;kWh
+6300;[8C.BMS] Odometer;10089;km
+6300;[8C.BMS] DC Battery voltage;400.0;V
+6300;[8C.BMS] DC Battery Current;100.0;A
+6360;[8C.BMS] State of charge Display;13.8;%
+6360;[8C.BMS] State of charge BMS;27.0;%
+6360;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6360;[8C.BMS] Total accumulated discharge (kWh);-1060.000;kWh
+6360;[8C.BMS] Odometer;10090;km
+6360;[8C.BMS] DC Battery voltage;400.0;V
+6360;[8C.BMS] DC Battery Current;100.0;A
+6420;[8C.BMS] State of charge Display;12.9;%
+6420;[8C.BMS] State of charge BMS;26.2;%
+6420;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6420;[8C.BMS] Total accumulated discharge (kWh);-1060.667;kWh
+6420;[8C.BMS] Odometer;10091;km
+6420;[8C.BMS] DC Battery voltage;400.0;V
+6420;[8C.BMS] DC Battery Current;100.0;A
+6480;[8C.BMS] State of charge Display;11.9;%
+6480;[8C.BMS] State of charge BMS;25.5;%
+6480;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6480;[8C.BMS] Total accumulated discharge (kWh);-1061.333;kWh
+6480;[8C.BMS] Odometer;10092;km
+6480;[8C.BMS] DC Battery voltage;400.0;V
+6480;[8C.BMS] DC Battery Current;100.0;A
+6540;[8C.BMS] State of charge Display;11.0;%
+6540;[8C.BMS] State of charge BMS;24.8;%
+6540;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6540;[8C.BMS] Total accumulated discharge (kWh);-1062.000;kWh
+6540;[8C.BMS] Odometer;10093;km
+6540;[8C.BMS] DC Battery voltage;400.0;V
+6540;[8C.BMS] DC Battery Current;100.0;A
+6600;[8C.BMS] State of charge Display;10.0;%
+6600;[8C.BMS] State of charge BMS;24.0;%
+6600;[8C.BMS] Total accumulated charge (kWh);500.000;kWh
+6600;[8C.BMS] Total accumulated discharge (kWh);-1062.667;kWh
+6600;[8C.BMS] Odometer;10094;km
+6600;[8C.BMS] DC Battery voltage;400.0;V
+6600;[8C.BMS] DC Battery Current;100.0;A

@@ -40,7 +40,7 @@ func TestContradictorySoCKeepsSignals(t *testing.T) {
 	if !r.Unresolved || r.Kind != kindDischarge || r.Energy != "64.00" || r.Projected != "" {
 		t.Fatalf("%+v", r)
 	}
-	if r.End.Display != "" || r.End.SoC != (Channels{Display: "10.0", BMS: "24.0"}) ||
+	if r.End.Display != "" || r.End.SoC != atEnd ||
 		r.Start.SoC != (Channels{Display: "100.0", BMS: "96.0"}) {
 		t.Fatalf("original signals lost: %+v %+v", r.Start.SoC, r.End.SoC)
 	}

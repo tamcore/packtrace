@@ -92,6 +92,7 @@ type Report struct {
 	Selected          int         `json:",omitempty"`
 	Unresolved        bool        `json:",omitempty"`
 	Check             *CrossCheck `json:",omitempty"`
+	ChargeCheck       *CrossCheck `json:",omitempty"` // Ah counters, nil when the mapping has none
 	Manual            *Manual     `json:",omitempty"`
 	Excess            []string    `json:",omitempty"`
 }
@@ -126,9 +127,13 @@ func (r Report) Warnings() []string {
 
 func (r Report) intervalWarnings() []string {
 	if r.Selected < 0 {
-		return []string{"No interval passed every check. Review and confirm one before using any figures."}
+		w := []string{"No interval passed every check. Review and confirm one before using any figures."}
+		if slices.ContainsFunc(r.Intervals, func(iv Interval) bool { return iv.Status == Unresolved }) {
+			w = append(w, "Select an unresolved interval to see its counters and enter dashboard readings.")
+		}
+		return w
 	}
-	if len(r.Intervals) < 2 && (len(r.Intervals) == 0 || r.Intervals[0].Status == Accepted) {
+	if len(r.Intervals) < 2 && (len(r.Intervals) == 0 || r.Intervals[0].Status != Ambiguous) {
 		return nil
 	}
 	iv := r.Intervals[r.Selected]
@@ -182,10 +187,6 @@ func analyze(files []string, p *profile) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	between := interval
-	if first.conflict() || last.conflict() {
-		between = unresolved
-	}
 	r, err := between(first, last)
 	r.Excess = excess(first, last)
 	return r, err
@@ -213,11 +214,12 @@ func excess(files ...readings) []string {
 	return out
 }
 
-func endpoints(a, b readings) error {
+// between measures two readings. Contradictory charge channels at either end leave the window unresolved.
+func between(a, b readings) (Report, error) {
 	if a.conflict() || b.conflict() {
-		return errors.New("conflicting charge readings prevent a reliable comparison")
+		return unresolved(a, b)
 	}
-	return ordered(a, b, ChargedEnergy, DischargedEnergy, SoCDisplay)
+	return interval(a, b)
 }
 
 func ordered(a, b readings, keys ...Signal) error {
@@ -240,7 +242,7 @@ func ordered(a, b readings, keys ...Signal) error {
 }
 
 func interval(a, b readings) (Report, error) {
-	if err := endpoints(a, b); err != nil {
+	if err := ordered(a, b, ChargedEnergy, DischargedEnergy, SoCDisplay); err != nil {
 		return Report{}, err
 	}
 	r, err := measured(a, b)

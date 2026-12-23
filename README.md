@@ -23,6 +23,7 @@ Open [localhost:8080](http://127.0.0.1:8080/). Try the synthetic identifier `TES
 | [Continuous recording](testdata/drive.csv) | First field only | Same drive, 100% to 10%, estimated 71.1 kWh over a full displayed window |
 | [Drive, DC stop, drive](testdata/midtrip.csv) | First field only | Three intervals: 54 kWh discharge with a 77.1 kWh projection, 45.6 kWh recharge, 15.1 kWh discharge |
 | [Conflicting duplicates](testdata/duplicates.csv) | First field only | One ambiguous interval that needs confirmation before figures show |
+| [Contradictory charge channels](testdata/conflict.csv) | First field only | 7 kWh drive, a parked stretch and an unresolved 55.7 kWh drive that accepts dashboard readings |
 
 The history shows UTC **import** times. Close the vehicle to end the session. Each new lookup creates a 30-minute session. The report ID alone never opens an export. **Recalculate** runs the current analysis on the saved bytes and lets you download a new PDF. **View original** uses the saved analysis with the current renderer. Packtrace does not archive rendered PDFs.
 

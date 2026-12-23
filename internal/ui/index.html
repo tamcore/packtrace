@@ -84,7 +84,7 @@ Projections assume equal energy per displayed percentage point.{{else}}The gatew
 It is not compared with a new-pack capacity. See Validation and limits.{{end}}</p>
 {{if or (gt (len .Intervals) 1) (lt .Selected 0)}}
 <section class="card intervals"><h2>Intervals <em>{{len .Intervals}}</em></h2>
-<p>Each interval passes the charge and projection checks on its own. Exclusions and partial ends stay listed, so the rows add up to the counter changes from the first to the last sample. Reset rows show no net energy.</p>
+<p>Each accepted interval passes the charge and projection checks on its own. An unresolved interval has contradictory charge channels. Select it to enter dashboard readings. Exclusions and partial ends stay listed, so the rows add up to the counter changes from the first to the last sample. Reset rows show no net energy.</p>
 <table><thead><tr><th>Elapsed</th><th>Direction</th><th>Net kWh</th><th>Coverage</th><th>Checks</th><th></th></tr></thead><tbody>
 {{range $i, $iv := .Intervals}}<tr{{if eq $i $.Entry.Selected}} class="selected"{{end}}>
 <td>{{.Span}}</td><td>{{.Direction}}</td><td>{{if eq .Direction "Reset"}}—{{else}}{{printf "%.2f" .Net}}{{end}}</td><td>{{printf "%.0f" .Coverage}}%</td>

@@ -37,6 +37,7 @@ const (
 	flagBrief
 	flagNoOdometer
 	flagReversed
+	flagChargeReset
 )
 
 type mark struct {
@@ -61,8 +62,9 @@ type recorder struct {
 	flags     flags
 	reversal  bool
 	runs      []run
-	meter     meter
-	cuts      []cut
+	meter     meter   // pack power
+	amps      meter   // pack current
+	peak      float64 // A
 	lsb       map[Signal]float64
 }
 
@@ -71,7 +73,7 @@ func recording(src string, p *profile) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	report, err := summarize(rec.runs, steps{rec.lsb[ChargedEnergy], rec.lsb[DischargedEnergy]})
+	report, err := summarize(rec.runs, rec.gauges())
 	report.Excess = excess(rec.cur)
 	return report, err
 }
@@ -152,7 +154,13 @@ func (r *recorder) store(key Signal, when, v float64) {
 		}
 		return
 	}
-	r.reversal = r.reversal || seen && against(key, r.cur.values[key], v)
+	if seen && against(key, r.cur.values[key], v) {
+		if slices.Contains(keySignals[:], key) {
+			r.reversal = true
+		} else {
+			r.flags |= flagChargeReset
+		}
+	}
 	r.stamps[key] = when
 	r.cur.values[key] = v
 	i := slices.Index(keySignals[:], key)
@@ -181,6 +189,11 @@ func (r *recorder) flush() error {
 	if p, q, ok := r.power(); ok {
 		r.sample(r.group, p, q)
 	}
+	if r.recent(PackCurrent) {
+		amps := r.cur.values[PackCurrent]
+		r.peak = max(r.peak, math.Abs(amps))
+		r.amps.sample(r.runs, chargeOf, r.group, amps, r.lsb[PackCurrent]/2)
+	}
 	if r.pending != allKeys {
 		return nil
 	}
@@ -190,12 +203,15 @@ func (r *recorder) flush() error {
 			return err
 		}
 		run = len(r.runs) - 1
+	} else {
+		r.flags &^= flagChargeReset
 	}
 	r.attribute(m.at, run)
 	r.started, r.last, r.pending, r.reversal = true, m, 0, false
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
 	r.prev.bad = r.cur.bad
+	r.prev.lag = r.group - min(r.stamps[ChargedCharge], r.stamps[DischargedCharge])
 	return nil
 }
 
@@ -231,9 +247,11 @@ func (r *recorder) step(m mark) error {
 	return nil
 }
 
-// note keeps the finest step written for the channels that bound the cross-check.
+// note keeps the finest step written for the channels that bound a cross-check.
 func (r *recorder) note(key Signal, step float64) {
-	if key != PackVoltage && key != PackCurrent && key != ChargedEnergy && key != DischargedEnergy {
+	switch key {
+	case PackVoltage, PackCurrent, ChargedEnergy, DischargedEnergy, ChargedCharge, DischargedCharge:
+	default:
 		return
 	}
 	if old, ok := r.lsb[key]; !ok || step < old {
@@ -241,19 +259,30 @@ func (r *recorder) note(key Signal, step float64) {
 	}
 }
 
+// recent reports a signal whose latest sample is still usable.
+func (r *recorder) recent(key Signal) bool {
+	at, ok := r.stamps[key]
+	return ok && r.group-at <= holdLimit
+}
+
 // power returns pack power and its quantization bound in kW while voltage and current are both fresh.
 func (r *recorder) power() (float64, float64, bool) {
-	v, okV := r.cur.values[PackVoltage]
-	i, okI := r.cur.values[PackCurrent]
-	if !okV || !okI || r.group-r.stamps[PackVoltage] > holdLimit || r.group-r.stamps[PackCurrent] > holdLimit {
+	if !r.recent(PackVoltage) || !r.recent(PackCurrent) {
 		return 0, 0, false
 	}
+	v, i := r.cur.values[PackVoltage], r.cur.values[PackCurrent]
 	return v * i / 1000, (r.lsb[PackVoltage]*math.Abs(i) + r.lsb[PackCurrent]*v) / 2000, true
 }
 
 // against reports a cumulative counter sample that moves opposite to its counting direction.
 func against(key Signal, prev, v float64) bool {
-	return key == ChargedEnergy && v < prev || key == DischargedEnergy && v > prev
+	switch key {
+	case ChargedEnergy, ChargedCharge:
+		return v < prev
+	case DischargedEnergy, DischargedCharge:
+		return v > prev
+	}
+	return false
 }
 
 func stepFlags(d delta, reversed bool) flags {
