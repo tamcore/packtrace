@@ -31,10 +31,17 @@ func setupCode(t *testing.T, db *store.Store, vin string) string {
 	return code
 }
 
+func enrollReq(vin, code, pw string) *http.Request {
+	return post("/enroll", url.Values{fieldVIN: {vin}, "code": {code}, fieldNew: {pw}, "repeat": {pw}}, nil)
+}
+
+func openReq(vin, pw string) *http.Request {
+	return post("/open", url.Values{fieldVIN: {vin}, "password": {pw}}, nil)
+}
+
 func enroll(t *testing.T, h http.Handler, vin, code, pw string, status int) *http.Cookie {
 	t.Helper()
-	form := url.Values{fieldVIN: {vin}, "code": {code}, fieldNew: {pw}, "repeat": {pw}}
-	w := check(t, h, post("/enroll", form, nil), status)
+	w := check(t, h, enrollReq(vin, code, pw), status)
 	if status != 303 {
 		return nil
 	}
@@ -43,7 +50,7 @@ func enroll(t *testing.T, h http.Handler, vin, code, pw string, status int) *htt
 
 func openWith(t *testing.T, h http.Handler, vin, pw string, status int) *http.Cookie {
 	t.Helper()
-	w := check(t, h, post("/open", url.Values{fieldVIN: {vin}, "password": {pw}}, nil), status)
+	w := check(t, h, openReq(vin, pw), status)
 	if status != 303 {
 		return nil
 	}
@@ -52,6 +59,7 @@ func openWith(t *testing.T, h http.Handler, vin, pw string, status int) *http.Co
 
 const (
 	password     = "synthetic passphrase 1"
+	wrong        = "wrong password"
 	fieldNew     = "new"
 	fieldVIN     = "vin"
 	fieldCurrent = "current"
@@ -82,7 +90,7 @@ func TestProtectedVehicle(t *testing.T) {
 	check(t, h, visit(path, neighbour), 404)
 	openWith(t, h, sibling, "", 303)
 	openWith(t, h, testVIN, "", 401)
-	body := check(t, h, post("/open", url.Values{fieldVIN: {testVIN}, "password": {"wrong password"}}, nil), 401).Body
+	body := check(t, h, openReq(testVIN, wrong), 401).Body
 	if strings.Contains(body.String(), password) || !strings.Contains(body.String(), "role=\"alert\"") {
 		t.Fatal("expected generic accessible failure")
 	}
@@ -93,7 +101,7 @@ func TestThrottle(t *testing.T) {
 	h, db := app(t)
 	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
 	for range maxFailures {
-		openWith(t, h, testVIN, "wrong password", 401)
+		openWith(t, h, testVIN, wrong, 401)
 	}
 	openWith(t, h, testVIN, password, 429)
 	openWith(t, h, "TEST0000000010001", "", 303)
@@ -114,7 +122,7 @@ func TestChangePassword(t *testing.T) {
 		t.Fatal("missing change form")
 	}
 	next := "another synthetic passphrase"
-	change := url.Values{fieldCurrent: {"wrong password"}, fieldNew: {next}, "repeat": {next}}
+	change := url.Values{fieldCurrent: {wrong}, fieldNew: {next}, "repeat": {next}}
 	check(t, h, post("/password", change, owner), 401)
 	change.Set(fieldCurrent, password)
 	change.Set("repeat", "typo")
@@ -182,10 +190,10 @@ func TestSuccessResetsFailures(t *testing.T) {
 	h, db := app(t)
 	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
 	for range maxFailures - 1 {
-		openWith(t, h, testVIN, "wrong password", 401)
+		openWith(t, h, testVIN, wrong, 401)
 	}
 	openWith(t, h, testVIN, password, 303)
-	openWith(t, h, testVIN, "wrong password", 401)
+	openWith(t, h, testVIN, wrong, 401)
 	openWith(t, h, testVIN, password, 303)
 }
 

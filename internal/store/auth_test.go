@@ -180,3 +180,34 @@ func TestUpgradeFromOriginalSchema(t *testing.T) {
 		t.Fatal("newer schema accepted")
 	}
 }
+
+func TestSetPasswordInvalidatesSetupCodes(t *testing.T) {
+	for _, removal := range []bool{false, true} {
+		ctx, db, now := t.Context(), openDB(t, t.TempDir()), time.Now()
+		a, _ := VehicleFor("TEST0000000000001")
+		b, _ := VehicleFor("TEST0000000010001")
+		first := HashPassword("first")
+		code, _ := db.IssueSetupCode(ctx, a, now)
+		if _, err := db.Enroll(ctx, a, code, first, now); err != nil {
+			t.Fatal(err)
+		}
+		pending, _ := db.IssueSetupCode(ctx, a, now)
+		other, _ := db.IssueSetupCode(ctx, b, now)
+		if _, err := db.SetPassword(ctx, a, HashPassword("wrong"), "", now); !errors.Is(err, ErrDenied) {
+			t.Fatal("wrong credential accepted", err)
+		}
+		if ok, err := db.SetupCodeValid(ctx, a, pending, now); !ok || err != nil {
+			t.Fatal("failed change consumed setup code", err)
+		}
+		next := map[bool]string{false: HashPassword("second"), true: ""}[removal]
+		if _, err := db.SetPassword(ctx, a, first, next, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Enroll(ctx, a, pending, HashPassword("x"), now); !errors.Is(err, ErrDenied) {
+			t.Fatalf("removal=%v: setup code survived password change", removal)
+		}
+		if ok, err := db.SetupCodeValid(ctx, b, other, now); !ok || err != nil {
+			t.Fatal("setup code of other vehicle removed", err)
+		}
+	}
+}

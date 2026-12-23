@@ -22,11 +22,12 @@ type appServer struct {
 	page   *template.Template
 	limit  *throttle
 	secure bool
+	argon  chan struct{}
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
 func New(db *store.Store, secure bool) http.Handler {
-	a := appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure}
+	a := appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots)}
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", a.home)
 	m.HandleFunc("GET /static/app.css", ui.CSS)

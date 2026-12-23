@@ -66,13 +66,14 @@ func (s *Store) Enroll(ctx context.Context, v Vehicle, code, hash string, now ti
 		stmt{"INSERT OR REPLACE INTO credentials VALUES(?,?)", []any{v.Key, hash}})
 }
 
-// SetPassword replaces current with next, or removes protection when next is empty. All sessions of v end.
+// SetPassword replaces current with next, or removes protection when next is empty.
+// All sessions and outstanding setup codes of v end.
 func (s *Store) SetPassword(ctx context.Context, v Vehicle, current, next string, now time.Time) (string, error) {
 	guard := stmt{"UPDATE credentials SET hash=? WHERE vehicle=? AND hash=?", []any{next, v.Key, current}}
 	if next == "" {
 		guard = stmt{"DELETE FROM credentials WHERE vehicle=? AND hash=?", []any{v.Key, current}}
 	}
-	return s.change(ctx, v, now, guard)
+	return s.change(ctx, v, now, guard, stmt{"DELETE FROM setup_codes WHERE vehicle=?", []any{v.Key}})
 }
 
 // change runs guard, which must affect exactly one row, then writes, and replaces every session of v.

@@ -19,9 +19,11 @@ const (
 	badVIN     = "Enter a 17-character VIN without I, O or Q."
 	denied     = "Access denied. Check the VIN and the password or setup code."
 	busy       = "Too many failed attempts. Wait one minute and try again."
+	overloaded = "The server is busy. Try again in a moment."
 )
 
-var failure = map[int]string{http.StatusUnauthorized: denied, http.StatusTooManyRequests: busy}
+var failure = map[int]string{http.StatusUnauthorized: denied, http.StatusTooManyRequests: busy,
+	http.StatusServiceUnavailable: overloaded}
 
 func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 	c, err := r.Cookie(cookieName)
@@ -58,7 +60,7 @@ func (a appServer) open(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if hash != "" {
-		if status := a.verify(v.Key, hash, r.PostForm.Get("password")); status != 0 {
+		if status := a.verify(r.Context(), v.Key, hash, r.PostForm.Get("password")); status != 0 {
 			a.intro(w, failure[status], status)
 			return
 		}
