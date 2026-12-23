@@ -122,6 +122,35 @@ func render(t *testing.T, r battery.Report) string {
 	return pdfText(t, b)
 }
 
+// Gateway estimates of 73 and 50 kWh both fit a 77 kWh pack loosely. Neither may get a percentage or a reserve.
+func TestNoBenchmarkForOverlappingEstimates(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/rounded.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, src := range []string{string(raw), strings.Replace(string(raw), "73000 Wh", "50000 Wh", 1)} {
+		r, err := battery.Analyze([]string{src})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, sanitized := range []bool{false, true} {
+			b, err := PDF(store.Entry{Alias: "Overlap", Report: r}, sanitized)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := pdfText(t, b)
+			if !strings.Contains(text, "No benchmark") {
+				t.Fatal("missing no-benchmark notice")
+			}
+			for _, bad := range []string{"94.8%", "64.9%", "77 kWh", "reserves of"} {
+				if strings.Contains(text, bad) {
+					t.Errorf("%s: PDF shows %q", r.End.Maximum, bad)
+				}
+			}
+		}
+	}
+}
+
 func TestPDFValidation(t *testing.T) {
 	for _, name := range []string{"rounded.txt", "midtrip.csv"} {
 		s := render(t, analyze(t, name))

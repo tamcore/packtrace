@@ -108,16 +108,23 @@ func TestDashboardOnInterval(t *testing.T) {
 	check(t, h, confirmForm(c, path+"/dashboard", form), 422)
 }
 
+// Two vehicles whose gateway estimates both look plausible for a 77 kWh pack get neither a percentage nor a reserve.
 func TestNoBenchmarkShown(t *testing.T) {
 	h, _ := app(t)
-	c := login(t, h, testVIN)
-	path := check(t, h, upload(t, c, fixture(t, "rounded.txt")), 303).Header().Get("Location")
-	for _, p := range []string{path, path + "/latest"} {
-		body := check(t, h, visit(p, c), 200).Body.String()
-		contains(t, body, "No benchmark", "No new-pack reference is stored for this vehicle",
-			"not a certified state of health")
-		if strings.Contains(body, "77 kWh") || strings.Contains(body, "94.8%") || strings.Contains(body, "dashboard\"") {
-			t.Fatal(body)
+	small := strings.Replace(fixture(t, "rounded.txt"), "73000 Wh", "50000 Wh", 1)
+	for vin, src := range map[string]string{testVIN: fixture(t, "rounded.txt"), "TEST0000000010001": small} {
+		c := login(t, h, vin)
+		path := check(t, h, upload(t, c, src), 303).Header().Get("Location")
+		for _, p := range []string{path, path + "/latest"} {
+			body := check(t, h, visit(p, c), 200).Body.String()
+			contains(t, body, "No benchmark", "No new-pack reference is stored for this vehicle",
+				"not a certified state of health")
+			for _, bad := range []string{"77 kWh", "94.8%", "64.9%", "reserves of", "dashboard\""} {
+				if strings.Contains(body, bad) {
+					t.Fatalf("%s shows %q", vin, bad)
+				}
+			}
 		}
+		check(t, h, visit(path+"/pdf", c), 200)
 	}
 }

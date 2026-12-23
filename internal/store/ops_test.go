@@ -242,6 +242,10 @@ func TestBackupRestore(t *testing.T) {
 	srv, cli := openDB(t, dir), openDB(t, dir)
 	a, b := vehicles(t)
 	id := seed(t, srv, a, time.Now())
+	reading := battery.Dashboard{Start: 88, End: 14}
+	if err := srv.SetDashboard(ctx, a, id, Bounds{}, reading, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	out := filepath.Join(t.TempDir(), "backup.db")
 	if _, err := cli.Backup(ctx, out); err != nil {
 		t.Fatal(err)
@@ -264,6 +268,7 @@ func TestBackupRestore(t *testing.T) {
 	if !hasInputs(t, target, a, id) {
 		t.Fatal("restored report")
 	}
+	wantDashboard(t, target, a, id, Bounds{}, &reading)
 	if list, _ := target.List(ctx, b); len(list) != 0 {
 		t.Fatal("restore is not a point-in-time copy")
 	}
