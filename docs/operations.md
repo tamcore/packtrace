@@ -84,4 +84,4 @@ Deletion and retention zero freed pages (`secure_delete`) and then try to trunca
 
 ## Sanitized PDF
 
-Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the report name, the VIN suffix, the import date and the odometer, and sets the PDF document dates to a fixed epoch. Measured values, warnings and their explanation stay. The second page, **Validation and limits**, also stays. It holds only measured values, the vehicle charge channels and dashboard percentages, never a name, identifier, date or mileage. Coordinates are never rendered in any PDF.
+Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the report name, the VIN suffix, the import date and the odometer, and sets the PDF document dates to a fixed epoch. This applies to the footer of every page too. Measured values, warnings and their explanation stay. The section **Validation and limits** also stays. It holds only measured values, the vehicle charge channels and dashboard percentages, never a name, identifier, date or mileage. Coordinates are never rendered in any PDF.

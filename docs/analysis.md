@@ -12,7 +12,7 @@ The default [vehicle variant](profiles.md#vehicle-variants) declares cell groups
 
 These reports do not certify battery health, clear faults, establish a fleet benchmark or determine warranty eligibility.
 
-Every HTML report and the second PDF page list the same **Validation and limits**: the [stored profile](profiles.md#profile-stored-with-a-report) and its origin, the energy window, the charge channels at both ends, the integrated cross-check, recharge losses and the benchmark or its absence. Follow the [measurement protocol](protocol.md) for results that you want to compare.
+Every HTML report and every PDF list the same **Validation and limits**: the [stored profile](profiles.md#profile-stored-with-a-report) and its origin, the energy window, the charge channels at both ends, the integrated cross-check, recharge losses and the benchmark or its absence. Follow the [measurement protocol](protocol.md) for results that you want to compare.
 
 ## Conflicting charge channels
 
