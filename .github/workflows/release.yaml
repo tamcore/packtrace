@@ -57,3 +57,34 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Runs only after GoReleaser pushed the image for this tag, so the chart's
+  # appVersion always names a published image.
+  chart:
+    name: Helm chart
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push the OCI chart to GHCR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+
+      - name: Package and push chart
+        env:
+          TAG: ${{ github.ref_name }}
+          ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          docker buildx imagetools inspect "ghcr.io/tamcore/packtrace:$TAG" >/dev/null
+          helm package charts/packtrace --version "${TAG#v}" --app-version "$TAG" -d dist-chart
+          helm push "dist-chart/packtrace-${TAG#v}.tgz" oci://ghcr.io/tamcore/charts
