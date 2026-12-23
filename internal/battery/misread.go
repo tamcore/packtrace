@@ -11,6 +11,7 @@ import (
 const (
 	jumpLimit   = 10.0 // percentage points between a wrong charge reading and both neighbors
 	leastEnergy = 0.15 // kWh per point of the smallest pack that the projection check accepts
+	rounding    = 1.0  // percentage points, the coarsest step of a displayed or BMS charge
 	maxListed   = 10   // excluded readings listed per channel
 )
 
@@ -127,18 +128,22 @@ func (r *recorder) judge(slack float64) {
 	}
 }
 
-// ruledOut needs a neighbor-to-neighbor change that fits the counters and one leg of the jump that does not.
+// leastFor is the least energy in kWh that a change in charge needs after rounding.
+func leastFor(change float64) float64 { return leastEnergy * max(math.Abs(change)-rounding, 0) }
+
+// ruledOut needs a change between the neighbors that follows the net energy and one leg of the jump that has too
+// little energy in its own direction.
 func (s suspect) ruledOut(in, out, inStep, outStep float64) bool {
-	fits := func(from, to reading) bool {
-		change := to.value - from.value
+	fits := func(change float64) bool {
 		if change > 0 {
-			return in+inStep >= change*leastEnergy
+			return in+inStep >= leastFor(change)
 		}
-		return out+outStep >= -change*leastEnergy
+		return out+outStep >= leastFor(change)
 	}
-	drift := s.after.value - s.before.value
-	returned := (math.Abs(drift) <= 1 || fits(s.before, s.after)) && !tooMuch(in-out, drift, limitsPack)
-	return returned && (!fits(s.before, s.at) || !fits(s.at, s.after))
+	drift, net := s.after.value-s.before.value, in-out
+	follows := math.Abs(drift) < rounding || math.Copysign(1, drift)*net+inStep+outStep >= leastFor(drift)
+	return follows && !tooMuch(net, drift, limitsPack) &&
+		(!fits(s.at.value-s.before.value) || !fits(s.after.value-s.at.value))
 }
 
 // wrong lists the readings to exclude. Adjacent suspects are not single, so all of them stay.

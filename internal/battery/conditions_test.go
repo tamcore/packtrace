@@ -2,6 +2,8 @@ package battery
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -253,5 +255,63 @@ func TestOlderReportSaysWhatItLacks(t *testing.T) {
 	}
 	if out, err := json.Marshal(r); err != nil || strings.Contains(string(out), "Context") {
 		t.Errorf("%s, %v", out, err)
+	}
+}
+
+// driveThenCharge drives from 60 to 40% until round 14 and then charges to 61%. Round n has a current of n A.
+func driveThenCharge(change func([]block)) string {
+	blocks := line(60, 40, 1)
+	end := blocks[14]
+	for _, k := range line(40, 61, 0)[1:] {
+		k.at, k.out, k.odo = k.at+end.at, end.out, end.odo
+		blocks = append(blocks, k)
+	}
+	change(blocks)
+	src := write(blocks)
+	for i, k := range blocks {
+		row := fmt.Sprintf("%.1f;%s;", k.at+0.2, charged)
+		src = strings.Replace(src, row, fmt.Sprintf("%.1f;%s;%d;A\n%s", k.at+0.2, current, i, row), 1)
+	}
+	return src
+}
+
+// Without the wrong readings, all rows of an end come from the round that then forms the boundary. The odometer
+// follows the counters in each round, so its latest value there is from the round before.
+func TestConditionsSkipMisreadCharge(t *testing.T) {
+	const unknown = " A in the export, direction unknown"
+	drive := map[string]string{
+		aliasDisplay:  "Start 60.0%; end 41.5%" + vehicle,
+		bmsLabel:      "Start 62.0%; end 43.5%" + vehicle,
+		currentLabel:  "Start 0 A, at rest; end 15" + unknown + vehicle,
+		odometerLabel: "Start not available; end 1014 km" + vehicle,
+	}
+	charge := map[string]string{
+		aliasDisplay:  "Start 41.5%; end 61.0%" + vehicle,
+		bmsLabel:      "Start 43.5%; end 63.0%" + vehicle,
+		currentLabel:  "Start 15" + unknown + "; end 28" + unknown + vehicle,
+		odometerLabel: "Start 1014 km; end 1014 km" + vehicle,
+	}
+	held := maps.Clone(drive)
+	held[bmsLabel] = "Start 62.0%; end 42.0%" + vehicle
+	for name, c := range map[string]struct {
+		change   func([]block)
+		interval int
+		want     map[string]string
+	}{
+		"inside the drive":    {func(b []block) { misread(b, 7) }, 0, drive},
+		"end of the drive":    {func(b []block) { misread(b, 14) }, 0, drive},
+		"start of the charge": {func(b []block) { misread(b, 14) }, 1, charge},
+		"only BMS at the end": {func(b []block) { b[15].bms = 9 }, 0, held},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := driveThenCharge(c.change)
+			for _, form := range []string{src, widen(src, ","), widen(src, ";")} {
+				r, err := analyzeShape(t, form).Select(c.interval)
+				if err != nil || len(r.Misread) == 0 {
+					t.Fatalf("%v %q", err, r.Misread)
+				}
+				wantRows(t, r.Conditions(false), c.want)
+			}
+		})
 	}
 }
