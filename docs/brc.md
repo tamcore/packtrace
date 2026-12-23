@@ -43,7 +43,7 @@ A `.brc` file contains the VIN, the name of the vehicle in the app, the type and
 
 Packtrace checks the complete file before it uses the first sample. It rejects the file and saves nothing in these cases:
 
-- another version, an incomplete header, or a start time that is not a plain local time
+- other bytes before the header, for example a line end or a byte order mark, another version, an incomplete header, or a start time that is not a plain local time
 - an unknown record type, also after the last record, because records have no length that would allow to skip one
 - a sample without a channel definition, a channel that is defined twice, or a channel label that is not valid UTF-8
 - a time that is negative, not a number, longer than one year or earlier than the time before

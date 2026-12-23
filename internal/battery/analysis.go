@@ -159,14 +159,6 @@ var (
 	errSequence = errors.New("chronological order")
 )
 
-// clean keeps a native recording, because its last bytes can look like white space.
-func clean(src string) string {
-	if isBRC(src) {
-		return src
-	}
-	return strings.TrimPrefix(strings.TrimSpace(src), "\ufeff")
-}
-
 // Analyze accepts one snapshot, two ordered snapshots or one recording.
 func Analyze(files []string) (Report, error) {
 	p, err := standard()
@@ -181,8 +173,11 @@ func analyze(files []string, p *profile) (Report, error) {
 		return Report{}, errCount
 	}
 	files = slices.Clone(files)
-	for i := range files {
-		files[i] = clean(files[i])
+	for i, f := range files {
+		var err error
+		if files[i], err = prepare(f); err != nil {
+			return Report{}, err
+		}
 	}
 	header, _, _ := strings.Cut(files[0], "\n")
 	if isRecording(header) {

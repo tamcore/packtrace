@@ -61,6 +61,18 @@ func (n Native) warnings() []string {
 
 func isBRC(src string) bool { return strings.HasPrefix(src, brcMagic) }
 
+// prepare decides the format on the original bytes and trims only text. It rejects a file that has the name of the
+// native format in any other place, so trimming can never turn a text into a recording.
+func prepare(src string) (string, error) {
+	if isBRC(src) {
+		return src, nil
+	}
+	if strings.Contains(src, brcMagic[1:]) {
+		return "", brcError("other bytes come before its header, or the header is damaged")
+	}
+	return strings.TrimPrefix(strings.TrimSpace(src), "\ufeff"), nil
+}
+
 // cursor reads fields. The first error stays, and later fields are then empty.
 type cursor struct {
 	src string
@@ -264,13 +276,15 @@ func (b *brcReader) sample() ([]string, error) {
 }
 
 // EmbeddedVIN returns the VIN field of a native recording as written, which can be empty or invalid. It reports false
-// for every other file. The VIN is sensitive and must not appear in an error, a page or a report.
-func EmbeddedVIN(src string) (string, bool) {
-	if !isBRC(src) {
-		return "", false
+// for every other file and an error for a file that only resembles a recording. The VIN is sensitive and must not
+// appear in an error, a page or a report.
+func EmbeddedVIN(src string) (string, bool, error) {
+	src, err := prepare(src)
+	if err != nil || !isBRC(src) {
+		return "", false, err
 	}
 	b, _ := brcHeader(src)
-	return b.vin, true
+	return b.vin, true, nil
 }
 
 func plain(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

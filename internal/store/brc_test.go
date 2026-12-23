@@ -157,3 +157,38 @@ func TestNativeImportSavesOnce(t *testing.T) {
 		t.Fatal("a report without its original file cannot replace a new import")
 	}
 }
+
+func TestImportNeverReturnsReportOfAnotherVehicle(t *testing.T) {
+	ctx := t.Context()
+	db := openDB(t, t.TempDir())
+	a, b := vehicles(t)
+	now := time.Now()
+	token, err := db.Unlock(ctx, a, "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign, raw := nativeReport(t, db, b)
+	r, err := battery.Analyze(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := db.Import(ctx, token, a, now, r, assumed(t), raw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Remove(ctx, a, id, ScopeReport, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.db.ExecContext(ctx, "UPDATE reports SET id=? WHERE id=?", id, foreign); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.Import(ctx, token, a, now, r, assumed(t), raw, ""); err == nil || got != "" {
+		t.Fatal("returned a report of another vehicle", got, err)
+	}
+	if list, err := db.List(ctx, a); err != nil || len(list) != 0 {
+		t.Fatal(list, err)
+	}
+	if _, got, err := db.Get(ctx, b, id, true); err != nil || !slices.Equal(got, raw) {
+		t.Fatal("changed the other report", err)
+	}
+}

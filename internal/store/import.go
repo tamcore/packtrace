@@ -40,7 +40,8 @@ func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Ti
 	return id, tx.Commit()
 }
 
-// nativeID derives the report ID from the import and reports whether that report exists. A report whose original
+// nativeID derives the report ID from the import and reports whether v has that report. An equal ID of another vehicle
+// makes the insert fail. A report whose original
 // file was removed does not count, because the user wants a report that can be recalculated.
 func nativeID(ctx context.Context, tx *sql.Tx, v Vehicle, p battery.Profile, raw []string, name string) (string, bool,
 	error) {
@@ -52,7 +53,8 @@ func nativeID(ctx context.Context, tx *sql.Tx, v Vehicle, p battery.Profile, raw
 	for {
 		id = digest(id)[:len(randomID())]
 		var expired bool
-		err = tx.QueryRowContext(ctx, "SELECT inputs_expired IS NOT NULL FROM reports WHERE id=?", id).Scan(&expired)
+		err = tx.QueryRowContext(ctx, "SELECT inputs_expired IS NOT NULL FROM reports WHERE id=? AND vehicle=?", id,
+			v.Key).Scan(&expired)
 		if errors.Is(err, sql.ErrNoRows) {
 			return id, false, nil
 		}

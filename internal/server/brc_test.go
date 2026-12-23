@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/brctest"
+	"github.com/tamcore/packtrace/internal/store"
 )
 
 const cutNote = "ends with an incomplete record"
@@ -122,5 +124,60 @@ func TestFormTellsWhatNativeFilesContain(t *testing.T) {
 		"A CSV export contains less")
 	if strings.Index(body, `id="brc-hint"`) > strings.Index(body, "Generate report") {
 		t.Error("the note must come before the upload button")
+	}
+}
+
+// Bytes before the header must not turn a file into a recording after the VIN was checked.
+func TestShiftedRecordingIsNeverSaved(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, siblingVIN)
+	for _, vin := range []string{testVIN, "", siblingVIN} {
+		src := nativeFor(t, vin).BRC()
+		for _, prefix := range []string{"\n", " \t\r\n", "\ufeff", "\ufeff\n", "\n\ufeff", "\x00", "time;x\n"} {
+			for _, file := range []string{prefix + src, prefix + src[1:]} {
+				for i, req := range append(everyUpload(t, c, file), dropped(t, file)) {
+					w := check(t, h, req, http.StatusUnprocessableEntity)
+					contains(t, w.Body.String(), "as CSV")
+					noCanary(t, "error", w.Body.String())
+					if len(w.Result().Cookies()) != 0 {
+						t.Errorf("%q, request %d changed the session", prefix, i)
+					}
+				}
+			}
+		}
+	}
+	nothingKept(t, h, db, c)
+}
+
+func TestConflictingVINStoresNothing(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, siblingVIN)
+	for i, req := range everyUpload(t, c, native(t).BRC()) {
+		if w := check(t, h, req, http.StatusConflict); len(w.Result().Cookies()) != 0 {
+			t.Error("the session changed", i)
+		}
+	}
+	nothingKept(t, h, db, c)
+}
+
+// everyUpload sends a file through both paths of an open vehicle, also with a selected profile.
+func everyUpload(t *testing.T, c *http.Cookie, src string) []*http.Request {
+	t.Helper()
+	return []*http.Request{dropped(t, src, c), upload(t, c, src), uploadAs(t, c, askFirst, src),
+		uploadAs(t, c, unknown, src), uploadAs(t, c, battery.Shipped.Default.String(), src)}
+}
+
+func nothingKept(t *testing.T, h http.Handler, db *store.Store, c *http.Cookie) {
+	t.Helper()
+	check(t, h, visit(reviewPath, c), http.StatusGone)
+	contains(t, page(t, h, c, "/"), "Vehicle history")
+	ages, err := db.Stats(t.Context(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range ages {
+		if b.Reports != 0 || b.InputBytes != 0 {
+			t.Fatalf("stored something: %+v", b)
+		}
 	}
 }

@@ -41,6 +41,7 @@ const (
 	noHeader    = "header is incomplete"
 	badTag      = "unknown record"
 	badVersion  = "version"
+	badPrefix   = "before its header"
 )
 
 // charge adds a channel definition and one valid sample.
@@ -61,6 +62,9 @@ func TestNativeHeaderRejected(t *testing.T) {
 		"UTC start":        {charge(early.U64(kindUTC | 5)), badStart},
 		"local start":      {charge(early.U64(kindLocal | 5)), badStart},
 		"start after 9999": {charge(early.U64(3155378976000000000)), badStart},
+		"line end before":  {append(brctest.Raw("\n"), charge(head)...), badPrefix},
+		"mark before":      {append(brctest.Raw("\ufeff"), charge(head)...), badPrefix},
+		"no length byte":   {charge(head)[1:], badPrefix},
 		"magic only":       {brctest.Raw(nil).Text(brctest.Magic), noHeader},
 		"short header":     {early, noHeader},
 		"no records":       {head, noSample},

@@ -43,7 +43,11 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, "Select one recording.", http.StatusBadRequest)
 		return
 	}
-	vin, native := battery.EmbeddedVIN(files[0])
+	vin, native, err := battery.EmbeddedVIN(files[0])
+	if err != nil {
+		a.intro(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
 	if !native {
 		a.intro(w, noRecording, http.StatusUnprocessableEntity)
 		return
@@ -77,7 +81,12 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 
 // join imports an upload into the open vehicle, unless a recording names another one.
 func (a appServer) join(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, want string) {
-	if vin, native := battery.EmbeddedVIN(p.files[0]); native {
+	vin, native, err := battery.EmbeddedVIN(p.files[0])
+	if err != nil {
+		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	if native {
 		owner, known := store.VehicleFor(vin)
 		if known && owner.Key != v.Key {
 			a.history(w, r, v, otherVehicle, http.StatusConflict)
