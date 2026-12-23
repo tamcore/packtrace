@@ -43,7 +43,7 @@ The app creates and upgrades the schema at startup, in one transaction. If sever
 
 ## Several processes
 
-Each process opens at most 10 connections. Writes for one vehicle run one after another, also across processes. The check of the session, the search for an equal recording, revisions of battery tests, setup codes and password changes happen under the same lock as the write. Different vehicles do not wait for each other. Retention waits for all writes. A write that waits longer than 5 seconds fails, and the user can repeat it. So the operator commands are safe while the server runs.
+Each process opens at most 10 connections. Writes for one vehicle run one after another, also across processes. The check of the session, the search for an equal recording, revisions of battery tests, setup codes and password changes happen under the same lock as the write. Different vehicles do not wait for each other. Retention, upgrades and the copy wait for all writes and keep out new ones. A write that waits longer than 5 seconds fails, and the user can repeat it. A session or a setup code that ends during the wait is refused. So the operator commands are safe while the server runs.
 
 **Run one server replica.** The database allows several, but these things exist only in the memory of one process:
 
@@ -76,7 +76,7 @@ These commands show the connection string in the process list. On a shared host 
 
 ## Copy from SQLite
 
-`copy-to-postgres` copies a SQLite history into an empty database. It runs offline, once. It is a dry run unless you add `--yes`.
+`copy-to-postgres` copies a SQLite history into an empty database or schema that no server has used. It runs offline, once. It is a dry run unless you add `--yes`.
 
 1. Stop the server, so that nobody writes. Keep it stopped until step 5.
 2. Make a backup: `packtrace backup --data ./data --out ./before-postgres.db`.
@@ -103,6 +103,7 @@ credentials          1       1       0        0              9a0f…
 - **Sessions and setup codes stay behind.** Passwords are copied. Issue new setup codes after the move.
 - **An interruption leaves nothing.** The copy is one transaction. Run the same command again.
 - **A complete copy can be repeated.** The command then compares all rows, reports `already has the same data` and changes nothing.
+- **A target that somebody has opened is a conflict.** A session or a setup code in the target would open the copied history without its password. The command refuses such a target, also if all other data is the same. So a repetition works only until the first user opens a vehicle in PostgreSQL.
 - **Other data is a conflict.** If the target has any other row, a changed row or only a part of the rows, the command refuses it and changes nothing. It never merges, because it cannot know which side is right, and because it would bring back deleted reports. Use an empty database or schema.
 - **A source in use is refused** if the server writes to it during the copy. The command cannot detect a write after its end, so stop the server first.
 - Databases of old releases can contain confirmations or readings whose report no longer exists. PostgreSQL refuses them. The command names the table and stops.

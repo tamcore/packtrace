@@ -28,6 +28,10 @@ type copied struct {
 var copiedTables = []copied{{"reports", 1}, {"credentials", 1}, {"confirmations", 4}, {"dashboards", 4},
 	{"profile_preferences", 1}, {"independent_tests", 1}, {"captures", 1}}
 
+// grantTables give access to a vehicle. A row that the target has from before the copy would open the copied history
+// without its password, so the target must not have any.
+var grantTables = []string{"sessions", "setup_codes"}
+
 // CopiedTable counts the rows of the source, those that the copy inserts, and those that the target already had.
 // Digest is the SHA-256 of the keys and the binary columns as read back from the target, Bytes the size of these
 // columns.
@@ -115,6 +119,9 @@ func copyAll(ctx context.Context, file string, tx *sql.Tx) ([]CopiedTable, error
 	if err = upgradePostgres(ctx, tx); err != nil {
 		return nil, err
 	}
+	if err = grantless(ctx, tx); err != nil {
+		return nil, err
+	}
 	counts, fill := make([]int, len(copiedTables)), true
 	for i, t := range copiedTables {
 		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM "+t.name).Scan(&counts[i]); err != nil {
@@ -132,6 +139,19 @@ func copyAll(ctx context.Context, file string, tx *sql.Tx) ([]CopiedTable, error
 		}
 	}
 	return out, nil
+}
+
+func grantless(ctx context.Context, tx *sql.Tx) error {
+	for _, name := range grantTables {
+		var used bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM "+name+")").Scan(&used); err != nil {
+			return err
+		}
+		if used {
+			return fmt.Errorf("table %s: %w", name, ErrConflict)
+		}
+	}
+	return nil
 }
 
 // complete finds rows without their report. SQLite does not enforce the references, PostgreSQL does.

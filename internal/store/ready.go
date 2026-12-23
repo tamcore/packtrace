@@ -17,7 +17,7 @@ const (
 )
 
 // Ready reports whether a save can succeed now.
-func (s *Store) Ready(ctx context.Context) error { return s.ready(ctx, s.db) }
+func (s *Store) Ready(ctx context.Context) error { return s.ready(ctx, s.db.pool) }
 
 // ready checks that the write lock is free and the volume accepts data.
 func (sqliteBackend) ready(ctx context.Context, db *sql.DB) error {

@@ -61,3 +61,22 @@ tests:
     template: templates/deployment.yaml
     set: {postgresql.existingSecret: packtrace-db, postgresql.key: ""}
     asserts: [{failedTemplate: {errorPattern: "/postgresql/key"}}]
+  # helm upgrade --reuse-values takes the defaults of the old chart, which has no postgresql map.
+  - it: keeps SQLite with the values of an older chart
+    template: templates/deployment.yaml
+    set: {postgresql: null}
+    asserts:
+      - notExists: {path: "spec.template.spec.containers[0].env"}
+      - contains: {path: "spec.template.spec.containers[0].args", content: /data/packtrace}
+      - equal: {path: "spec.template.spec.volumes[0].persistentVolumeClaim.claimName", value: RELEASE-NAME-packtrace}
+  - it: keeps the claim with the values of an older chart
+    template: templates/pvc.yaml
+    set: {postgresql: null}
+    asserts:
+      - hasDocuments: {count: 1}
+  - it: uses the default key with the values of an older chart
+    template: templates/deployment.yaml
+    set: {postgresql: {existingSecret: packtrace-db, key: null}}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].env[0].value", value: /etc/packtrace/postgresql/url}
+      - lengthEqual: {path: spec.template.spec.volumes, count: 2}

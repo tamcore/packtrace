@@ -41,17 +41,17 @@ spec:
             - serve
             - --listen
             - ":8080"
-            {{- if not .Values.postgresql.existingSecret }}
+            {{- if not (include "packtrace.postgresqlSecret" .) }}
             - --data
             - /data/packtrace
             {{- end }}
             {{- if .Values.secureCookies }}
             - --secure-cookies
             {{- end }}
-          {{- with .Values.postgresql.existingSecret }}
+          {{- if include "packtrace.postgresqlSecret" . }}
           env:
             - name: PACKTRACE_DATABASE_URL_FILE
-              value: {{ printf "/etc/packtrace/postgresql/%s" $.Values.postgresql.key }}
+              value: {{ printf "/etc/packtrace/postgresql/%s" (include "packtrace.postgresqlKey" .) }}
           {{- end }}
           ports:
             - name: http
@@ -68,7 +68,7 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
-            {{- if .Values.postgresql.existingSecret }}
+            {{- if include "packtrace.postgresqlSecret" . }}
             - name: postgresql
               mountPath: /etc/packtrace/postgresql
               readOnly: true
@@ -79,10 +79,10 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
-        {{- if .Values.postgresql.existingSecret }}
+        {{- if include "packtrace.postgresqlSecret" . }}
         - name: postgresql
           secret:
-            secretName: {{ .Values.postgresql.existingSecret }}
+            secretName: {{ include "packtrace.postgresqlSecret" . }}
             defaultMode: 0440
         {{- else }}
         - name: data

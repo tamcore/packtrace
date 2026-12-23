@@ -32,6 +32,15 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 {{- end }}
 
+{{/* helm upgrade --reuse-values keeps the defaults of the old chart, which can lack the map or its key. */}}
+{{- define "packtrace.postgresqlSecret" -}}
+{{- default "" (default dict .Values.postgresql).existingSecret }}
+{{- end }}
+
+{{- define "packtrace.postgresqlKey" -}}
+{{- default "url" (default dict .Values.postgresql).key }}
+{{- end }}
+
 {{- define "packtrace.claimName" -}}
 {{- default (include "packtrace.fullname" .) .Values.persistence.existingClaim }}
 {{- end }}

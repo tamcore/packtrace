@@ -42,7 +42,7 @@ func OpenPostgres(ctx context.Context, dsn string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db, postgresBackend{}}
+	s := &Store{reader{db}, postgresBackend{}}
 	if err = s.migrate(ctx); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
@@ -89,7 +89,7 @@ func endpoint(host string, port uint16) string {
 }
 
 func (s *Store) migrate(ctx context.Context) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.pool.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

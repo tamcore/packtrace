@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -176,7 +177,7 @@ func TestCopyIsExactAndRepeatable(t *testing.T) {
 		t.Error("private files left behind", left)
 	}
 	target, source := openDB(t, dir), openLite(t, dir)
-	for _, table := range []string{"sessions", "setup_codes"} {
+	for _, table := range grantTables {
 		if rowCount(t, target, table) != 0 || rowCount(t, source, table) == 0 {
 			t.Error("copied", table)
 		}
@@ -233,7 +234,7 @@ func TestCopyRefusesOtherData(t *testing.T) {
 				t.Fatal(err)
 			}
 			target := openDB(t, dir)
-			if _, err := target.db.ExecContext(ctx, change); err != nil {
+			if _, err := target.db.pool.ExecContext(ctx, change); err != nil {
 				t.Fatal(err)
 			}
 			state := func() []string {
@@ -251,6 +252,60 @@ UNION ALL SELECT i::text FROM independent_tests i`)
 			}
 		})
 	}
+}
+
+// The date that a user entered belongs to one report of one vehicle, also after the copy.
+func TestCopiedCaptureDates(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	dsn := postgresOnly(t, dir)
+	const otherDay = "2024-02-29"
+	a, b := vehicles(t)
+	source := openLite(t, dir)
+	idA, idB, plain := seed(t, source, a, time.Now()), seed(t, source, b, time.Now()), seed(t, source, b, time.Now())
+	correct(t, source, a, idA, correctedDay)
+	correct(t, source, b, idB, otherDay)
+	if err := source.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CopyToPostgres(ctx, dir, dsn, true); err != nil {
+		t.Fatal(err)
+	}
+	target := openDB(t, dir)
+	wantCorrected(t, target, a, idA, correctedDay)
+	wantCorrected(t, target, b, idB, otherDay)
+	wantCorrected(t, target, b, plain, "")
+	if _, _, err := target.Get(ctx, a, idB, false); err == nil {
+		t.Error("read across vehicles with the same suffix")
+	}
+	before := stored(t, target, idB)
+	for _, change := range []string{"captured='2023-01-01'", "report='" + plain + "'", "captured='" + otherDay + "'"} {
+		if _, err := execute(t, target, "UPDATE captures SET "+change+" WHERE captured<>'"+correctedDay+"'"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := CopyToPostgres(ctx, dir, dsn, true); !errors.Is(err, ErrConflict) {
+			t.Error("no conflict", change, err)
+		}
+	}
+	if _, err := execute(t, target, "UPDATE captures SET report='"+idB+"' WHERE captured='"+otherDay+"'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CopyToPostgres(ctx, dir, dsn, true); err != nil {
+		t.Error("equal data again", err)
+	}
+	if _, err := target.Remove(ctx, a, idA, ScopeSources, true); err != nil {
+		t.Fatal(err)
+	}
+	wantCorrected(t, target, a, idA, correctedDay)
+	if !slices.EqualFunc(before, stored(t, target, idB), bytes.Equal) {
+		t.Error("the original report changed")
+	}
+	if _, err := target.Remove(ctx, a, idA, ScopeReport, true); err != nil || rowCount(t, target, "captures") != 1 {
+		t.Error("the date outlived its report", err)
+	}
+	if _, _, err := target.Expire(ctx, time.Now().Add(time.Hour), true); err != nil {
+		t.Fatal(err)
+	}
+	wantCorrected(t, target, b, idB, otherDay)
 }
 
 func TestCopyUpgradesItsOwnFile(t *testing.T) {
@@ -303,8 +358,7 @@ func TestCopyNoticesAChangedSource(t *testing.T) {
 // A new table must be copied, or it belongs to the list of tables that must never be copied.
 func TestCopyKnowsEveryTable(t *testing.T) {
 	db := openLite(t, t.TempDir())
-	known := make([]string, 0, len(copiedTables)+2)
-	known = append(known, "sessions", "setup_codes")
+	known := slices.Grow(slices.Clone(grantTables), len(copiedTables))
 	for _, table := range copiedTables {
 		known = append(known, table.name)
 		var keys int

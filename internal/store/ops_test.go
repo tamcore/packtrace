@@ -294,7 +294,7 @@ func TestVerifyRejects(t *testing.T) {
 	a, _ := vehicles(t)
 	id := seed(t, db, a, time.Now())
 	const corrupt = "UPDATE reports SET first_export=? WHERE id=?"
-	if _, err := db.db.ExecContext(ctx, corrupt, []byte("garbage"), id); err != nil {
+	if _, err := db.db.pool.ExecContext(ctx, corrupt, []byte("garbage"), id); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "bad.db")
@@ -310,11 +310,11 @@ func TestBackupAcceptsReportsFromOlderEngines(t *testing.T) {
 	a, _ := vehicles(t)
 	changed, rejected := seed(t, db, a, time.Now()), seed(t, db, a, time.Now())
 	const older = "UPDATE reports SET engine='v0.0.1@old',result=? WHERE id=?"
-	if _, err := db.db.ExecContext(ctx, older, []byte(`{"Kind":"Discharge"}`), changed); err != nil {
+	if _, err := db.db.pool.ExecContext(ctx, older, []byte(`{"Kind":"Discharge"}`), changed); err != nil {
 		t.Fatal(err)
 	}
 	const refused = "UPDATE reports SET engine='v0.0.1@old',first_export=? WHERE id=?"
-	if _, err := db.db.ExecContext(ctx, refused, []byte("now refused"), rejected); err != nil {
+	if _, err := db.db.pool.ExecContext(ctx, refused, []byte("now refused"), rejected); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "backup.db")

@@ -81,7 +81,7 @@ func (e Entry) Summary() []string { return e.Report.Summary(e.Profile) }
 func (e Entry) Date() string { return e.Created.UTC().Format("02 Jan 2006 15:04 UTC") }
 
 type Store struct {
-	db *sql.DB
+	db reader
 	backend
 }
 
@@ -117,7 +117,7 @@ func Open(dir string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db, sqliteBackend{}}, nil
+	return &Store{reader{db}, sqliteBackend{}}, nil
 }
 
 func migrate(db *sql.DB) error {
@@ -141,7 +141,7 @@ func migrate(db *sql.DB) error {
 	return tx.Commit()
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return s.db.pool.Close() }
 
 // Vehicle has an empty VIN when its session predates schema 4.
 type Vehicle struct{ Key, Suffix, VIN string }
@@ -170,12 +170,12 @@ const TTL = 30 * time.Minute
 
 // Unlock opens a session only while the stored credential still equals hash ("" for unprotected).
 func (s *Store) Unlock(ctx context.Context, v Vehicle, hash string, now time.Time) (string, error) {
-	if _, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires<=?", now.Unix()); err != nil {
-		return "", err
-	}
 	token := randomID()
 	const q = "INSERT INTO sessions SELECT ?,?,?,?,? WHERE coalesce((SELECT hash FROM credentials WHERE vehicle=?),'')=?"
 	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires<=?", now.Unix()); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.VIN, v.Key, hash)
 		if err != nil {
 			return err
@@ -193,16 +193,24 @@ func (s *Store) Unlock(ctx context.Context, v Vehicle, hash string, now time.Tim
 
 func (s *Store) Lookup(ctx context.Context, token string, now time.Time) (Vehicle, error) {
 	var v Vehicle
-	const query = "SELECT vehicle,suffix,vin FROM sessions WHERE digest=? AND expires>?"
-	err := s.db.QueryRowContext(ctx, query, digest(token), now.Unix()).Scan(&v.Key, &v.Suffix, &v.VIN)
+	var end int64
+	const query = "SELECT vehicle,suffix,vin,expires FROM sessions WHERE digest=?"
+	current := clock(now)
+	err := s.db.QueryRowContext(ctx, query, digest(token)).Scan(&v.Key, &v.Suffix, &v.VIN, &end)
+	if err == nil && end <= current().Unix() {
+		return Vehicle{}, sql.ErrNoRows
+	}
 	return v, err
 }
 
 // SessionEnd returns when a valid session expires.
 func (s *Store) SessionEnd(ctx context.Context, token string, now time.Time) (time.Time, error) {
 	var end int64
-	err := s.db.QueryRowContext(ctx, "SELECT expires FROM sessions WHERE digest=? AND expires>?", digest(token),
-		now.Unix()).Scan(&end)
+	current := clock(now)
+	err := s.db.QueryRowContext(ctx, "SELECT expires FROM sessions WHERE digest=?", digest(token)).Scan(&end)
+	if err == nil && end <= current().Unix() {
+		err = sql.ErrNoRows
+	}
 	return time.Unix(end, 0), err
 }
 
@@ -222,19 +230,15 @@ func (s *Store) Lock(ctx context.Context, token string) error {
 	})
 }
 
-// Save writes the analysis, its profile, ordered source blobs and optional name in one atomic statement. Requests of
+// Save writes the analysis, its profile, ordered source blobs and optional name in one transaction. Requests of
 // users go through Import, which also checks the session.
 func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
 	raw []string, name string) (string, error) {
 	id := randomID()
-	return id, insert(ctx, s.db, id, v, now, r, p, raw, name)
+	return id, s.exclusive(ctx, v.Key, func(tx *sql.Tx) error { return insert(ctx, tx, id, v, now, r, p, raw, name) })
 }
 
-type execer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
-
-func insert(ctx context.Context, db execer, id string, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
+func insert(ctx context.Context, tx *sql.Tx, id string, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
 	raw []string, name string) error {
 	if v.Key == "" || len(raw) < 1 || len(raw) > 2 {
 		return errors.New("missing vehicle or invalid source count")
@@ -253,7 +257,7 @@ func insert(ctx context.Context, db execer, id string, v Vehicle, now time.Time,
 	}
 	const query = `INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export,name,profile)
 VALUES(?,?,?,?,?,?,?,?,?)`
-	_, err = db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second,
+	_, err = tx.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second,
 		nullable(name), profile)
 	return err
 }

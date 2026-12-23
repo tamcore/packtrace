@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"time"
 )
 
 // backend holds what differs between SQLite and PostgreSQL. Every other statement of this package runs on both.
@@ -17,12 +18,24 @@ type backend interface {
 	flush(ctx context.Context, db *sql.DB) error
 }
 
+// reader is the access of the store methods to the database without a transaction. It cannot write, so that every
+// write needs exclusive and its lock. Only the code that manages the database itself uses the pool.
+type reader struct{ pool *sql.DB }
+
+func (r reader) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return r.pool.QueryContext(ctx, query, args...)
+}
+
+func (r reader) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return r.pool.QueryRowContext(ctx, query, args...)
+}
+
 // everything is the lock key for an operation that concerns all vehicles.
 const everything = ""
 
 // exclusive runs write in a transaction that no other write for the vehicle overlaps.
 func (s *Store) exclusive(ctx context.Context, vehicle string, write func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.pool.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -34,6 +47,13 @@ func (s *Store) exclusive(ctx context.Context, vehicle string, write func(*sql.T
 		return err
 	}
 	return tx.Commit()
+}
+
+// clock continues a given time. A wait for a lock or a connection can outlast a session or a setup code, so a
+// comparison with their end needs the time after the wait.
+func clock(now time.Time) func() time.Time {
+	start := time.Now()
+	return func() time.Time { return now.Add(time.Since(start)) }
 }
 
 type sqliteBackend struct{}

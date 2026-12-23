@@ -31,7 +31,7 @@ func (s *Store) Backup(ctx context.Context, path string) (Summary, error) {
 		return Summary{}, err
 	}
 	var sum Summary
-	if _, err = s.db.ExecContext(ctx, "VACUUM INTO ?", path); err == nil {
+	if _, err = s.db.pool.ExecContext(ctx, "VACUUM INTO ?", path); err == nil {
 		sum, err = Verify(ctx, path, filepath.Dir(path))
 	}
 	if err != nil {
@@ -279,7 +279,7 @@ func (s *Store) Restore(ctx context.Context, path string) (Summary, error) {
 		if err := s.replace(ctx, copied); err != nil {
 			return err
 		}
-		_, err := inspect(ctx, s.db)
+		_, err := inspect(ctx, s.db.pool)
 		return err
 	})
 }
@@ -289,7 +289,7 @@ func (s *Store) replace(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	conn, err := s.db.Conn(ctx)
+	conn, err := s.db.pool.Conn(ctx)
 	if err != nil {
 		return err
 	}

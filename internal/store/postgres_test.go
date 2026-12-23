@@ -51,7 +51,7 @@ func trap(t *testing.T, db *Store, event, table string) func() {
 	t.Helper()
 	exec := func(statement string) {
 		t.Helper()
-		if _, err := db.db.ExecContext(t.Context(), statement); err != nil {
+		if _, err := db.db.pool.ExecContext(t.Context(), statement); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -70,7 +70,7 @@ func wantNoCanary(t *testing.T, err error) {
 		t.Fatal("no error")
 	}
 	if strings.Contains(strings.ToLower(err.Error()), canary) {
-		t.Fatal("the error contains private data", err)
+		t.Fatal("the error contains private data")
 	}
 }
 
@@ -137,7 +137,7 @@ func TestPostgresServerErrorsHideData(t *testing.T) {
 		_, err := OpenPostgres(t.Context(), target)
 		wantNoCanary(t, err)
 		if !strings.Contains(err.Error(), want) {
-			t.Errorf("want a hint about the %s: %v", want, err)
+			t.Error("no hint about the", want)
 		}
 	}
 	db, err := OpenPostgres(t.Context(), dsn)
@@ -145,14 +145,14 @@ func TestPostgresServerErrorsHideData(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	_, err = db.db.ExecContext(t.Context(), "SELECT 'canary value'::bigint")
+	_, err = db.db.pool.ExecContext(t.Context(), "SELECT 'canary value'::bigint")
 	wantNoCanary(t, err)
-	_, err = db.db.ExecContext(t.Context(), "INSERT INTO captures VALUES(?,?,1)", "canary report", "2025-01-01")
+	_, err = db.db.pool.ExecContext(t.Context(), "INSERT INTO captures VALUES(?,?,1)", "canary report", "2025-01-01")
 	wantNoCanary(t, err)
 	var id string
 	err = db.db.QueryRowContext(t.Context(), "SELECT 'canary value'::json->>'x'").Scan(&id)
 	wantNoCanary(t, err)
-	rows, err := db.db.QueryContext(t.Context(), "SELECT 6/(3-g) FROM generate_series(1,5) g")
+	rows, err := db.db.pool.QueryContext(t.Context(), "SELECT 6/(3-g) FROM generate_series(1,5) g")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,17 @@ func TestBothBackendsHaveTheSameVersion(t *testing.T) {
 	}
 }
 
-func lines(t *testing.T, db *sql.DB, query string) []string {
+// execute writes past the methods of the store, without their lock.
+func execute(t *testing.T, db *Store, statement string) (sql.Result, error) {
+	t.Helper()
+	return db.db.pool.ExecContext(t.Context(), statement)
+}
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func lines(t *testing.T, db querier, query string) []string {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), query)
 	if err != nil {
@@ -328,7 +338,7 @@ func TestPostgresInstancesStartTogether(t *testing.T) {
 	if v := lines(t, db.db, "SELECT version::text FROM schema_version"); len(v) != 1 {
 		t.Error("versions", v)
 	}
-	if n := db.db.Stats().MaxOpenConnections; n != pgConns {
+	if n := db.db.pool.Stats().MaxOpenConnections; n != pgConns {
 		t.Error("unbounded pool", n)
 	}
 }
@@ -338,7 +348,7 @@ func TestPostgresRefusesOtherVersions(t *testing.T) {
 	dsn := postgresOnly(t, dir)
 	db := openDB(t, dir)
 	for _, version := range []int{len(migrations) + 1, pgFirst - 1, 0} {
-		if _, err := db.db.ExecContext(t.Context(), "UPDATE schema_version SET version=?", version); err != nil {
+		if _, err := db.db.pool.ExecContext(t.Context(), "UPDATE schema_version SET version=?", version); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := OpenPostgres(t.Context(), dsn); err == nil || !strings.Contains(err.Error(), "schema version") {

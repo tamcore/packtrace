@@ -76,10 +76,6 @@ func (s *Store) Forget(ctx context.Context, token string, v Vehicle, now time.Ti
 
 // RemovePreference is for the operator, who has no session. It reports whether there was a preference.
 func (s *Store) RemovePreference(ctx context.Context, v Vehicle) (bool, error) {
-	res, err := s.db.ExecContext(ctx, forget, v.Key)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, errors.Join(err, s.checkpoint(ctx))
+	n, err := s.clear(ctx, v, forget)
+	return n > 0, err
 }

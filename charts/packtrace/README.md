@@ -90,9 +90,11 @@ The chart installs no database. It takes the connection string from an existing 
 
 ```sh
 kubectl -n packtrace create secret generic packtrace-db --from-file=url=./url --from-file=ca.crt=./ca.crt
-helm upgrade packtrace oci://ghcr.io/tamcore/charts/packtrace --version X.Y.Z --reuse-values \
+helm upgrade packtrace oci://ghcr.io/tamcore/charts/packtrace --version X.Y.Z --reset-then-reuse-values \
   --set postgresql.existingSecret=packtrace-db
 ```
+
+`--reset-then-reuse-values` keeps your values and takes the new defaults of the chart. `--reuse-values` keeps the defaults of the old chart. The chart also works with these: without `postgresql` it uses SQLite, and without `postgresql.key` it uses `url`.
 
 The file `url` contains one line:
 

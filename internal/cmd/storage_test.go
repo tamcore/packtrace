@@ -27,7 +27,7 @@ func TestDatabaseURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, err := databaseURL(); got != "" || err != nil {
-		t.Fatal("SQLite needs no setting", got, err)
+		t.Fatal("SQLite needs no setting", err)
 	}
 	for name, c := range map[string]struct {
 		env  map[string]string
@@ -45,10 +45,10 @@ func TestDatabaseURL(t *testing.T) {
 			}
 			got, err := databaseURL()
 			if got != c.want || (err == nil) != (c.want != "") {
-				t.Error(got, err)
+				t.Error("wrong setting")
 			}
 			if err != nil && strings.Contains(err.Error(), "canary") {
-				t.Error("the error shows the setting", err)
+				t.Error("the error shows the setting")
 			}
 		})
 	}
@@ -70,7 +70,7 @@ func TestUnreachablePostgresFailsWithoutItsURL(t *testing.T) {
 		var out bytes.Buffer
 		code := commands[args[0]](append([]string{dataFlag, dir}, args[1:]...), &out, &out)
 		if code != 1 || !strings.Contains(out.String(), want) || strings.Contains(out.String(), "canary") {
-			t.Errorf("%s: %d %q", line, code, out.String())
+			t.Errorf("%s: %d", line, code)
 		}
 	}
 	if code := setupCode([]string{vinFlag, testVIN}, &bytes.Buffer{}); code != 1 {
@@ -121,12 +121,12 @@ func TestCommandsWithPostgres(t *testing.T) {
 		got := commands[args[0]](append([]string{dataFlag, dir}, args[1:]...), &out, &out)
 		log.Write(out.Bytes())
 		if got != s.code || !strings.Contains(out.String(), s.want) {
-			t.Fatalf("%s: %d %q", s.line, got, out.String())
+			t.Fatalf("%s: %d, want %q", s.line, got, s.want)
 		}
 	}
-	for _, secret := range []string{vinA, vinB, gps, provider, "Latitude", "7K9W", dsn} {
+	for i, secret := range []string{vinA, vinB, gps, provider, "Latitude", "7K9W", dsn, "postgres://"} {
 		if strings.Contains(log.String(), secret) {
-			t.Errorf("operator output contains %q", secret)
+			t.Error("operator output contains secret", i)
 		}
 	}
 	wantUsableCopy(t, dsn)

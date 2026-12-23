@@ -163,7 +163,7 @@ func TestUpgradeFromOriginalSchema(t *testing.T) {
 	}
 	db := openDB(t, dir)
 	var version int
-	if err = db.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != len(migrations) {
+	if err = db.db.pool.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != len(migrations) {
 		t.Fatal(version, err)
 	}
 	if _, _, err = db.Get(t.Context(), a, id, true); err != nil {
@@ -172,7 +172,7 @@ func TestUpgradeFromOriginalSchema(t *testing.T) {
 	if _, err = db.Unlock(t.Context(), a, "", time.Now()); err != nil {
 		t.Fatal("upgraded vehicle must stay unprotected", err)
 	}
-	if _, err = db.db.Exec("PRAGMA user_version=99"); err != nil || db.Close() != nil {
+	if _, err = db.db.pool.Exec("PRAGMA user_version=99"); err != nil || db.Close() != nil {
 		t.Fatal(err)
 	}
 	if _, err = Open(dir); err == nil {

@@ -123,4 +123,4 @@ AND NOT EXISTS (SELECT 1 FROM reports WHERE vehicle=?1)`, v.Key)
 }
 
 // checkpoint completes a deletion outside its transaction.
-func (s *Store) checkpoint(ctx context.Context) error { return s.flush(ctx, s.db) }
+func (s *Store) checkpoint(ctx context.Context) error { return s.flush(ctx, s.db.pool) }
