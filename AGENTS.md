@@ -11,7 +11,16 @@ Keep main packages thin. Put domain logic under internal/battery, SQLite and for
 
 ## Mandatory AI attribution
 
-End every AI-assisted GitHub comment and pull request description with a dedicated final line naming the AI tools that contributed to that text. This includes issue comments, PR conversations, reviews, inline comments and replies. Keep attribution last after edits. For example, end a Codex comment with `AI attribution: Codex`. Credit only the tools that contributed.
+End every AI-assisted GitHub comment and pull request description with a dedicated `Co-authored-by:` line naming the tool, the actual model and its attribution email. This includes issue comments, PR conversations, reviews, inline comments and replies. Leave a blank line before the credits and keep them last after edits. Use one line per contributing AI. Credit only contributors to that text.
+
+Examples for the named models (use the actual model for each contribution):
+
+```text
+Co-authored-by: Codex (GPT-6) <noreply@openai.com>
+Co-authored-by: Claude Opus 5.6 <noreply@anthropic.com>
+```
+
+A tool name alone or a generic “Generated with” footer is insufficient. Verify the model before posting and never guess a version.
 
 Every AI-assisted commit must credit each contributing AI with a separate Git `Co-authored-by:` trailer. This includes documentation, fixes, amendments and squash merges. Use the applicable identities below or the contributing tool's own model-specific attribution.
 
