@@ -84,7 +84,9 @@ func recording(src string, p *profile) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return summarize(rec.runs, steps{rec.lsb[ChargedEnergy], rec.lsb[DischargedEnergy]})
+	report, err := summarize(rec.runs, steps{rec.lsb[ChargedEnergy], rec.lsb[DischargedEnergy]})
+	report.Excess = excess(rec.cur)
+	return report, err
 }
 
 // record streams a long-form CSV into runs. It keeps only the latest values and run boundaries.
@@ -117,7 +119,7 @@ func record(src string, p *profile) (*recorder, error) {
 func (r *recorder) ingest(row []string) error {
 	name := squash(row[1])
 	rule, ok := r.cur.rules[name]
-	if !ok {
+	if !ok || r.cur.exceeds(rule.signal) {
 		return nil
 	}
 	key := rule.signal

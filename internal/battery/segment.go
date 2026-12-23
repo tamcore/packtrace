@@ -283,5 +283,6 @@ func (r Report) Select(i int) (Report, error) {
 	}
 	out := *iv.Result
 	out.CSV, out.Algorithm, out.Intervals, out.Selected = true, r.Algorithm, r.Intervals, i
+	out.Excess = r.Excess
 	return out, nil
 }

@@ -35,7 +35,12 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 
 ## Vehicle variants
 
-Unknown optional fields stay empty. `nil` means an unknown number, so zero is never a valid count. With an unknown cell or sensor count, the grid ends at the highest channel in the export. A variant never inherits counts or a capacity from another one.
+Unknown optional fields stay empty. `nil` means an unknown number, so zero is never a valid count. A variant never inherits counts or a capacity from another one.
+
+- **Declared count:** the grid always has this size. If the mapping can read more channels and the export has some beyond the count, the report warns with the declared count, the number of extra channels and the highest number. The warning covers the whole file, also when the extra channels appear only in another interval. These readings never enter the grid, count, minimum, maximum, spread or interval checks.
+- **Unknown count:** the grid ends at the highest channel in the export.
+
+Extra channels often mean that the profile does not fit the vehicle. Packtrace warns instead of rejecting the export, because the other readings do not depend on these channels and one stray channel should not discard them. Check the profile before you use the report. Labels above the `Channels` limit of the mapping are unknown to Packtrace and are ignored without a warning. The default mapping and variant have the same limits, 96 and 24. If another variant raises the limit of a shared mapping, the smaller variant starts to warn.
 
 A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Usable`, `Nominal` or `Undocumented`. See [energy terms](protocol.md#energy-terms). Reports do not use these references yet and show **No benchmark**. An `Undocumented` value must never become the basis of a percentage.
 

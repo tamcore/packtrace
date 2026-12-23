@@ -89,6 +89,27 @@ type profile struct {
 	cells, temps *int
 }
 
+// span is a numbered signal with the count that the variant declares.
+type span struct {
+	base  Signal
+	name  string
+	count *int
+}
+
+func (p *profile) spans() [2]span {
+	return [2]span{{CellVoltage, "cell groups", p.cells}, {Temperature, "temperature sensors", p.temps}}
+}
+
+// beyond reports a numbered channel above the declared count.
+func (p *profile) beyond(s Signal) bool {
+	for _, n := range p.spans() {
+		if n.count != nil && s > n.base+Signal(*n.count) && s <= n.base+maxChannels {
+			return true
+		}
+	}
+	return false
+}
+
 var standard = sync.OnceValues(func() (*profile, error) { return resolve(mappings, variants, defaultVariant) })
 
 func resolve(ms []Mapping, vs []Variant, want Ref) (*profile, error) {

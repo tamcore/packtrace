@@ -16,11 +16,23 @@ import (
 type readings struct {
 	*profile
 	values map[Signal]float64
+	excess map[Signal]bool // channels beyond the declared count, never part of values
 	stamp  time.Time
 	bad    bool
 }
 
-func fresh(p *profile) readings { return readings{profile: p, values: make(map[Signal]float64)} }
+func fresh(p *profile) readings {
+	return readings{profile: p, values: make(map[Signal]float64), excess: make(map[Signal]bool)}
+}
+
+// exceeds records a channel beyond the declared count. The caller must drop its reading.
+func (s readings) exceeds(k Signal) bool {
+	if !s.beyond(k) {
+		return false
+	}
+	s.excess[k] = true
+	return true
+}
 
 func (s readings) clone() readings {
 	s.values = maps.Clone(s.values)
@@ -62,7 +74,7 @@ func snapshot(src string, p *profile) (readings, error) {
 			continue
 		}
 		r, known := p.rules[squash(key)]
-		if !known {
+		if !known || s.exceeds(r.signal) {
 			continue
 		}
 		parts := strings.Fields(val)

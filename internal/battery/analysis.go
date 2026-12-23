@@ -3,6 +3,7 @@ package battery
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -18,15 +19,16 @@ type Grid struct {
 
 func (g Grid) Span() float64 { return g.Max - g.Min }
 
-// grid has one place per expected channel, or up to the highest channel read when the count is unknown.
-func (s readings) grid(base Signal, expected *int) Grid {
+// grid has one place per declared channel. Only an unknown count follows the highest channel read.
+func (s readings) grid(base Signal, declared *int) Grid {
 	size := 0
-	if expected != nil {
-		size = *expected
-	}
-	for k := range s.values {
-		if k > base && k <= base+maxChannels {
-			size = max(size, int(k-base))
+	if declared != nil {
+		size = *declared
+	} else {
+		for k := range s.values {
+			if k > base && k <= base+maxChannels {
+				size = max(size, int(k-base))
+			}
 		}
 	}
 	g := Grid{Values: make([]float64, size), Present: make([]bool, size)}
@@ -89,6 +91,7 @@ type Report struct {
 	Unresolved        bool        `json:",omitempty"`
 	Check             *CrossCheck `json:",omitempty"`
 	Manual            *Manual     `json:",omitempty"`
+	Excess            []string    `json:",omitempty"`
 }
 
 func (r Report) Warnings() []string {
@@ -97,6 +100,7 @@ func (r Report) Warnings() []string {
 	if p.Bad || (r.Start != nil && r.Start.Bad) {
 		w = append(w, "Some readings failed range or unit checks and were excluded.")
 	}
+	w = append(w, r.Excess...)
 	if p.Conflict {
 		w = append(w, "Charge readings disagree. Check the dashboard before comparing scans.")
 	}
@@ -163,16 +167,41 @@ func analyze(files []string, p *profile) (Report, error) {
 		return Report{}, err
 	}
 	if len(files) == 1 {
-		return Report{Kind: "Snapshot", End: first.point()}, nil
+		return Report{Kind: "Snapshot", End: first.point(), Excess: excess(first)}, nil
 	}
 	last, err := snapshot(files[1], p)
 	if err != nil {
 		return Report{}, err
 	}
+	between := interval
 	if first.conflict() || last.conflict() {
-		return unresolved(first, last)
+		between = unresolved
 	}
-	return interval(first, last)
+	r, err := between(first, last)
+	r.Excess = excess(first, last)
+	return r, err
+}
+
+// excess describes the channels of all files that do not fit the declared counts.
+func excess(files ...readings) []string {
+	found := map[Signal]bool{}
+	for _, f := range files {
+		maps.Copy(found, f.excess)
+	}
+	var out []string
+	for _, n := range files[0].spans() {
+		more, highest := 0, Signal(0)
+		for k := range found {
+			if k > n.base && k <= n.base+maxChannels {
+				more, highest = more+1, max(highest, k-n.base)
+			}
+		}
+		if more > 0 {
+			out = append(out, fmt.Sprintf("The profile expects %d %s. The export has %d more, up to number %d. "+
+				"They are excluded.", *n.count, n.name, more, highest))
+		}
+	}
+	return out
 }
 
 func endpoints(a, b readings) error {
