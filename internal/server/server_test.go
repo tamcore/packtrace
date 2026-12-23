@@ -1,0 +1,132 @@
+package server
+
+import (
+	"bytes"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/tamcore/packtrace/internal/store"
+)
+
+func upload(t *testing.T, cookie *http.Cookie, files ...string) *http.Request {
+	t.Helper()
+	var b bytes.Buffer
+	w := multipart.NewWriter(&b)
+	req := httptest.NewRequest("POST", "/reports", nil)
+	req.AddCookie(cookie)
+	if err := w.WriteField("binding", binding(req)); err != nil {
+		t.Fatal(err)
+	}
+	for i, f := range files {
+		name := []string{"start", "end"}[i]
+		p, err := w.CreateFormFile(name, "secret-vin.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = io.WriteString(p, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req = httptest.NewRequest("POST", "/reports", &b)
+	req.AddCookie(cookie)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	return req
+}
+
+func app(t *testing.T) (http.Handler, *store.Store) {
+	t.Helper()
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return New(db), db
+}
+
+func check(t *testing.T, h http.Handler, req *http.Request, status int) *httptest.ResponseRecorder {
+	t.Helper()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != status {
+		t.Fatalf("%s: %d want %d %s", req.URL, w.Code, status, w.Body.String())
+	}
+	return w
+}
+
+const testVIN = "TEST0000000000001"
+
+func login(t *testing.T, h http.Handler, vin string) *http.Cookie {
+	t.Helper()
+	req := httptest.NewRequest("POST", "/open", strings.NewReader("vin="+vin))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := check(t, h, req, 303)
+	return w.Result().Cookies()[0]
+}
+
+func visit(path string, c *http.Cookie) *http.Request {
+	r := httptest.NewRequest("GET", path, nil)
+	r.AddCookie(c)
+	return r
+}
+
+func TestUpload(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	raw, err := os.ReadFile("../../testdata/snapshot.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := "\ufeff" + string(raw) + "\nVIN: PRIVATE\r\n"
+	w := check(t, h, upload(t, c, input), 303)
+	path := w.Header().Get("Location")
+	for _, url := range []string{"/", path, path + "/pdf", path + "/latest", path + "/latest/pdf",
+		"/static/app.css", "/healthz", "/readyz"} {
+		resp := check(t, h, visit(url, c), 200)
+		for _, key := range []string{"PRIVATE", "secret-vin", testVIN} {
+			if strings.Contains(resp.Body.String(), key) {
+				t.Fatal("leak")
+			}
+		}
+		if url == path && !strings.Contains(resp.Body.String(), "94.8%") {
+			t.Fatal("missing ratio")
+		}
+	}
+	v, _ := store.VehicleFor(testVIN)
+	_, files, err := db.Get(t.Context(), v, strings.TrimPrefix(path, "/reports/"), true)
+	if err != nil || files[0] != input {
+		t.Fatal("lost original bytes")
+	}
+	other := login(t, h, "TEST0000000000002")
+	check(t, h, visit(path, other), 404)
+	check(t, h, visit(path+"/latest/pdf", other), 404)
+	check(t, h, visit(path, login(t, h, strings.ToLower(testVIN))), 200)
+	logout := httptest.NewRequest("POST", "/close", nil)
+	logout.AddCookie(c)
+	check(t, h, logout, 303)
+	check(t, h, visit(path, c), 404)
+}
+
+func TestErrors(t *testing.T) {
+	h, _ := app(t)
+	check(t, h, httptest.NewRequest("GET", "/", nil), 200)
+	check(t, h, httptest.NewRequest("POST", "/open", nil), 400)
+	check(t, h, httptest.NewRequest("POST", "/reports", nil), 401)
+	c := login(t, h, testVIN)
+	check(t, h, upload(t, c), 400)
+	check(t, h, upload(t, c, "bad"), 422)
+	r := upload(t, c, "bad")
+	r.Header.Set("Origin", "https://elsewhere.test")
+	check(t, h, r, 403)
+	stale := upload(t, c, "bad")
+	stale.Header.Del("Cookie")
+	stale.AddCookie(login(t, h, "TEST0000000010001"))
+	check(t, h, stale, 409)
+}
