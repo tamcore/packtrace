@@ -56,13 +56,23 @@ func pdfText(t *testing.T, b []byte) string {
 	return out.String() + string(b)
 }
 
+func checkSanitizedFooters(t *testing.T, pdf []byte, kind string) {
+	t.Helper()
+	for i, page := range boxes(t, pdf) {
+		_, footer := split(page)
+		if len(footer) != 2 || footer[1] != kind+"   /   Sanitized copy" {
+			t.Errorf("page %d has the footer %q", i+1, footer)
+		}
+	}
+}
+
 func TestSanitizedPDF(t *testing.T) {
 	manual, err := pair(t, "conflict-start.txt", "conflict-end.txt").WithDashboard(battery.Dashboard{Start: 100, End: 12})
 	if err != nil {
 		t.Fatal(err)
 	}
 	reports := map[string]battery.Report{"drive.csv": analyze(t, "drive.csv"), "snapshot.txt": analyze(t, "snapshot.txt"),
-		"constant.csv": analyze(t, "constant.csv"), "dashboard": manual}
+		"constant.csv": analyze(t, "constant.csv"), "dashboard": manual, "long": longEntry(t).Report}
 	for name, r := range reports {
 		e := store.Entry{Alias: "VIN ending 7K9W", Name: "Weekend Anna",
 			Created: time.Date(2031, 5, 4, 3, 2, 1, 0, time.UTC), Report: r}
@@ -93,6 +103,7 @@ func TestSanitizedPDF(t *testing.T) {
 				t.Errorf("%s: sanitized PDF contains %q", name, s)
 			}
 		}
+		checkSanitizedFooters(t, clean, r.Kind)
 	}
 }
 
