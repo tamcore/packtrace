@@ -18,7 +18,7 @@ Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both the
 
 ## Vehicle information
 
-Packtrace does not infer a model or battery size from the VIN. Select the connection profile for your vehicle in Car Scanner. The current [supported signals](capture.md) and channel limits still apply. The snapshot ratio compares the gateway estimate with a fixed 77 kWh reference. It cannot establish battery health.
+The VIN identifies a history. It does not set the vehicle model or battery size. Check [export compatibility](capture.md#vehicle-compatibility) and [how to interpret the readings](analysis.md#reference-and-channel-limits).
 
 ## PDF
 
