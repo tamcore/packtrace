@@ -57,7 +57,7 @@
 <div class="buttons">
 {{if $.Latest}}<a href="/reports/{{.ID}}">View original</a>
 {{else}}<a href="/reports/{{.ID}}/latest">Recalculate</a>{{end}}
-<a class="button" href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf">Download PDF ↓</a></div>
+<a class="button" href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf{{if and .Intervals (ge .Selected 0)}}?interval={{.Selected}}{{end}}">Download PDF ↓</a></div>
 </section>
 <div class="metrics">
 {{if .Start}}
@@ -72,6 +72,20 @@
 <p class="hint">{{if .Start}}Output {{printf "%.2f" .Drawn}} kWh · Input {{printf "%.2f" .Returned}} kWh.
 Projections assume equal energy per displayed percentage point.{{else}}The gateway estimates maximum energy.
 The ratio uses a fixed 77 kWh reference. It does not establish battery health.{{end}}</p>
+{{if or (gt (len .Intervals) 1) (lt .Selected 0)}}
+<section class="card intervals"><h2>Intervals <em>{{len .Intervals}}</em></h2>
+<p>Each interval passes the charge and projection checks on its own. Exclusions stay listed, so all rows add up to the counter changes of the whole recording.</p>
+<table><thead><tr><th>Elapsed</th><th>Direction</th><th>Net kWh</th><th>Coverage</th><th>Checks</th><th></th></tr></thead><tbody>
+{{range $i, $iv := .Intervals}}<tr{{if eq $i $.Entry.Selected}} class="selected"{{end}}>
+<td>{{.Span}}</td><td>{{.Direction}}</td><td>{{printf "%.2f" .Net}}</td><td>{{printf "%.0f" .Coverage}}%</td>
+<td><b>{{.Status}}</b>{{range .Reasons}}<br>{{.}}{{end}}</td>
+<td>{{if eq $i $.Entry.Selected}}Shown{{else if .Selectable}}<a href="?interval={{$i}}">Select</a>
+{{else if eq .Status "ambiguous"}}<form method="post" action="/reports/{{$.Entry.ID}}/intervals">
+<input type="hidden" name="binding" value="{{$.Binding}}"><input type="hidden" name="interval" value="{{$i}}">
+<input type="hidden" name="latest" value="{{$.Latest}}"><button class="link">Confirm and select</button></form>
+{{else}}—{{end}}</td></tr>
+{{end}}</tbody></table></section>
+{{end}}
 {{with .Warnings}}<aside><b>Check these readings</b><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></aside>{{end}}
 {{template "channels" .End}}
 {{if .Start}}<details><summary>Starting readings</summary>{{template "channels" .Start}}</details>{{end}}

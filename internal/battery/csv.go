@@ -4,17 +4,54 @@ import (
 	"encoding/csv"
 	"errors"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 )
 
-type session struct {
-	first, last    readings
-	from, to       map[string]float64
-	previous       float64
-	minSOC, maxSOC float64
+const (
+	keySpread    = 30.0  // s between the three key signals of one epoch
+	gapLimit     = 600.0 // s without samples while parked
+	freshLimit   = 60.0  // s a sample counts as current
+	motionWindow = 120.0 // s after the last odometer tick
+	maxRuns      = 512
+)
+
+// keySignals form one epoch once each has a fresh sample.
+var keySignals = [...]string{display, charged, discharged}
+
+const allKeys = 1<<len(keySignals) - 1
+
+type flags uint8
+
+const (
+	flagConflict flags = 1 << iota
+	flagStale
+	flagRegen
+	flagBrief
+	flagNoOdometer
+)
+
+type mark struct {
+	at, soc, charge, discharge, odo float64
+	hasOdo                          bool
 }
 
-func recording(src, header string) (Report, error) {
+// recorder keeps only the latest values, one epoch copy and run boundaries.
+type recorder struct {
+	cur, prev readings
+	stamps    map[string]float64
+	keyAt     [len(keySignals)]float64
+	pending   uint8
+	group     float64
+	started   bool
+	last      mark
+	lastMove  float64
+	flags     flags
+	runs      []run
+}
+
+func longForm(src, header string) (*csv.Reader, error) {
 	reader := csv.NewReader(strings.NewReader(src))
 	if strings.Count(header, ";") > strings.Count(header, ",") {
 		reader.Comma = ';'
@@ -22,14 +59,22 @@ func recording(src, header string) (Report, error) {
 	reader.ReuseRecord = true
 	cols, err := reader.Read()
 	if err != nil || len(cols) < 4 {
-		return Report{}, errors.New("invalid CSV header")
+		return nil, errors.New("invalid CSV header")
 	}
 	for i, want := range []string{"SECONDS", "PID", "VALUE", "UNITS"} {
 		if !strings.EqualFold(strings.TrimSpace(cols[i]), want) {
-			return Report{}, errors.New("expected SECONDS, PID, VALUE, UNITS")
+			return nil, errors.New("expected SECONDS, PID, VALUE, UNITS")
 		}
 	}
-	s := session{first: fresh(), last: fresh(), from: map[string]float64{}, to: map[string]float64{}, minSOC: 101}
+	return reader, nil
+}
+
+func recording(src, header string) (Report, error) {
+	reader, err := longForm(src, header)
+	if err != nil {
+		return Report{}, err
+	}
+	rec := recorder{cur: fresh(), prev: fresh(), stamps: map[string]float64{}}
 	for {
 		row, err := reader.Read()
 		if err == io.EOF {
@@ -38,67 +83,128 @@ func recording(src, header string) (Report, error) {
 		if err != nil {
 			return Report{}, errors.New("malformed CSV row")
 		}
-		if err = s.ingest(row); err != nil {
+		if err = rec.ingest(row); err != nil {
 			return Report{}, err
 		}
 	}
-	if !s.aligned() {
-		return Report{}, errors.New("missing or stale endpoint readings. Record all three signals together")
+	runs, err := rec.finish()
+	if err != nil {
+		return Report{}, err
 	}
-	r, err := interval(s.first, s.last)
-	r.CSV = true
-	return r, err
+	return summarize(runs)
 }
 
-func (s *session) aligned() bool {
-	for _, k := range []string{charged, discharged, display} {
-		end, ok := s.to[k]
-		if !ok || s.from[k] > 30+s.from[display] || s.from[k] < s.from[display]-30 || s.previous-end > 30 {
-			return false
-		}
-	}
-	return true
-}
-
-func (s *session) ingest(row []string) error {
+func (r *recorder) ingest(row []string) error {
 	key := strings.Join(strings.Fields(row[1]), " ")
 	if _, ok := spec(key); !ok {
 		return nil
 	}
 	when, valid := decimal(row[0])
-	if !valid || when < s.previous {
+	if !valid || when < r.group {
 		return errors.New("expected increasing elapsed seconds")
 	}
-	s.previous = when
+	if when > r.group {
+		if err := r.flush(); err != nil {
+			return err
+		}
+		r.group = when
+	}
 	v, valid := decode(key, row[2], row[3])
 	if !valid {
-		if key == display || key == charged || key == discharged {
+		if slices.Contains(keySignals[:], key) {
 			return errors.New("invalid charge or counter reading")
 		}
-		s.last.bad = true
+		r.cur.bad = true
 		return nil
 	}
-	return s.record(key, when, v)
+	r.store(key, when, v)
+	return nil
 }
 
-func (s *session) record(key string, when, v float64) error {
-	prev, seen := s.last.values[key]
-	if seen && ((key == charged && v < prev) || (key == discharged && v > prev)) {
-		return errors.New("counter reset during recording")
+// store keeps the first of two samples with the same timestamp and flags a disagreement.
+func (r *recorder) store(key string, when, v float64) {
+	if t, ok := r.stamps[key]; ok && t == when {
+		if r.cur.values[key] != v {
+			r.flags |= flagConflict
+		}
+		return
 	}
-	if key == display {
-		s.maxSOC = max(s.maxSOC, v)
-		s.minSOC = min(s.minSOC, v)
-		start := s.first.values[key]
-		if seen && ((s.maxSOC-start > 3 && s.maxSOC-v > 3) || (start-s.minSOC > 3 && v-s.minSOC > 3)) {
-			return errors.New("mixed charge and discharge detected. Split the recording")
+	r.stamps[key] = when
+	r.cur.values[key] = v
+	if i := slices.Index(keySignals[:], key); i >= 0 {
+		r.keyAt[i] = when
+		r.pending |= 1 << i
+	}
+}
+
+func (r *recorder) mark() mark {
+	v := r.cur.values
+	odo, ok := v[distance]
+	if slices.Max(r.keyAt[:])-slices.Min(r.keyAt[:]) > keySpread {
+		r.flags |= flagStale
+	}
+	return mark{at: r.group, soc: v[display], charge: v[charged], discharge: v[discharged], odo: odo, hasOdo: ok}
+}
+
+func (r *recorder) flush() error {
+	if r.pending != allKeys {
+		return nil
+	}
+	m := r.mark()
+	if r.started {
+		if err := r.step(m); err != nil {
+			return err
 		}
 	}
-	if !seen {
-		s.from[key] = when
-		s.first.values[key] = v
-	}
-	s.to[key] = when
-	s.last.values[key] = v
+	r.started, r.last, r.pending = true, m, 0
+	clear(r.prev.values)
+	maps.Copy(r.prev.values, r.cur.values)
+	r.prev.bad = r.cur.bad
 	return nil
+}
+
+func (r *recorder) snapshot() readings {
+	return readings{values: maps.Clone(r.prev.values), bad: r.prev.bad}
+}
+
+func (r *recorder) step(m mark) error {
+	d := delta{dt: m.at - r.last.at, charge: m.charge - r.last.charge, drawn: r.last.discharge - m.discharge,
+		hasOdo: m.hasOdo && r.last.hasOdo}
+	tick := d.hasOdo && m.odo > r.last.odo
+	if tick {
+		r.lastMove = m.at
+	}
+	d.moved = tick || (d.hasOdo && m.at-r.lastMove <= motionWindow && d.drawn >= d.charge)
+	mode, f := classify(d), r.flags
+	r.flags = 0
+	if d.moved && d.charge > 0 {
+		f |= flagRegen
+	}
+	if !d.hasOdo {
+		f |= flagNoOdometer
+	}
+	n := len(r.runs)
+	if n == 0 || r.runs[n-1].mode != mode || mode == modeReset {
+		if n == maxRuns {
+			return errors.New("too many direction changes. Split the recording")
+		}
+		snap := r.snapshot()
+		if n > 0 {
+			r.runs[n-1].end = snap
+		}
+		r.runs = append(r.runs, run{mode: mode, start: snap, from: r.last.at, low: r.last.soc, high: r.last.soc})
+	}
+	r.runs[len(r.runs)-1].extend(m, d, f)
+	return nil
+}
+
+func (r *recorder) finish() ([]run, error) {
+	if err := r.flush(); err != nil {
+		return nil, err
+	}
+	if len(r.runs) == 0 {
+		return nil, errors.New("missing or stale endpoint readings. Record all three signals together")
+	}
+	r.runs[len(r.runs)-1].end = r.snapshot()
+	return r.runs, nil
 }
