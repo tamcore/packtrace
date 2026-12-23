@@ -108,7 +108,50 @@ func TestImportBatchIsAtomic(t *testing.T) {
 	}
 }
 
+// Both servers save the same recordings in another order at the same time.
+func TestServersImportABatchOnce(t *testing.T) {
+	one, two := servers(t)
+	a, _ := vehicles(t)
+	batch := trips(t, 0, 1, 2)
+	back := slices.Clone(batch)
+	slices.Reverse(back)
+	first, second := session(t, one, a), session(t, two, a)
+	saved := make([][]Saved, 8)
+	tasks := make([]func(), len(saved))
+	for i := range tasks {
+		db, token, list := one, first, batch
+		if i%2 == 1 {
+			db, token, list = two, second, back
+		}
+		tasks[i] = func() {
+			var err error
+			if saved[i], err = db.Import(t.Context(), token, a, time.Now(), list); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	together(tasks...)
+	fresh, ids := 0, map[string]bool{}
+	for i, list := range saved {
+		if i%2 == 1 {
+			slices.Reverse(list)
+		}
+		for j, s := range list {
+			if ids[s.ID] = true; !s.Known {
+				fresh++
+			}
+			if s.ID != saved[0][j].ID {
+				t.Error("one recording has two reports")
+			}
+		}
+	}
+	if len(ids) != 3 || fresh != 3 || liveSources(t, one) != 3 {
+		t.Fatal("saved more than once", len(ids), fresh)
+	}
+}
+
 func TestBatchBackupAndRestore(t *testing.T) {
+	sqliteOnly(t)
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	batch := trips(t, 0, 1)

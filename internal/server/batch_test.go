@@ -1,18 +1,15 @@
 package server
 
 import (
-	"database/sql"
 	"fmt"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/brctest"
-	"github.com/tamcore/packtrace/internal/store"
 )
 
 const (
@@ -88,7 +85,7 @@ func TestArchiveWithOneRecordingOpensReport(t *testing.T) {
 
 func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 	dir := t.TempDir()
-	db, err := store.Open(dir)
+	db, err := openStore(t, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +120,7 @@ func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 	if err = db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if db, err = store.Open(dir); err != nil {
+	if db, err = openStore(t, dir); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
@@ -253,27 +250,32 @@ func TestArchiveInFormOfOpenVehicle(t *testing.T) {
 // The last insert fails after the first ones succeeded.
 func TestLateFailureSavesNothing(t *testing.T) {
 	dir := t.TempDir()
-	db, err := store.Open(dir)
+	db, err := openStore(t, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	raw, err := sql.Open("sqlite", filepath.Join(dir, "packtrace.db"))
-	if err != nil {
-		t.Fatal(err)
+	raw, postgres := direct(t, dir)
+	exec := func(statement string) {
+		t.Helper()
+		if _, err := raw.ExecContext(t.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
 	}
-	t.Cleanup(func() { _ = raw.Close() })
-	if _, err = raw.ExecContext(t.Context(), `CREATE TRIGGER late BEFORE INSERT ON reports
-WHEN (SELECT count(*) FROM reports)=2 BEGIN SELECT RAISE(ABORT,'canary'); END`); err != nil {
-		t.Fatal(err)
+	start := `CREATE TRIGGER late BEFORE INSERT ON reports
+WHEN (SELECT count(*) FROM reports)=2 BEGIN SELECT RAISE(ABORT,'canary'); END`
+	end := "DROP TRIGGER late"
+	if postgres {
+		exec(`CREATE FUNCTION late() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN
+IF (SELECT count(*) FROM reports)=2 THEN RAISE 'canary'; END IF; RETURN NEW; END$$`)
+		start, end = "CREATE TRIGGER late BEFORE INSERT ON reports FOR EACH ROW EXECUTE FUNCTION late()", end+" ON reports"
 	}
+	exec(start)
 	h, src := New(db, false), zipped(threeTrips(t)...)
 	noCanary(t, "error", check(t, h, dropped(t, src), http.StatusInternalServerError).Body.String())
 	c := login(t, h, testVIN)
 	nothingKept(t, h, db, c)
-	if _, err = raw.ExecContext(t.Context(), "DROP TRIGGER late"); err != nil {
-		t.Fatal(err)
-	}
+	exec(end)
 	tags(t, page(t, h, c, listed(t, h, dropped(t, src, c))), 3, 0)
 }
 

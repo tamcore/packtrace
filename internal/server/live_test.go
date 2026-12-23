@@ -156,20 +156,31 @@ func TestEveryChangingRouteIsKnown(t *testing.T) {
 	}
 }
 
-// contents returns every row of the database, for both vehicles and including sessions and passwords.
-func contents(t *testing.T, dir string) map[string][]string {
+// direct opens the database under test beside the server and reports whether it is PostgreSQL.
+func direct(t *testing.T, dir string) (*sql.DB, bool) {
 	t.Helper()
 	driver, source := "sqlite", filepath.Join(dir, "packtrace.db")
-	tables := "(SELECT name FROM sqlite_master WHERE type='table') t"
-	if dsn := pgtest.DSN(t, dir); dsn != "" {
+	dsn := pgtest.DSN(t, dir)
+	if dsn != "" {
 		driver, source = "pgx", dsn
-		tables = "(SELECT tablename FROM pg_tables WHERE schemaname=current_schema()) t"
 	}
 	db, err := sql.Open(driver, source)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db, dsn != ""
+}
+
+// contents returns every row of the database, for both vehicles and including sessions and passwords.
+func contents(t *testing.T, dir string) map[string][]string {
+	t.Helper()
+	db, postgres := direct(t, dir)
 	defer func() { _ = db.Close() }()
+	tables := "(SELECT name FROM sqlite_master WHERE type='table') t"
+	if postgres {
+		tables = "(SELECT tablename FROM pg_tables WHERE schemaname=current_schema()) t"
+	}
 	out := map[string][]string{}
 	for _, row := range rowsOf(t, db, tables) {
 		table := strings.Trim(row, `[]"`)
