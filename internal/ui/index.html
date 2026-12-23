@@ -7,6 +7,7 @@
 <title>Packtrace · Battery reports</title>
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/theme.js"></script>
+<script src="/static/drop.js"></script>
 </head>
 <body>
 <header><nav>
@@ -16,7 +17,8 @@
 <select id="theme" aria-label="Theme" hidden><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
 </nav></header>
 <main>
-{{if not .Suffix}}
+{{if .Drop}}{{template "owner" .}}
+{{else if not .Suffix}}
 <section class="intro">
 <div class="art"><div class="pack" aria-hidden="true">{{range 96}}<b></b>{{end}}</div></div>
 <div class="copy">
@@ -24,6 +26,8 @@
 <h1>Track your<br>battery over time.</h1>
 <p>Turn Car Scanner exports into a cell voltage map and measure energy across a drive.</p>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{template "drop"}}
+<h2>Open a vehicle</h2>
 <form action="/open" method="post">
 <label for="vin">Vehicle identification number</label>
 <input id="vin" name="vin" required autocomplete="off" autocapitalize="characters" spellcheck="false"
@@ -120,11 +124,11 @@
 <section class="card">
 <h2>New report</h2>
 <p>Choose one all-sensors snapshot, two snapshots in order, or one continuous recording (.csv or .brc).</p>
-<form action="/reports" method="post" enctype="multipart/form-data">
+<form action="/reports" method="post" enctype="multipart/form-data" data-once>
 <input type="hidden" name="binding" value="{{.Binding}}">
 <label>Report name <em>optional</em><input name="name" maxlength="80" autocomplete="off" placeholder="For example Road trip 21.12.26"></label>
 <label>Snapshot or recording<input type="file" name="start" accept=".txt,.csv,.brc,application/octet-stream" required aria-describedby="brc-hint"></label>
-<p class="hint" id="brc-hint"><b>Before you upload a .brc file:</b> it contains the VIN, the network address of the adapter, fault codes and possibly the location. Packtrace does not use or show them, but it keeps the original file. A CSV export contains less.</p>
+<p class="hint" id="brc-hint"><b>Before you upload a .brc file:</b> it contains the VIN, the network address of the adapter, fault codes and possibly the location. Packtrace uses the VIN only to check that the file belongs to this vehicle. It keeps the original file. A CSV export contains less.</p>
 <label>End snapshot <em>optional</em><input type="file" name="end" accept=".txt"></label>
 <label for="profile">Vehicle profile</label>
 <select id="profile" name="profile" aria-describedby="profile-hint">

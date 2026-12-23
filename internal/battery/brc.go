@@ -119,6 +119,7 @@ type brcChannel struct {
 // brcReader yields the finite samples of a native recording as rows of the long CSV layout.
 type brcReader struct {
 	cursor
+	vin      string // selects the vehicle history and nothing else
 	model    string // the connection profile, only a hint for the matching
 	day      time.Time
 	from     float64 // s since midnight
@@ -147,14 +148,14 @@ func openBRC(src string) (*brcReader, error) {
 	return b, err
 }
 
-// brcHeader keeps neither the VIN nor the vehicle name nor the adapter.
+// brcHeader keeps neither the vehicle name nor the adapter.
 func brcHeader(src string) (*brcReader, error) {
 	b := &brcReader{src: src, pos: len(brcMagic), channels: map[int32]brcChannel{},
 		native: &Native{}}
 	if v := b.u32(); b.err == nil && v != brcVersion {
 		return b, brcError("Packtrace supports only format version 2")
 	}
-	b.text(maxText)
+	b.vin = b.text(maxText)
 	b.text(maxText)
 	b.model = b.text(maxText)
 	b.text(maxText)
@@ -260,6 +261,16 @@ func (b *brcReader) sample() ([]string, error) {
 	}
 	b.row = [4]string{plain(b.from + at), c.label, plain(v), c.unit}
 	return b.row[:], nil
+}
+
+// EmbeddedVIN returns the VIN field of a native recording as written, which can be empty or invalid. It reports false
+// for every other file. The VIN is sensitive and must not appear in an error, a page or a report.
+func EmbeddedVIN(src string) (string, bool) {
+	if !isBRC(src) {
+		return "", false
+	}
+	b, _ := brcHeader(src)
+	return b.vin, true
 }
 
 func plain(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

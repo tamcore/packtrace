@@ -1,14 +1,33 @@
 # Native Car Scanner recordings (.brc)
 
-Packtrace can import the file in which Car Scanner saves a recording, without a CSV export. It finds the format from the content, never from the file name, and reads it on the server without any other service. A `.brc` file gives the same signals, intervals, energy and warnings as the CSV of the same recording.
+Packtrace can import the file in which Car Scanner saves a recording, without a CSV export. [Drop it on the start page](#drop-a-recording) or upload it in the form of an open vehicle. Packtrace finds the format from the content, never from the file name, and reads it on the server without any other service. A `.brc` file gives the same signals, intervals, energy and warnings as the CSV of the same recording.
 
 **Only format version 2 is supported.** The vendor publishes no description of the format. The description below comes from recordings of one vehicle, made with one installation of the app with English labels, compared with their CSV exports. If Packtrace rejects a file, export the recording as CSV and upload that file.
+
+## Drop a recording
+
+Drop one `.brc` file anywhere on the start page, or select it there and use **Save and open report**. The selection also works with a keyboard, on a phone and without JavaScript. Packtrace reads the VIN in the file, saves the report in the history of this vehicle and opens it. Later you find the report under the same VIN.
+
+| Case | What happens |
+| --- | --- |
+| New VIN | The first successful report creates the history. A failed import creates nothing |
+| Known VIN without a password | The report joins the history. This is the same access as with a VIN that you type |
+| VIN with a [password](passwords.md) | Packtrace asks for the password and then continues with the same file. An open session of this vehicle needs no password |
+| No valid VIN in the file | Packtrace asks for the VIN and for a confirmation |
+| Another vehicle is open in the browser | Packtrace refuses the file and saves nothing. It never changes to the other vehicle. This also applies to the form of an open vehicle |
+| The [vehicle profile](import.md) is not clear | Packtrace opens the vehicle and asks for the profile |
+
+- **The VIN only finds the history.** It is no proof of ownership and does not select a battery profile. Packtrace uses the VIN field of the file with the same rules as a VIN that you type, never a file name or a part of the VIN.
+- **The same file gives one report.** If you repeat an upload with the same report name and profile, Packtrace opens the report that exists. If its original file was removed, the upload gives a new report.
+- **Before the password or the VIN**, the file is only in memory, for at most 10 minutes. See [the rules for held uploads](import.md#review-page).
+- TXT and CSV exports contain no VIN. Open the vehicle first to import them.
 
 ## Private data in the file
 
 A `.brc` file contains the VIN, the name of the vehicle in the app, the type and network address of the adapter, fault codes and possibly the location. A CSV contains less.
 
-- Packtrace skips these fields. They do not appear in a report, a log or an error, and are not saved outside the original file. Packtrace does not compare the VIN in the file with the vehicle that you opened. Check that you upload the file to the correct vehicle.
+- Packtrace skips the vehicle name, the adapter, the fault codes and the location. They do not appear in a report, a log or an error, and are not saved outside the original file.
+- Packtrace uses the VIN to find the vehicle. It shows only the last four characters and never puts the VIN into an address or an error. The [access log](deployment.md) contains the VIN of an open vehicle as before. A drop adds no VIN to it before the vehicle is open.
 - The original file stays unchanged in the database for recalculation, like every upload. [Retention, deletion and backups](operations.md) work in the same way.
 - The name of the connection profile is a [hint for the profile matching](import.md#matching-rule), like the same line in a TXT snapshot. It is not saved or shown.
 

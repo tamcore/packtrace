@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -91,5 +92,68 @@ func TestNativeRetentionAndDeletion(t *testing.T) {
 	}
 	if _, _, err := db.Get(ctx, a, id, false); err == nil {
 		t.Fatal("deletion kept the report")
+	}
+}
+
+func TestImportNeedsLiveSession(t *testing.T) {
+	ctx := t.Context()
+	db := openDB(t, t.TempDir())
+	a, b := vehicles(t)
+	now := time.Now()
+	r, raw := snapshot(t)
+	tokens := map[string]string{"unknown": "x", "none": ""}
+	for name, open := range map[string]struct {
+		v  Vehicle
+		at time.Time
+	}{"other vehicle": {b, now}, "expired": {a, now.Add(-2 * TTL)}, "valid": {a, now}} {
+		token, err := db.Unlock(ctx, open.v, "", open.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tokens[name] = token
+	}
+	for name, token := range tokens {
+		_, err := db.Import(ctx, token, a, now, r, assumed(t), raw, "")
+		if valid := name == "valid"; valid != (err == nil) || !valid && !errors.Is(err, ErrDenied) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if list, err := db.List(ctx, a); err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+}
+
+func TestNativeImportSavesOnce(t *testing.T) {
+	ctx := t.Context()
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	now := time.Now()
+	token, err := db.Unlock(ctx, a, "", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, raw := nativeReport(t, openDB(t, t.TempDir()), a)
+	r, err := battery.Analyze(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := func(name string) string {
+		t.Helper()
+		id, err := db.Import(ctx, token, a, now, r, assumed(t), raw, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	first := save("")
+	if save("") != first || save(tripName) == first {
+		t.Fatal("only an equal import is the same report")
+	}
+	if _, err = db.Remove(ctx, a, first, ScopeSources, true); err != nil {
+		t.Fatal(err)
+	}
+	second := save("")
+	if second == first || save("") != second || !hasInputs(t, db, a, second) {
+		t.Fatal("a report without its original file cannot replace a new import")
 	}
 }

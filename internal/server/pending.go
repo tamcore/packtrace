@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
 )
 
 const (
@@ -12,6 +13,9 @@ const (
 	waitingCount = 16
 	// waitingBytes keeps all pending uploads well inside the chart's memory limit.
 	waitingBytes = 2 * limit
+	// Uploads without an open vehicle use at most half of the places and bytes, so that visitors cannot block owners.
+	anonymousCount = waitingCount / 2
+	anonymousBytes = waitingBytes / 2
 )
 
 // pending is an upload that needs a decision. It exists only in memory, never on disk or in a backup.
@@ -20,6 +24,10 @@ type pending struct {
 	files             []string
 	match             battery.Match
 	timer             *time.Timer
+	anonymous         bool          // waits for a vehicle, not for a profile
+	owner             store.Vehicle // the vehicle that a recording names, before anybody opened it
+	nameless          bool          // a recording without a valid VIN
+	confirmed         bool          // the user named the vehicle of a nameless recording
 }
 
 func (p pending) size() int {
@@ -44,18 +52,26 @@ func (w *waiting) hold(key string, p pending, sessionEnd time.Time) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.remove(key)
-	total := p.size()
-	for _, other := range w.items {
-		total += other.size()
-	}
 	life := min(reviewTime, time.Until(sessionEnd))
-	if life <= 0 || len(w.items) >= waitingCount || total > waitingBytes {
+	if life <= 0 || !w.fits(p, waitingCount, waitingBytes, func(pending) bool { return true }) ||
+		p.anonymous && !w.fits(p, anonymousCount, anonymousBytes, func(o pending) bool { return o.anonymous }) {
 		return false
 	}
 	id := p.id
 	p.timer = time.AfterFunc(life, func() { w.take(key, id) })
 	w.items[key] = p
 	return true
+}
+
+// fits reports whether p stays within the limits together with the counted uploads.
+func (w *waiting) fits(p pending, count, size int, counted func(pending) bool) bool {
+	n, total := 0, p.size()
+	for _, other := range w.items {
+		if counted(other) {
+			n, total = n+1, total+other.size()
+		}
+	}
+	return n < count && total <= size
 }
 
 func (w *waiting) get(key string) (pending, bool) {

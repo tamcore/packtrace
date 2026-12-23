@@ -53,15 +53,15 @@ type Sample struct {
 
 // Recording is one synthetic session that every format can hold.
 type Recording struct {
-	Start    time.Time
-	Model    string
-	Channels []Channel
-	Samples  []Sample
+	Start      time.Time
+	VIN, Model string
+	Channels   []Channel
+	Samples    []Sample
 }
 
 // FromLong reads a synthetic long CSV with times from zero. A value that is no number becomes NaN.
 func FromLong(src string, start time.Time) Recording {
-	r := Recording{Start: start, Model: Model}
+	r := Recording{Start: start, VIN: VIN, Model: Model}
 	for line := range strings.Lines(strings.TrimPrefix(src, longHeader)) {
 		f := strings.Split(strings.TrimSpace(line), ";")
 		at, err := strconv.ParseFloat(f[0], 64)
@@ -98,7 +98,7 @@ func (r Recording) WithLocation() Recording {
 
 // BRC writes the native format with metadata canaries. A channel is defined just before its first sample.
 func (r Recording) BRC() string {
-	w := Header(2, r.Model, r.Start).Fault(r.Start, Fault)
+	w := header(2, r.VIN, r.Model, r.Start).Fault(r.Start, Fault)
 	defined := map[int]bool{}
 	for _, s := range r.Samples {
 		id := int32(7*s.Channel - 3)
@@ -161,7 +161,11 @@ type Raw []byte
 
 // Header writes everything before the first record.
 func Header(version uint32, model string, start time.Time) Raw {
-	return Raw(nil).Text(Magic).U32(version).Text(VIN).Text(Vehicle).Text(model).Text(Adapter).Time(start)
+	return header(version, VIN, model, start)
+}
+
+func header(version uint32, vin, model string, start time.Time) Raw {
+	return Raw(nil).Text(Magic).U32(version).Text(vin).Text(Vehicle).Text(model).Text(Adapter).Time(start)
 }
 
 func (w Raw) U32(v uint32) Raw  { return binary.LittleEndian.AppendUint32(w, v) }

@@ -45,7 +45,11 @@ func (a appServer) routes() http.Handler {
 	m.HandleFunc("GET /{$}", a.home)
 	m.HandleFunc("GET /static/app.css", ui.CSS)
 	m.HandleFunc("GET /static/theme.js", ui.Script)
+	m.HandleFunc("GET /static/drop.js", ui.DropScript)
 	m.HandleFunc("POST /reports", a.create)
+	m.HandleFunc("POST /drop", a.drop)
+	m.HandleFunc("GET /drop", a.ask)
+	m.HandleFunc("POST /drop/open", a.reply)
 	m.HandleFunc("GET /import", a.review)
 	m.HandleFunc("POST /import", a.decide)
 	m.HandleFunc("GET /reports/{id}", a.show)
@@ -161,16 +165,20 @@ func (a appServer) uploaded(w http.ResponseWriter, r *http.Request) (store.Vehic
 		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
 		return v, false
 	}
+	return v, parseUpload(w, r) && sameSession(w, r)
+}
+
+func parseUpload(w http.ResponseWriter, r *http.Request) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if err := r.ParseMultipartForm(limit); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			http.Error(w, "Upload exceeds 16 MiB", http.StatusRequestEntityTooLarge)
-			return v, false
+			return false
 		}
 		http.Error(w, "Invalid multipart upload", 400)
-		return v, false
+		return false
 	}
-	return v, sameSession(w, r)
+	return true
 }
 
 func (a appServer) create(w http.ResponseWriter, r *http.Request) {
@@ -188,36 +196,25 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Select one export per input.", 400)
 		return
 	}
-	next, err := a.choice(r.Context(), v)
-	if err != nil {
-		http.Error(w, "Could not read the remembered profile", 500)
-		return
-	}
 	match, err := a.profiles.Match(files)
 	if err != nil {
 		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	p := pending{name: name, files: files, match: match}
-	profile, ask, err := a.resolve(match, next, r.PostForm.Get("profile"))
-	if ask {
-		a.hold(w, r, v, p)
-		return
-	}
-	var result battery.Report
-	if err == nil {
-		result, err = a.profiles.Analyze(files, profile)
-	}
-	if err != nil {
-		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
-		return
-	}
-	a.save(w, r, v, p, result, profile)
+	a.join(w, r, v, pending{name: name, files: files, match: match}, r.PostForm.Get("profile"))
 }
 
 func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, result battery.Report,
 	profile battery.Profile) {
-	id, err := a.db.Save(r.Context(), v, time.Now(), result, profile, p.files, p.name)
+	session := ""
+	if c, err := r.Cookie(cookieName); err == nil {
+		session = c.Value
+	}
+	id, err := a.db.Import(r.Context(), session, v, time.Now(), result, profile, p.files, p.name)
+	if errors.Is(err, store.ErrDenied) {
+		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		return
+	}
 	if err != nil {
 		http.Error(w, "Could not save report", 500)
 		return

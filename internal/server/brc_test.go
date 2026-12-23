@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,12 +19,20 @@ var recorded = time.Date(2026, 2, 3, 10, 0, 0, 0, time.UTC)
 
 func native(t *testing.T) brctest.Recording {
 	t.Helper()
-	return brctest.FromLong(fixture(t, "constant.csv"), recorded).WithLocation()
+	return nativeFor(t, testVIN)
 }
 
+func nativeFor(t *testing.T, vin string) brctest.Recording {
+	t.Helper()
+	rec := brctest.FromLong(fixture(t, "constant.csv"), recorded).WithLocation()
+	rec.VIN = vin
+	return rec
+}
+
+// noCanary also rejects the full VIN, which only the original file may contain.
 func noCanary(t *testing.T, where, text string) {
 	t.Helper()
-	for _, c := range brctest.Canaries {
+	for _, c := range append(slices.Clone(brctest.Canaries), strings.ToLower(testVIN)) {
 		if strings.Contains(strings.ToLower(text), c) {
 			t.Errorf("%s contains the metadata %q", where, c)
 		}
@@ -64,7 +73,7 @@ func TestNativeUpload(t *testing.T) {
 	if len(reports(t, db, siblingVIN)) != 0 {
 		t.Fatal("the report belongs to another vehicle")
 	}
-	noCanary(t, "log", log.String())
+	noCanary(t, "log", strings.ReplaceAll(log.String(), `"vin":"`+testVIN+`"`, ""))
 }
 
 func TestNativeReview(t *testing.T) {

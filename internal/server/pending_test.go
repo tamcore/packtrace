@@ -6,6 +6,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
 )
 
 func TestSessionEndRemovesPendingUpload(t *testing.T) {
@@ -99,5 +102,59 @@ func TestFullWaitingRoomExplains(t *testing.T) {
 	check(t, h, uploadAs(t, c, otherProfile, src), 303)
 	if len(reports(t, db, testVIN)) != 1 {
 		t.Fatal("a chosen profile needs no confirmation")
+	}
+}
+
+func TestVisitorsCannotFillWaitingRoom(t *testing.T) {
+	end := time.Now().Add(time.Hour)
+	key := func(i int) string { return strings.Repeat("k", i+1) }
+	w := newWaiting()
+	for i := range anonymousCount {
+		if !w.hold(key(i), pending{anonymous: true}, end) {
+			t.Fatal(i)
+		}
+	}
+	if w.hold("more", pending{anonymous: true}, end) || !w.hold("session", pending{}, end) {
+		t.Fatal("visitors must leave places for open vehicles")
+	}
+	w = newWaiting()
+	half := []string{strings.Repeat("x", anonymousBytes/2)}
+	if !w.hold("a", pending{anonymous: true, files: half}, end) ||
+		!w.hold("b", pending{anonymous: true, files: half}, end) ||
+		w.hold("c", pending{anonymous: true, files: []string{"x"}}, end) || !w.hold("d", pending{files: half}, end) {
+		t.Fatal("size limit")
+	}
+	_, db := app(t)
+	a := newApp(db, false, battery.Shipped)
+	for i := range anonymousCount {
+		a.waiting.hold(key(i), pending{anonymous: true}, end)
+	}
+	full := check(t, a.routes(), dropped(t, nativeFor(t, "").BRC()), 503).Body.String()
+	contains(t, full, "Nothing was saved")
+	saved(t, a.routes(), dropped(t, native(t).BRC()))
+}
+
+// The password changes after the check and before the save.
+func TestDropRechecksAuthorization(t *testing.T) {
+	h, db := app(t)
+	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
+	c, id := parked(t, h, native(t).BRC())
+	v, _ := store.VehicleFor(testVIN)
+	original := verifyPassword
+	t.Cleanup(func() { verifyPassword = original })
+	verifyPassword = func(hash, pw string) bool {
+		if _, err := db.SetPassword(t.Context(), v, hash, "changed", time.Now()); err != nil {
+			t.Error(err)
+		}
+		return original(hash, pw)
+	}
+	w := check(t, h, claim(c, id, secret(password)), 401)
+	for _, c := range w.Result().Cookies() {
+		if c.Name == cookieName {
+			t.Error("opened a session")
+		}
+	}
+	if len(reports(t, db, testVIN)) != 0 {
+		t.Fatal("saved with an old password")
 	}
 }

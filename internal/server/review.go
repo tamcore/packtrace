@@ -125,7 +125,8 @@ func (a appServer) question(w http.ResponseWriter, r *http.Request, v store.Vehi
 		return
 	}
 	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: msg, Next: next,
-		Review: &ui.Review{ID: p.id, Match: p.match, Minutes: int(reviewTime.Minutes())}}, status)
+		Review: &ui.Review{ID: p.id, Match: p.match, Nameless: p.nameless,
+			Minutes: int(reviewTime.Minutes())}}, status)
 }
 
 // decide saves or cancels the upload that waits in this session.

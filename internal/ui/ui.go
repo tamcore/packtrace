@@ -26,6 +26,12 @@ var review string
 //go:embed tests.html
 var tests string
 
+//go:embed drop.html
+var drop string
+
+//go:embed drop.js
+var dropScript string
+
 //go:embed app.css
 var stylesheet string
 
@@ -43,6 +49,8 @@ type Choice struct {
 type Review struct {
 	ID      string
 	Minutes int
+	// Nameless marks a recording without a valid VIN.
+	Nameless bool
 	battery.Match
 }
 
@@ -65,6 +73,12 @@ const (
 // Comparison is one report beside an independent test.
 type Comparison struct{ ID, Label, Text string }
 
+// Drop asks for the vehicle of an upload from the start page. Suffix is empty when the file names no vehicle.
+type Drop struct {
+	ID, Suffix string
+	Minutes    int
+}
+
 type View struct {
 	Entry                  *store.Entry
 	History                []store.Entry
@@ -74,6 +88,7 @@ type View struct {
 	Fixed  bool
 	Next   Choice
 	Review *Review
+	Drop   *Drop
 	// Waits marks an upload that still needs a decision.
 	Waits    bool
 	Variants []battery.Variant
@@ -100,7 +115,7 @@ func New() *template.Template {
 		},
 		"version": func() string { return version.Version },
 		"exact":   func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
-	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests))
+	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {
@@ -109,6 +124,10 @@ func CSS(w http.ResponseWriter, _ *http.Request) {
 
 func Script(w http.ResponseWriter, _ *http.Request) {
 	serve(w, "text/javascript; charset=utf-8", script)
+}
+
+func DropScript(w http.ResponseWriter, _ *http.Request) {
+	serve(w, "text/javascript; charset=utf-8", dropScript)
 }
 
 func serve(w http.ResponseWriter, contentType, body string) {
