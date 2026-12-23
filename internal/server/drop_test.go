@@ -97,7 +97,7 @@ func secret(pw string) url.Values { return url.Values{fieldPassword: {pw}} }
 
 func TestDropReopensAfterRestart(t *testing.T) {
 	dir := t.TempDir()
-	db, err := store.Open(dir)
+	db, err := openStore(t, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestDropReopensAfterRestart(t *testing.T) {
 	if err = db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if db, err = store.Open(dir); err != nil {
+	if db, err = openStore(t, dir); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })

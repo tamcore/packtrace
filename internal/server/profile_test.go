@@ -206,7 +206,7 @@ func TestWideRecordingUsesStoredProfile(t *testing.T) {
 }
 
 func TestPreferenceNeedsDatabase(t *testing.T) {
-	db, err := store.Open(t.TempDir())
+	db, err := openStore(t, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

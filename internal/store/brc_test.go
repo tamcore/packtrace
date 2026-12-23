@@ -38,10 +38,12 @@ func TestNativeStoredWithoutMetadata(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	nativeReport(t, db, a)
-	var text string
-	if err := db.db.QueryRowContext(t.Context(), "SELECT result||profile||engine FROM reports").Scan(&text); err != nil {
+	var result, profile, engine string
+	if err := db.db.QueryRowContext(t.Context(), "SELECT result,profile,engine FROM reports").
+		Scan(&result, &profile, &engine); err != nil {
 		t.Fatal(err)
 	}
+	text := result + profile + engine
 	for _, c := range brctest.Canaries {
 		if strings.Contains(strings.ToLower(text), c) {
 			t.Errorf("stored JSON contains the metadata %q", c)
@@ -61,6 +63,7 @@ func keptExactly(t *testing.T, db *Store, id string, raw []string) {
 }
 
 func TestNativeBackupAndRestore(t *testing.T) {
+	sqliteOnly(t)
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	id, raw := nativeReport(t, db, a)

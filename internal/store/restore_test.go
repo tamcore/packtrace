@@ -79,6 +79,7 @@ func live(t *testing.T) (*Store, func()) {
 }
 
 func TestRestoreRejectsBeforeReplacing(t *testing.T) {
+	sqliteOnly(t)
 	hollow := filepath.Join(t.TempDir(), "hollow.db")
 	edit(t, hollow, "CREATE TABLE reports(result,engine,first_export,second_export,created)",
 		fmt.Sprintf("PRAGMA user_version=%d", len(migrations)))
@@ -111,6 +112,7 @@ func TestRestoreRejectsBeforeReplacing(t *testing.T) {
 }
 
 func TestRestoreUpgradesOlderBackup(t *testing.T) {
+	sqliteOnly(t)
 	ctx := t.Context()
 	a, _ := VehicleFor("TEST0000000000001")
 	for version := 1; version <= len(migrations); version++ {

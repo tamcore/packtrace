@@ -80,7 +80,12 @@ func (e Entry) Summary() []string { return e.Report.Summary(e.Profile) }
 
 func (e Entry) Date() string { return e.Created.UTC().Format("02 Jan 2006 15:04 UTC") }
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+	backend
+}
+
+const databaseFile = "packtrace.db"
 
 const dsnOptions = "_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=secure_delete(on)&_txlock=immediate"
 
@@ -88,7 +93,7 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	name, err := filepath.Abs(filepath.Join(dir, "packtrace.db"))
+	name, err := filepath.Abs(filepath.Join(dir, databaseFile))
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +117,7 @@ func Open(dir string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	return &Store{db, sqliteBackend{}}, nil
 }
 
 func migrate(db *sql.DB) error {
@@ -170,12 +175,18 @@ func (s *Store) Unlock(ctx context.Context, v Vehicle, hash string, now time.Tim
 	}
 	token := randomID()
 	const q = "INSERT INTO sessions SELECT ?,?,?,?,? WHERE coalesce((SELECT hash FROM credentials WHERE vehicle=?),'')=?"
-	res, err := s.db.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.VIN, v.Key, hash)
+	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.VIN, v.Key, hash)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return errors.Join(ErrDenied, err)
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
-	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		return "", errors.Join(ErrDenied, err)
 	}
 	return token, nil
 }
@@ -195,9 +206,20 @@ func (s *Store) SessionEnd(ctx context.Context, token string, now time.Time) (ti
 	return time.Unix(end, 0), err
 }
 
+// Lock ends a session. It waits for a write that already runs in it, so that nothing changes afterwards.
 func (s *Store) Lock(ctx context.Context, token string) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE digest=?", digest(token))
-	return err
+	var vehicle string
+	err := s.db.QueryRowContext(ctx, "SELECT vehicle FROM sessions WHERE digest=?", digest(token)).Scan(&vehicle)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.exclusive(ctx, vehicle, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE digest=?", digest(token))
+		return err
+	})
 }
 
 // Save writes the analysis, its profile, ordered source blobs and optional name in one atomic statement. Requests of
@@ -283,7 +305,7 @@ func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry,
 }
 
 func (s *Store) List(ctx context.Context, v Vehicle) ([]Entry, error) {
-	const q = "SELECT " + entryFields + " FROM reports WHERE vehicle=? ORDER BY created DESC"
+	const q = "SELECT " + entryFields + " FROM reports WHERE vehicle=? ORDER BY created DESC,id"
 	rows, err := s.db.QueryContext(ctx, q, v.Key)
 	if err != nil {
 		return nil, err

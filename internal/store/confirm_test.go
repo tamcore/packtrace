@@ -96,6 +96,7 @@ func seedReport(t *testing.T, raw *sql.DB, a Vehicle, first string, second []byt
 }
 
 func TestUpgradePreservesData(t *testing.T) {
+	sqliteOnly(t)
 	for _, from := range []int{1, 2, 3, 4, 5, 6, 7} {
 		t.Run(fmt.Sprintf("schema%d", from), func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()

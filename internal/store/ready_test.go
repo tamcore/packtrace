@@ -8,6 +8,7 @@ import (
 )
 
 func TestReady(t *testing.T) {
+	sqliteOnly(t)
 	dir := t.TempDir()
 	db, other := openDB(t, dir), openDB(t, dir)
 	if err := db.Ready(t.Context()); err != nil {
@@ -45,6 +46,7 @@ func TestReady(t *testing.T) {
 }
 
 func TestReadyNeedsWritableVolume(t *testing.T) {
+	sqliteOnly(t)
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}

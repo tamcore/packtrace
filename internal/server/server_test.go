@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tamcore/packtrace/internal/pgtest"
 	"github.com/tamcore/packtrace/internal/store"
 	"github.com/tamcore/packtrace/internal/version"
 )
@@ -58,9 +59,18 @@ func uploadForm(t *testing.T, cookie *http.Cookie, fields map[string]string, fil
 	return req
 }
 
+// openStore opens the backend under test: PostgreSQL if the environment names a server, else SQLite.
+func openStore(t *testing.T, dir string) (*store.Store, error) {
+	t.Helper()
+	if dsn := pgtest.DSN(t, dir); dsn != "" {
+		return store.OpenPostgres(t.Context(), dsn)
+	}
+	return store.Open(dir)
+}
+
 func app(t *testing.T) (http.Handler, *store.Store) {
 	t.Helper()
-	db, err := store.Open(t.TempDir())
+	db, err := openStore(t, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

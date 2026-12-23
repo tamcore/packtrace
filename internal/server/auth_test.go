@@ -148,7 +148,7 @@ func TestChangePassword(t *testing.T) {
 }
 
 func TestSecureCookie(t *testing.T) {
-	db, err := store.Open(t.TempDir())
+	db, err := openStore(t, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

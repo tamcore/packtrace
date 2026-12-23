@@ -70,12 +70,16 @@ func rehearse(ctx context.Context, path, dir string, use func(copied string) err
 	return sum, use(copied)
 }
 
-func copyInto(ctx context.Context, from, to string) error {
-	dsn, err := fileDSN(from, "mode=ro")
+func openReadOnly(file string) (*sql.DB, error) {
+	dsn, err := fileDSN(file, "mode=ro")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	db, err := sql.Open("sqlite", dsn)
+	return sql.Open("sqlite", dsn)
+}
+
+func copyInto(ctx context.Context, from, to string) error {
+	db, err := openReadOnly(from)
 	if err != nil {
 		return err
 	}

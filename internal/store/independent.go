@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
@@ -72,8 +74,7 @@ func (s *Store) Test(ctx context.Context, v Vehicle, id string) (TestEntry, erro
 
 // Tests returns the entries of one vehicle in the order of their test dates, oldest first.
 func (s *Store) Tests(ctx context.Context, v Vehicle) ([]TestEntry, error) {
-	const q = `SELECT id,revision,data FROM independent_tests WHERE vehicle=?
-ORDER BY json_extract(data,'$.Date'),created`
+	const q = "SELECT id,revision,data FROM independent_tests WHERE vehicle=? ORDER BY created,id"
 	rows, err := s.db.QueryContext(ctx, q, v.Key)
 	if err != nil {
 		return nil, err
@@ -87,6 +88,7 @@ ORDER BY json_extract(data,'$.Date'),created`
 		}
 		out = append(out, e)
 	}
+	slices.SortStableFunc(out, func(a, b TestEntry) int { return strings.Compare(a.Date, b.Date) })
 	return out, rows.Err()
 }
 

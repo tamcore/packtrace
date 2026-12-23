@@ -22,6 +22,7 @@ import (
 const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies]" +
 	" | setup-code --vin VIN [--data DIR] | version\n" +
 	"operator: stats | retention --older-than AGE [--yes] | backup --out FILE | restore --from FILE [--yes]" +
+	" | copy-to-postgres [--yes]" +
 	" | delete --vin VIN [--report ID [--scope report|sources] [--yes] | --scope preference|tests [--yes]]"
 
 func Run(args []string) int {
@@ -53,9 +54,9 @@ func setupCode(args []string, out io.Writer) int {
 		fmt.Fprintln(os.Stderr, "Enter a 17-character VIN without I, O or Q.")
 		return 2
 	}
-	db, err := store.Open(*dir)
+	db, err := openStore(*dir)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "cannot open state directory")
+		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	defer func() { _ = db.Close() }()
@@ -83,9 +84,9 @@ func runServer(args []string) int {
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(log)
-	db, err := store.Open(*dir)
+	db, err := openStore(*dir)
 	if err != nil {
-		log.Error("cannot open state directory")
+		log.Error(err.Error())
 		return 1
 	}
 	defer func() { _ = db.Close() }()
@@ -94,7 +95,7 @@ func runServer(args []string) int {
 		WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	log.Info("listening", "address", *addr, "version", version.Version)
+	log.Info("listening", "address", *addr, "version", version.Version, "storage", db.Name())
 	if err = serve(ctx, srv); err != nil {
 		log.Error("server stopped", "error", err)
 		return 1

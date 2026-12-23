@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tamcore/packtrace/internal/pgtest"
 	"github.com/tamcore/packtrace/internal/store"
 )
 
@@ -148,13 +150,19 @@ func TestEveryChangingRouteIsKnown(t *testing.T) {
 // contents returns every row of the database, for both vehicles and including sessions and passwords.
 func contents(t *testing.T, dir string) map[string][]string {
 	t.Helper()
-	db, err := sql.Open("sqlite", filepath.Join(dir, "packtrace.db"))
+	driver, source := "sqlite", filepath.Join(dir, "packtrace.db")
+	tables := "(SELECT name FROM sqlite_master WHERE type='table') t"
+	if dsn := pgtest.DSN(t, dir); dsn != "" {
+		driver, source = "pgx", dsn
+		tables = "(SELECT tablename FROM pg_tables WHERE schemaname=current_schema()) t"
+	}
+	db, err := sql.Open(driver, source)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
 	out := map[string][]string{}
-	for _, row := range rowsOf(t, db, "(SELECT name FROM sqlite_master WHERE type='table')") {
+	for _, row := range rowsOf(t, db, tables) {
 		table := strings.Trim(row, `[]"`)
 		out[table] = rowsOf(t, db, table)
 	}
@@ -186,6 +194,7 @@ func rowsOf(t *testing.T, db *sql.DB, table string) []string {
 	if err = rows.Err(); err != nil {
 		t.Fatal(err)
 	}
+	slices.Sort(out)
 	return out
 }
 
@@ -239,7 +248,7 @@ func ready(t *testing.T, prepare func(*testing.T, http.Handler, *store.Store) *h
 	*store.Store, string, *http.Request) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.Open(dir)
+	db, err := openStore(t, dir)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -136,6 +136,7 @@ func TestTestsSurviveReportDeletionAndRetention(t *testing.T) {
 }
 
 func TestBackupKeepsTests(t *testing.T) {
+	sqliteOnly(t)
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, b := vehicles(t)
@@ -154,6 +155,7 @@ func TestBackupKeepsTests(t *testing.T) {
 }
 
 func TestUpgradeFromSchema8KeepsData(t *testing.T) {
+	sqliteOnly(t)
 	const before = 8
 	dir := t.TempDir()
 	a, _ := vehicles(t)

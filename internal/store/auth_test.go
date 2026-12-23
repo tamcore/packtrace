@@ -146,6 +146,7 @@ func TestSetPassword(t *testing.T) {
 }
 
 func TestUpgradeFromOriginalSchema(t *testing.T) {
+	sqliteOnly(t)
 	dir := t.TempDir()
 	dsn := url.URL{Scheme: "file", Path: filepath.Join(dir, "packtrace.db")}
 	raw, err := sql.Open("sqlite", dsn.String())

@@ -107,10 +107,7 @@ func TestSaveNeedsProfile(t *testing.T) {
 			t.Errorf("saved with profile %+v", p)
 		}
 	}
-	const trap = "CREATE TRIGGER full AFTER INSERT ON reports BEGIN SELECT RAISE(ABORT,'full'); END"
-	if _, err := db.db.ExecContext(ctx, trap); err != nil {
-		t.Fatal(err)
-	}
+	trap(t, db, "AFTER INSERT", "reports")
 	if _, err := db.Save(ctx, a, time.Now(), battery.Report{}, assumed(t), rawPair(), ""); err == nil {
 		t.Fatal("failed import reported success")
 	}
@@ -154,6 +151,7 @@ func TestRemoveHandlesProfiles(t *testing.T) {
 }
 
 func TestBackupKeepsProfiles(t *testing.T) {
+	sqliteOnly(t)
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, b := vehicles(t)
@@ -191,6 +189,7 @@ func profileAfterUpgrade(t *testing.T, db *Store, a Vehicle, id string) {
 }
 
 func TestUnknownVehicleSurvivesBackup(t *testing.T) {
+	sqliteOnly(t)
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)

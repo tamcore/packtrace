@@ -22,6 +22,7 @@ type command func(args []string, out, errw io.Writer) int
 
 var commands = map[string]command{
 	"stats": stats, "retention": retention, "backup": backup, "restore": restore, "delete": remove,
+	"copy-to-postgres": copyToPostgres,
 }
 
 func parse(name string, args []string, errw io.Writer, define func(*flag.FlagSet)) (string, bool) {
@@ -38,9 +39,9 @@ func parse(name string, args []string, errw io.Writer, define func(*flag.FlagSet
 }
 
 func withStore(dir string, errw io.Writer, fn func(context.Context, *store.Store) int) int {
-	db, err := store.Open(dir)
+	db, err := openStore(dir)
 	if err != nil {
-		_, _ = fmt.Fprintln(errw, "cannot open state directory")
+		_, _ = fmt.Fprintln(errw, err)
 		return 1
 	}
 	defer func() { _ = db.Close() }()
@@ -150,6 +151,9 @@ func backup(args []string, out, errw io.Writer) int {
 	if !ok || file == "" {
 		return usageError(errw, "backup --out FILE [--data DIR]")
 	}
+	if !onSQLite("backup", errw) {
+		return 1
+	}
 	return withStore(dir, errw, func(ctx context.Context, db *store.Store) int {
 		sum, err := db.Backup(ctx, file)
 		if err != nil {
@@ -170,6 +174,9 @@ func restore(args []string, out, errw io.Writer) int {
 	})
 	if !ok || file == "" {
 		return usageError(errw, "restore --from FILE [--data DIR] [--yes]")
+	}
+	if !onSQLite("restore", errw) {
+		return 1
 	}
 	if !yes {
 		// A verification on another machine has no data directory. Use the directory of the backup then.

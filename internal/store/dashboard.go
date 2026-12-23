@@ -14,7 +14,8 @@ func (s *Store) SetDashboard(ctx context.Context, token string, v Vehicle, now t
 	d battery.Dashboard) error {
 	const query = `INSERT INTO dashboards(report,algorithm,from_s,to_s,start_pct,end_pct,created)
 SELECT id,?,?,?,?,?,? FROM reports WHERE id=? AND vehicle=?
-ON CONFLICT DO UPDATE SET start_pct=excluded.start_pct,end_pct=excluded.end_pct,created=excluded.created`
+ON CONFLICT (report,algorithm,from_s,to_s) DO UPDATE
+SET start_pct=excluded.start_pct,end_pct=excluded.end_pct,created=excluded.created`
 	return s.writeReport(ctx, token, v, now, query, b.Algorithm, b.From, b.To, d.Start, d.End, now.UnixNano(), id,
 		v.Key)
 }
