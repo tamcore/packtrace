@@ -165,7 +165,7 @@ func TestLayoutErrors(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := Analyze([]string{wide, wide}); err == nil || !strings.Contains(err.Error(), "one CSV") {
+	if _, err := Analyze([]string{wide, wide}); err == nil || !strings.Contains(err.Error(), "one recording") {
 		t.Error(err)
 	}
 }

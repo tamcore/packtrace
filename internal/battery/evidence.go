@@ -21,7 +21,7 @@ type coverage struct {
 
 // evidence is what one file says about the vehicle. coverages has one entry per mapping of the registry.
 type evidence struct {
-	name      string // the connection profile named in a snapshot
+	name      string // the connection profile named in a snapshot or a native recording
 	recording bool
 	coverages []coverage
 }
@@ -69,6 +69,11 @@ func gather(src string, sets []map[string]rule) (evidence, error) {
 			if r, known := rules[it.label]; known {
 				e.coverages[i].add(r, it)
 			}
+		}
+	}
+	if isBRC(src) {
+		if b, err := brcHeader(src); err == nil {
+			e.name = strings.Join(words(b.model), " ")
 		}
 	}
 	if e.recording {

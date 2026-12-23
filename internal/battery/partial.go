@@ -18,5 +18,6 @@ func readingsOnly(a, b readings, why error) Report {
 func (r *recorder) readingsOnly(why error) Report {
 	last := r.cur.clone()
 	r.dropStale(last)
-	return Report{Kind: kindRecording, End: last.point(), CSV: true, Excess: excess(last), Unmeasured: sentence(why)}
+	return Report{Kind: kindRecording, End: last.point(), CSV: true, Excess: excess(last), Unmeasured: sentence(why),
+		Native: r.native}
 }

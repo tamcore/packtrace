@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -76,6 +77,8 @@ type recorder struct {
 	broken    float64 // time of the last counter reversal or conflicting duplicate
 	watches   [len(watched)]watch
 	misreads  misreads
+	day       time.Time // midnight before the start, zero for a CSV
+	native    *Native
 }
 
 func recording(src string, p *profile) (Report, error) {
@@ -92,6 +95,7 @@ func recording(src string, p *profile) (Report, error) {
 	}
 	report, err := summarize(rec.runs, rec.gauges())
 	report.Excess, report.Misread = excess(rec.cur), rec.misreads.lines()
+	report.Native = rec.native
 	if err != nil && p.unknown {
 		report.Unmeasured, err = sentence(err), nil
 	}
@@ -228,6 +232,7 @@ func (r *recorder) mark() mark {
 }
 
 func (r *recorder) flush() error {
+	r.cur.stamp = r.moment()
 	r.judge(0)
 	if p, q, ok := r.power(); ok {
 		r.sample(r.group, p, q)
@@ -261,7 +266,7 @@ func (r *recorder) flush() error {
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
 	r.dropStale(r.prev)
-	r.prev.bad = r.cur.bad
+	r.prev.bad, r.prev.stamp = r.cur.bad, r.cur.stamp
 	r.prev.lag = r.group - min(r.stamps[ChargedCharge], r.stamps[DischargedCharge])
 	return nil
 }
@@ -279,6 +284,14 @@ func (r *recorder) dropStale(s readings) {
 func (r *recorder) hear() {
 	wait := r.group - r.heard
 	r.pause, r.covered, r.heard = max(r.pause, wait), r.covered+min(wait, freshLimit), r.group
+}
+
+// moment is the wall clock of the current group. A CSV states no date.
+func (r *recorder) moment() time.Time {
+	if r.day.IsZero() {
+		return time.Time{}
+	}
+	return r.day.Add(time.Duration(math.Round(r.group * 1e9)))
 }
 
 func (r *recorder) snapshot() readings {

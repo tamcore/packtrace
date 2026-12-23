@@ -9,7 +9,7 @@ An import uses the [remembered profile](#remembered-profile), the variant that t
 
 ## Canonical readings
 
-Each value of a TXT or CSV file becomes a canonical reading before Packtrace compares snapshots or splits a recording. The rest of the analysis sees no source label, unit or sign.
+Each value of a TXT, CSV or `.brc` file becomes a canonical reading before Packtrace compares snapshots or splits a recording. The rest of the analysis sees no source label, unit or sign.
 
 | Signal | Unit | Canonical sign and meaning |
 | --- | --- | --- |

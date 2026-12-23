@@ -13,6 +13,7 @@ Choose the connection profile for your vehicle in Car Scanner and use English se
 | Cross-check in Ah | The external DC charge, same vehicle: agreement within about one percent |
 | Both CSV layouts | Long and wide exports of the same two recordings give the same intervals and energy |
 | Drive with regeneration, projection | None. Synthetic data only |
+| Native `.brc` recordings, version 2 | The [format](brc.md) comes from recordings of one vehicle and their CSV exports |
 | Reports of an unknown vehicle, larger or sparse packs | None. Synthetic data only |
 | State of health reported by the vehicle | None. No shipped mapping has it |
 | Opel Corsa-e ([#13](https://github.com/tamcore/packtrace/issues/13)) and Nissan Leaf ([#14](https://github.com/tamcore/packtrace/issues/14)) | None. No export was checked. Only an import as [unknown vehicle](import.md#unknown-vehicle) is possible, if the signal names match |
@@ -28,13 +29,13 @@ Start with a short export and compare it with the [supported data](#supported-da
 1. Compare the displayed state of charge (SoC) channel with the dashboard on a short drive and confirm both signed counters update. Park before using your phone.
 2. After charging, unplug and export **All sensors** as text. For a useful cell comparison, capture readings under low, stable load. Check the export for millivolt precision.
 3. Drive normally without plugging in. Stop with a comfortable reserve near a charger and repeat the export before charging. Measure a recharge in a separate pair.
-4. Alternatively record one continuous session with [Car Scanner data recording](https://www.carscanner.info/records/). Display the three required numeric channels. Disconnect to save, then on iOS swipe left on the recording and choose More → Share → CSV.
+4. Alternatively record one continuous session with [Car Scanner data recording](https://www.carscanner.info/records/). Display the three required numeric channels. Disconnect to save, then on iOS swipe left on the recording and choose More → Share → CSV. You can also upload the [native .brc file](brc.md), but it contains more private data than a CSV.
 
 For tests that you want to trend, follow the [measurement protocol](protocol.md). Add `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current` to a recording to enable the integrated cross-check. Add `[8C.BMS] Total accumulated charge (Ah)` and `[8C.BMS] Total accumulated discharge (Ah)` for the [charge cross-check](analysis.md#charge-cross-check).
 
 ## Supported data
 
-UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. CSV recordings can use one of two [layouts](#csv-layouts). Decimal commas work in unambiguous fields. Times must not decrease, except [once at midnight](#recordings-that-pass-midnight), and can cover up to one year. An epoch forms each time all three key signals have a new sample. Signals more than 30 s apart make the interval ambiguous. Combined request limit is 16 MiB including multipart overhead.
+UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. CSV recordings can use one of two [layouts](#csv-layouts). Native recordings can use [version 2 of the .brc format](brc.md). Decimal commas work in unambiguous fields. Times must not decrease, except [once at midnight](#recordings-that-pass-midnight), and can cover up to one year. An epoch forms each time all three key signals have a new sample. Signals more than 30 s apart make the interval ambiguous. Combined request limit is 16 MiB including multipart overhead.
 
 | Channel | Unit | Expected behavior |
 | --- | --- | --- |
