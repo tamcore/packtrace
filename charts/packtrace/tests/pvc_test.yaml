@@ -1,0 +1,13 @@
+suite: persistent volume claim
+templates:
+  - templates/pvc.yaml
+tests:
+  - it: creates a claim that survives uninstall
+    asserts:
+      - hasDocuments: {count: 1}
+      - equal: {path: "metadata.annotations[\"helm.sh/resource-policy\"]", value: keep}
+      - equal: {path: spec.resources.requests.storage, value: 1Gi}
+  - it: skips the claim when an existing one is set
+    set: {persistence.existingClaim: packtrace-data}
+    asserts:
+      - hasDocuments: {count: 0}

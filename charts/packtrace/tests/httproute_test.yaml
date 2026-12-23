@@ -1,0 +1,28 @@
+suite: httproute
+templates:
+  - templates/httproute.yaml
+tests:
+  - it: is disabled by default
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: attaches to the parent gateway and backs onto the service
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: [{name: gateway, namespace: gateway-system, sectionName: https}]
+      httpRoute.hostnames: [packtrace.example.test]
+    asserts:
+      - isKind: {of: HTTPRoute}
+      - equal: {path: spec.parentRefs, value: [{name: gateway, namespace: gateway-system, sectionName: https}]}
+      - equal: {path: spec.hostnames, value: [packtrace.example.test]}
+      - equal: {path: "spec.rules[0].matches[0].path", value: {type: PathPrefix, value: /}}
+      - equal: {path: "spec.rules[0].backendRefs[0]", value: {name: RELEASE-NAME-packtrace, port: 8080}}
+      - notExists: {path: "spec.rules[0].filters"}
+  - it: passes rule filters through
+    set:
+      httpRoute.enabled: true
+      httpRoute.parentRefs: [{name: gateway}]
+      httpRoute.filters:
+        - type: ExtensionRef
+          extensionRef: {group: gateway.nginx.org, kind: AuthenticationFilter, name: packtrace-auth}
+    asserts:
+      - equal: {path: "spec.rules[0].filters[0].extensionRef.kind", value: AuthenticationFilter}

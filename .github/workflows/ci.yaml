@@ -57,3 +57,22 @@ jobs:
             --tmpfs /data:rw,uid=65532,gid=65532,mode=0700 -p 127.0.0.1:8080:8080 packtrace:ci)
           trap 'docker rm -f "$id"' EXIT
           curl --retry 8 --retry-connrefused --fail http://127.0.0.1:8080/readyz
+
+  chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - name: Install helm-unittest
+        run: helm plugin install https://github.com/helm-unittest/helm-unittest.git --version "$HELM_UNITTEST_VERSION" --verify=false
+        env:
+          HELM_UNITTEST_VERSION: v1.3.0 # renovate: datasource=github-releases depName=helm-unittest/helm-unittest
+      - name: Lint and test Helm chart
+        run: |
+          helm lint --strict charts/packtrace
+          helm unittest charts/packtrace

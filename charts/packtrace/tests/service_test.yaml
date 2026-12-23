@@ -1,0 +1,9 @@
+suite: service
+templates:
+  - templates/service.yaml
+tests:
+  - it: exposes a ClusterIP service on the http port
+    asserts:
+      - equal: {path: spec.type, value: ClusterIP}
+      - equal: {path: "spec.ports[0].port", value: 8080}
+      - equal: {path: "spec.ports[0].targetPort", value: http}

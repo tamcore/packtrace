@@ -1,0 +1,64 @@
+suite: values schema
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: refuses two replicas
+    set: {replicaCount: 2}
+    asserts: [{failedTemplate: {errorPattern: "/replicaCount"}}]
+  - it: refuses zero replicas
+    set: {replicaCount: 0}
+    asserts: [{failedTemplate: {errorPattern: "/replicaCount"}}]
+  - it: refuses the root uid
+    set: {podSecurityContext.runAsUser: 0}
+    asserts: [{failedTemplate: {errorPattern: "/podSecurityContext/runAsUser"}}]
+  - it: refuses a named uid
+    set: {podSecurityContext.runAsUser: nonroot}
+    asserts: [{failedTemplate: {errorPattern: "/podSecurityContext/runAsUser"}}]
+  - it: refuses a named container gid
+    set: {securityContext.runAsGroup: nonroot}
+    asserts: [{failedTemplate: {errorPattern: "/securityContext/runAsGroup"}}]
+  - it: refuses runAsNonRoot false
+    set: {podSecurityContext.runAsNonRoot: false}
+    asserts: [{failedTemplate: {errorPattern: "/podSecurityContext/runAsNonRoot"}}]
+  - it: refuses a writable root filesystem
+    set: {securityContext.readOnlyRootFilesystem: false}
+    asserts: [{failedTemplate: {errorPattern: "/securityContext/readOnlyRootFilesystem"}}]
+  - it: refuses privilege escalation
+    set: {securityContext.allowPrivilegeEscalation: true}
+    asserts: [{failedTemplate: {errorPattern: "/securityContext/allowPrivilegeEscalation"}}]
+  - it: refuses kept capabilities
+    set: {securityContext.capabilities.drop: [NET_RAW]}
+    asserts: [{failedTemplate: {errorPattern: "/securityContext/capabilities/drop"}}]
+  - it: refuses a malformed digest
+    set: {image.digest: latest}
+    asserts: [{failedTemplate: {errorPattern: "/image/digest"}}]
+  - it: refuses unknown values
+    set: {replicas: 2}
+    asserts: [{failedTemplate: {errorPattern: "replicas"}}]
+  - it: refuses an enabled route without parents
+    set: {httpRoute.enabled: true}
+    asserts: [{failedTemplate: {errorPattern: "/httpRoute/parentRefs"}}]
+  - it: refuses a privileged container
+    set: {securityContext.privileged: true}
+    asserts: [{failedTemplate: {errorPattern: "privileged"}}]
+  - it: refuses added capabilities
+    set: {securityContext.capabilities.add: [SYS_ADMIN]}
+    asserts: [{failedTemplate: {errorPattern: "add"}}]
+  - it: refuses unknown pod security keys
+    set: {podSecurityContext.sysctls: [{name: net.ipv4.ip_forward, value: "1"}]}
+    asserts: [{failedTemplate: {errorPattern: "sysctls"}}]
+  - it: refuses a removed pod seccomp profile
+    set: {podSecurityContext.seccompProfile: null}
+    asserts: [{failedTemplate: {errorPattern: "seccompProfile"}}]
+  - it: refuses a removed container seccomp profile
+    set: {securityContext.seccompProfile: null}
+    asserts: [{failedTemplate: {errorPattern: "seccompProfile"}}]
+  - it: refuses an unconfined seccomp profile
+    set: {securityContext.seccompProfile.type: Unconfined}
+    asserts: [{failedTemplate: {errorPattern: "seccompProfile"}}]
+  - it: refuses a shared volume access mode
+    set: {persistence.accessModes: [ReadWriteMany]}
+    asserts: [{failedTemplate: {errorPattern: "/persistence/accessModes"}}]
+  - it: accepts ReadWriteOncePod
+    set: {persistence.accessModes: [ReadWriteOncePod]}
+    asserts: [{notFailedTemplate: {}}]
