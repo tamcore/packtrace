@@ -1,0 +1,260 @@
+package battery
+
+import (
+	"errors"
+	"fmt"
+	"math"
+)
+
+// Algorithm versions the segmentation rules. Change it whenever boundaries can move.
+const Algorithm = "segments/1"
+
+const (
+	hysteresis = 3.0   // percentage points of sustained displayed change
+	briefInput = 1.0   // kWh of stationary input that cannot pass as regeneration
+	idleSplit  = 600.0 // s of stationary recording that forms its own interval
+)
+
+const (
+	kindDischarge = "Discharge"
+	kindRecharge  = "Recharge"
+)
+
+const (
+	Accepted  = "accepted"
+	Ambiguous = "ambiguous"
+	Excluded  = "excluded"
+)
+
+type mode uint8
+
+const (
+	modeDrive mode = iota
+	modeCharge
+	modeIdle
+	modeGap
+	modeReset
+)
+
+type delta struct {
+	dt, charge, drawn float64
+	hasOdo, moved     bool
+}
+
+func classify(d delta) mode {
+	switch {
+	case d.charge < 0 || d.drawn < 0:
+		return modeReset
+	case d.dt > gapLimit && d.hasOdo && !d.moved:
+		return modeGap
+	case d.moved:
+		return modeDrive
+	case d.charge > d.drawn:
+		return modeCharge
+	case !d.hasOdo && d.drawn > d.charge:
+		return modeDrive
+	}
+	return modeIdle
+}
+
+// run is a contiguous stretch between two epochs. Neighbouring runs share a boundary.
+type run struct {
+	mode           mode
+	start, end     readings
+	from, to       float64
+	covered        float64
+	low, high      float64
+	rebound, slump float64
+	moved          bool
+	flags          flags
+}
+
+func (u *run) extend(m mark, d delta, f flags) {
+	u.to = m.at
+	u.covered += min(d.dt, freshLimit)
+	u.flags |= f
+	u.moved = u.moved || d.moved
+	u.rebound = max(u.rebound, m.soc-u.low)
+	u.slump = max(u.slump, u.high-m.soc)
+	u.low, u.high = min(u.low, m.soc), max(u.high, m.soc)
+}
+
+func (u run) join(b run) run {
+	u.rebound = max(u.rebound, b.rebound, b.high-u.low)
+	u.slump = max(u.slump, b.slump, u.high-b.low)
+	u.low, u.high = min(u.low, b.low), max(u.high, b.high)
+	u.end, u.to = b.end, b.to
+	u.covered += b.covered
+	u.flags |= b.flags
+	u.moved = u.moved || b.moved
+	return u
+}
+
+func (u run) change(key string) float64 { return u.end.values[key] - u.start.values[key] }
+
+func collapse(runs []run) []run {
+	out := make([]run, 0, len(runs))
+	for _, u := range runs {
+		if n := len(out); n > 0 && out[n-1].mode == u.mode && u.mode != modeReset {
+			out[n-1] = out[n-1].join(u)
+			continue
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+func mergeable(m mode) bool { return m == modeDrive || m == modeCharge }
+
+// settle applies hysteresis: brief input joins the drive and short stops join a neighbour.
+func settle(runs []run) []run {
+	for i, u := range runs {
+		if u.mode != modeCharge || u.change(display) >= hysteresis {
+			continue
+		}
+		runs[i].mode, runs[i].flags = modeDrive, u.flags|flagRegen
+		if !u.moved && u.change(charged)+u.change(discharged) >= briefInput {
+			runs[i].flags |= flagBrief
+		}
+	}
+	runs = collapse(runs)
+	for i, u := range runs {
+		if u.mode != modeIdle || u.to-u.from >= idleSplit {
+			continue
+		}
+		if i > 0 && mergeable(runs[i-1].mode) {
+			runs[i].mode = runs[i-1].mode
+		} else if i+1 < len(runs) && mergeable(runs[i+1].mode) {
+			runs[i].mode = runs[i+1].mode
+		}
+	}
+	return collapse(runs)
+}
+
+// Interval is one disclosed stretch of a recording. Counter deltas are measured, not estimated.
+type Interval struct {
+	From, To        float64
+	Direction       string
+	Status          string
+	Reasons         []string
+	Drawn, Returned float64
+	SOCFrom, SOCTo  float64
+	Coverage        float64
+	Confirmed       bool    `json:",omitempty"`
+	Result          *Report `json:",omitempty"`
+}
+
+func (iv Interval) Net() float64 { return iv.Drawn - iv.Returned }
+
+func clock(s float64) string {
+	t := int(math.Round(s))
+	return fmt.Sprintf("%d:%02d:%02d", t/3600, t/60%60, t%60)
+}
+
+func (iv Interval) Span() string { return clock(iv.From) + " – " + clock(iv.To) }
+
+func (iv Interval) Selectable() bool {
+	return iv.Result != nil && (iv.Status == Accepted || iv.Confirmed)
+}
+
+func direction(net float64) string {
+	switch {
+	case net > 0:
+		return kindDischarge
+	case net < 0:
+		return kindRecharge
+	}
+	return "Idle"
+}
+
+func (u run) interval() Interval {
+	iv := Interval{From: u.from, To: u.to, Drawn: -u.change(discharged), Returned: u.change(charged),
+		SOCFrom: u.start.values[display], SOCTo: u.end.values[display], Coverage: 100 * u.covered / (u.to - u.from),
+		Status: Excluded}
+	switch u.mode {
+	case modeGap:
+		iv.Direction = "Gap"
+		iv.Reasons = []string{fmt.Sprintf("Recording paused for %.0f min while parked.", (u.to-u.from)/60)}
+		return iv
+	case modeReset:
+		iv.Direction = "Reset"
+		iv.Reasons = []string{"A cumulative counter reset or reversed."}
+		return iv
+	}
+	iv.Direction = direction(iv.Net())
+	res, err := interval(u.start, u.end)
+	if err != nil {
+		iv.Reasons = []string{"Failed checks: " + err.Error() + "."}
+		return iv
+	}
+	iv.Result, iv.Direction, iv.Status = &res, res.Kind, Accepted
+	iv.Reasons = u.reasons(res.Kind, iv.Coverage)
+	if u.doubtful(res.Kind) {
+		iv.Status = Ambiguous
+	}
+	return iv
+}
+
+func (u run) doubtful(kind string) bool {
+	return u.flags&(flagConflict|flagStale|flagBrief) != 0 ||
+		(kind == kindDischarge && u.rebound > hysteresis) || (kind == kindRecharge && u.slump > hysteresis)
+}
+
+func (u run) reasons(kind string, coverage float64) []string {
+	var out []string
+	add := func(ok bool, s string) {
+		if ok {
+			out = append(out, s)
+		}
+	}
+	add(u.flags&flagConflict != 0, "Conflicting duplicate samples share a timestamp.")
+	add(u.flags&flagStale != 0, fmt.Sprintf("Key signals were sampled more than %.0f s apart.", keySpread))
+	add(u.flags&flagBrief != 0, "Brief input without motion may be an external charge.")
+	add(kind == kindDischarge && u.rebound > hysteresis, fmt.Sprintf("Displayed charge rebounded %.0f pp.", u.rebound))
+	add(kind == kindRecharge && u.slump > hysteresis, fmt.Sprintf("Displayed charge fell %.0f pp.", u.slump))
+	add(u.flags&flagRegen != 0 && kind == kindDischarge, "Includes regenerative input while moving.")
+	add(u.flags&flagNoOdometer != 0, "No odometer channel. Direction follows the counters.")
+	add(coverage < 50, fmt.Sprintf("Sparse samples cover %.0f%% of this interval.", coverage))
+	return out
+}
+
+func summarize(runs []run) (Report, error) {
+	runs = settle(runs)
+	ivs := make([]Interval, len(runs))
+	best, ambiguous := -1, false
+	for i, u := range runs {
+		ivs[i] = u.interval()
+		ambiguous = ambiguous || ivs[i].Status == Ambiguous
+		if ivs[i].Status == Accepted && (best < 0 || swing(ivs[i]) > swing(ivs[best])) {
+			best = i
+		}
+	}
+	r := Report{Kind: "Recording", End: runs[len(runs)-1].end.point(), CSV: true, Algorithm: Algorithm,
+		Intervals: ivs, Selected: -1}
+	if best >= 0 {
+		return r.Select(best)
+	}
+	if !ambiguous {
+		return Report{}, errors.New(ivs[0].Reasons[0])
+	}
+	return r, nil
+}
+
+func swing(iv Interval) float64 { return math.Abs(iv.SOCTo - iv.SOCFrom) }
+
+// Select returns the figures of one interval. Ambiguous intervals need a confirmation first.
+func (r Report) Select(i int) (Report, error) {
+	if i < 0 || i >= len(r.Intervals) {
+		return Report{}, errors.New("no such interval")
+	}
+	iv := r.Intervals[i]
+	if !iv.Selectable() {
+		if iv.Status == Ambiguous {
+			return Report{}, errors.New("confirm this ambiguous interval before using its figures")
+		}
+		return Report{}, errors.New("this interval is excluded from measurements")
+	}
+	out := *iv.Result
+	out.CSV, out.Algorithm, out.Intervals, out.Selected = true, r.Algorithm, r.Intervals, i
+	return out, nil
+}

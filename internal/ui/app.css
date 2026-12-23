@@ -56,3 +56,6 @@ nav,main{padding-inline:16px}nav,nav form{gap:9px;font-size:12px}nav{height:62px
 .grid div,.row p{font-size:12px}.buttons{font-size:14px}.button{padding:12px}
 h2{font-size:19px}dl,footer{font-size:13px}
 }
+.intervals{overflow-x:auto;margin-top:22px}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.selected{background:#e2f5ee}td button.link{width:auto;margin:0}

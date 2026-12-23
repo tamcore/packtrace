@@ -32,6 +32,7 @@ func New(db *store.Store) http.Handler {
 	m.HandleFunc("GET /reports/{id}/pdf", a.show)
 	m.HandleFunc("GET /reports/{id}/latest", a.show)
 	m.HandleFunc("GET /reports/{id}/latest/pdf", a.show)
+	m.HandleFunc("POST /reports/{id}/intervals", a.confirm)
 	m.HandleFunc("POST /open", a.open)
 	m.HandleFunc("POST /close", a.close)
 	for _, p := range []string{"GET /healthz", "GET /readyz"} {
@@ -150,6 +151,10 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		}
 		e.Engine = version.Version + "@" + version.Commit
 		e.Alias += " (recalculated)"
+	}
+	if e, err = a.choose(r, v, e); err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
 	}
 	if !strings.HasSuffix(r.URL.Path, "/pdf") {
 		ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest}, 200)

@@ -25,6 +25,15 @@ import (
 //go:embed 001.sql
 var schema string
 
+//go:embed 010.sql
+var confirmations string
+
+// migrations run forward only. Each file ends by setting user_version to its number.
+var migrations = []struct {
+	version int
+	sql     string
+}{{1, schema}, {10, confirmations}}
+
 type Entry struct {
 	ID, Alias, Engine string
 	Created           time.Time
@@ -76,14 +85,16 @@ func migrate(db *sql.DB) error {
 	if err = tx.QueryRow("PRAGMA user_version").Scan(&n); err != nil {
 		return err
 	}
-	switch n {
-	case 0:
-		if _, err = tx.Exec(schema); err != nil {
+	if n > migrations[len(migrations)-1].version {
+		return errors.New("unsupported schema version")
+	}
+	for _, m := range migrations {
+		if n >= m.version {
+			continue
+		}
+		if _, err = tx.Exec(m.sql); err != nil {
 			return err
 		}
-	case 1:
-	default:
-		return errors.New("unsupported schema version")
 	}
 	return tx.Commit()
 }

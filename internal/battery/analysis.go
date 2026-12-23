@@ -79,6 +79,9 @@ type Report struct {
 	Energy, Projected string
 	Drawn, Returned   float64
 	CSV               bool
+	Algorithm         string     `json:",omitempty"`
+	Intervals         []Interval `json:",omitempty"`
+	Selected          int        `json:",omitempty"`
 }
 
 func (r Report) Warnings() []string {
@@ -102,8 +105,24 @@ func (r Report) Warnings() []string {
 	if r.CSV {
 		w = append(w, "CSV channels are polled at different times. The final readings may be asynchronous.")
 	}
-	if r.Kind == "Discharge" && r.Projected == "" {
+	if r.Kind == kindDischarge && r.Projected == "" {
 		w = append(w, "Projection requires a discharge of at least 70 percentage points.")
+	}
+	return append(w, r.intervalWarnings()...)
+}
+
+func (r Report) intervalWarnings() []string {
+	if r.Selected < 0 {
+		return []string{"No interval passed every check. Review and confirm one before using any figures."}
+	}
+	if len(r.Intervals) < 2 && (len(r.Intervals) == 0 || r.Intervals[0].Status == Accepted) {
+		return nil
+	}
+	iv := r.Intervals[r.Selected]
+	w := []string{fmt.Sprintf("Interval %d of %d (%s). Figures exclude the other intervals.",
+		r.Selected+1, len(r.Intervals), iv.Span())}
+	if iv.Status == Ambiguous {
+		w = append(w, "Confirmed by the user despite: "+strings.Join(iv.Reasons, " "))
 	}
 	return w
 }
@@ -165,7 +184,7 @@ func interval(a, b readings) (Report, error) {
 		return Report{}, err
 	}
 	start := a.point()
-	r := Report{Start: &start, End: b.point(), Kind: "Discharge",
+	r := Report{Start: &start, End: b.point(), Kind: kindDischarge,
 		Drawn: a.values[discharged] - b.values[discharged], Returned: b.values[charged] - a.values[charged]}
 	drop := a.values[display] - b.values[display]
 	net := r.Drawn - r.Returned
@@ -176,7 +195,7 @@ func interval(a, b readings) (Report, error) {
 		return Report{}, errors.New("inconsistent energy or charge change. Use one uninterrupted session")
 	}
 	if drop < 0 {
-		r.Kind = "Recharge"
+		r.Kind = kindRecharge
 	}
 	r.Energy = fmt.Sprintf("%.2f", math.Abs(net))
 	if math.Abs(drop) >= 70 {
