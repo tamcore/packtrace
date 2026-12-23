@@ -88,10 +88,13 @@ type Registry struct {
 	Mappings []Mapping
 	Variants []Variant
 	Default  Ref
+	// Directions names the current channels of a mapping version whose sign a real recording confirmed during
+	// charging and discharging. A declared sign alone is no evidence, so reports then state no direction.
+	Directions map[Ref][]Signal
 }
 
-// Shipped is the registry of this build.
-var Shipped = Registry{mappings, variants, defaultVariant}
+// Shipped is the registry of this build. No recording has confirmed a current sign of its mappings yet.
+var Shipped = Registry{Mappings: mappings, Variants: variants, Default: defaultVariant}
 
 // Find looks up a variant by its "id@version" name.
 func (g Registry) Find(name string) (Variant, bool) {
@@ -161,10 +164,12 @@ func (g Registry) Analyze(files []string, p Profile) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	rules.directions = g.Directions[p.Mapping]
 	return analyze(files, rules)
 }
 
-// observe reads one snapshot without any expectation about the pack.
+// observe reads one snapshot without any expectation about the pack. Evidence for a mapping does not cover an
+// unknown vehicle, so its currents have no direction.
 func (g Registry) observe(files []string, mapping Ref) (Report, error) {
 	if len(files) != 1 {
 		return Report{}, ErrNeedsVariant
@@ -178,5 +183,5 @@ func (g Registry) observe(files []string, mapping Ref) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return analyze(files, &profile{rules: rules, signs: m.signs(), unverified: true})
+	return analyze(files, &profile{rules: rules, signs: m.signs()})
 }

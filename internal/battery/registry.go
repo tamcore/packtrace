@@ -87,9 +87,9 @@ type rule struct {
 // profile is a variant with its mapping, ready to decode readings.
 type profile struct {
 	rules        map[string]rule
-	signs        map[Signal]Sign
+	signs        map[Signal]Sign // as declared, for normalization
 	cells, temps *int
-	unverified   bool // nobody verified the mapping for this vehicle
+	directions   []Signal // currents whose sign a recording confirmed for this mapping
 }
 
 // span is a numbered signal with the count that the variant declares.

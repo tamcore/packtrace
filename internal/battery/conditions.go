@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -14,10 +15,11 @@ type Context struct {
 	High, Low       *float64 `json:",omitempty"` // cell voltages in V as the vehicle states them
 }
 
-// Current keeps the source sign. Only Same (positive leaves the pack) and Opposite give it a direction.
+// Current is a reading as the export states it. Sign is Same (positive leaves the pack) or Opposite only if a
+// recording had confirmed it at the time of the analysis. Otherwise it is empty and the direction is unknown.
 type Current struct {
-	Value float64 // A
-	Sign  Sign
+	Value float64 // A, with the sign of the export
+	Sign  Sign    `json:",omitempty"`
 }
 
 func (s readings) context() *Context {
@@ -41,12 +43,12 @@ func (s readings) current(key Signal) *Current {
 	if v == nil {
 		return nil
 	}
-	c := Current{*v, s.signs[key]}
-	if c.Sign == Opposite {
+	c := Current{Value: *v}
+	if s.signs[key] == Opposite {
 		c.Value = 0 - c.Value // unlike -v, never yields a negative zero
 	}
-	if s.unverified {
-		c.Sign = Unverified
+	if slices.Contains(s.directions, key) {
+		c.Sign = s.signs[key]
 	}
 	return &c
 }
@@ -194,7 +196,7 @@ func (p Point) load(opposed bool) string {
 	case c.Value == 0:
 		return c.text() + ", at rest"
 	case opposed:
-		return Current{c.Value, Unverified}.text()
+		return Current{Value: c.Value}.text()
 	}
 	return c.text()
 }

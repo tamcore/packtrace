@@ -17,7 +17,7 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 | `SoCBMS`, `SoCNormalized` | % | Charge of the battery controller and a normalized charge. Shown in reports and used only to detect a conflict |
 | `PackVoltage` | V | At the pack terminals |
 | `PackCurrent` | A | Positive leaves the pack |
-| `SecondCurrent` | A | A second current channel with its own sign. Shown in reports without a direction. No calculation reads it |
+| `SecondCurrent` | A | A second current channel with its own sign. Shown in reports with "direction unknown". No calculation reads it |
 | `ChargedEnergy`, `ChargedCharge` | kWh, Ah | Counts up from zero |
 | `DischargedEnergy`, `DischargedCharge` | kWh, Ah | Counts down from zero |
 | `CapacityCharge` | Ah | Full capacity reported by the vehicle |
@@ -27,7 +27,7 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 | `Temperature` | °C | Numbered sensors |
 
 - **Units** set the scale. `Wh`, `mV` and `°F` convert to the canonical unit. Ah never converts to kWh, because that needs a validated voltage. Ah counters appear only in the [charge cross-check](analysis.md#charge-cross-check). No shipped mapping has them.
-- **Sign** is `Same` or `Opposite` for each signal, never for a whole platform. `Unverified` is possible only for `SecondCurrent`. If the sign of another signal is unknown, leave the signal out. For an unknown vehicle, reports never state [the direction of the current](analysis.md#test-conditions).
+- **Sign** is `Same` or `Opposite` for each signal, never for a whole platform. `Unverified` is possible only for `SecondCurrent`. If the sign of another signal is unknown, leave the signal out. The declared sign serves normalization and the cross-check. It does not verify the [direction of the current](#verified-current-direction).
 - **SoC definition:** choose the signal by what the channel means, not by its label. If the meaning is unknown, leave the channel out.
 - **Missing signals** stay missing. Every signal is optional, and a signal without an entry or without a reading has no value. It never becomes zero.
 - **Range** limits apply in the canonical unit and sign. A reading outside the range is excluded and flagged. An invalid charge or energy counter reading rejects a recording.
@@ -132,8 +132,22 @@ IDs use lower-case words joined by hyphens. Never change or remove a released en
 | --- | --- |
 | Labels and units | A real export from this vehicle, kept outside the repository |
 | Meaning of the SoC channel | Dashboard readings at two different charge levels |
-| Sign of current and counters | A recording of a drive and of an external charge |
+| Sign of current and counters | A recording of a drive and of an external charge, see [below](#verified-current-direction) |
 | Cell groups and sensors | The count in the export, confirmed by a second source |
 | Capacity | A manufacturer document that states the value and its kind |
 
 A shared platform, a similar label, a forum post, a screenshot or data in a public repository is only a hypothesis. It can guide synthetic tests, but it does not support a vehicle. Never commit a real export, a VIN, coordinates or measurements from an owner. See [AGENTS.md](../AGENTS.md).
+
+### Verified current direction
+
+Reports say "charging" or "discharging" only if the direction is verified for the exact mapping version and current channel. `Directions` in the shipped registry lists these channels. It is separate from the mapping, so a released mapping does not change. The list is empty today: only a parked snapshot of the Škoda Enyaq was checked, and it cannot show a direction.
+
+To verify a channel:
+
+1. Record the real vehicle during a known external charge and during a known discharge, for example a drive. Both recordings need the current channel, the pack voltage and both energy counters.
+2. Check that the current has one sign during the charge and the other sign during the discharge, and that this agrees with the counters and with the declared `Sign`.
+3. Keep the recordings outside the repository. Add the channel under the mapping version to `Directions` and describe the evidence in the pull request, without measurements from the owner.
+
+If the declared `Sign` is wrong, do not add the channel. Add a new mapping version with the correct sign.
+
+A cross-check without a contradiction, a label or a confirmed profile is no evidence. A new mapping version starts without evidence. A report stores the current with the sign of the export. It stores the sign convention only if the direction was verified at the time of the analysis. **Recalculate** applies newer evidence.

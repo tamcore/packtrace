@@ -48,7 +48,7 @@ func TestConditionsOfSnapshot(t *testing.T) {
 		bmsLabel:                 "11.0%" + vehicle,
 		"Normalized charge":      "65.0%" + vehicle,
 		"Temperature range":      "−2.50 to 4.00 °C across 2 sensors | calculated by Packtrace",
-		currentLabel:             "25.5 A, charging" + vehicle,
+		currentLabel:             "−25.5 A in the export, direction unknown" + vehicle,
 		"Second current channel": "−3 A in the export, direction unknown" + vehicle,
 		"Highest cell voltage":   "3.804 V, 4 mV above the 3.800 V calculated from the groups" + vehicle,
 		"Lowest cell voltage":    "3.700 V, equal to the value calculated from the groups" + vehicle,
@@ -87,32 +87,85 @@ func TestConditionsOfPair(t *testing.T) {
 			"time in the export, time zone unknown",
 		aliasDisplay:  "Start 100.0%; end 10.0%" + vehicle,
 		bmsLabel:      "Start 96.0%; end 24.0%" + vehicle,
-		currentLabel:  "Start 10 A, discharging; end not available" + vehicle,
+		currentLabel:  "Start 10 A in the export, direction unknown; end not available" + vehicle,
 		odometerLabel: "Start 6000 km; end 6420 km" + vehicle,
 	})
 }
 
-// The source sign is opposite to the canonical one, so a naive reading of the sign would be wrong.
-func TestCurrentDirectionNeedsVerifiedSign(t *testing.T) {
-	m := shared()
-	m.Sources[1].Sign = Opposite
-	g := Registry{Mappings: []Mapping{m}, Variants: []Variant{variant("synthetic-a", m)}}
-	unknown, err := g.Unidentified(m.Ref)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for want, p := range map[string]Profile{
-		"12 A, charging" + vehicle:                        applied(t, g, "synthetic-a", ByHand),
-		"12 A in the export, direction unknown" + vehicle: unknown,
-	} {
-		r, err := g.Analyze([]string{"Current: 12 A"}, p)
+// Nobody recorded the shipped mapping during known charging and discharging, so no selection shows a direction.
+func TestShippedMappingShowsNoDirection(t *testing.T) {
+	for _, how := range []Provenance{ByDefault, Detected, Confirmed, ByHand} {
+		p, err := Shipped.Apply(Shipped.Default, how)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := lookup(r.Conditions(false), currentLabel); got != want {
-			t.Errorf("%s: %q", p.Provenance, got)
+		for value, want := range map[string]string{"25.5": "25.5", "-25.5": "−25.5"} {
+			r, err := Shipped.Analyze([]string{current + ": " + value + " A"}, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := lookup(r.Conditions(false), currentLabel); got != want+" A in the export, direction unknown"+vehicle {
+				t.Errorf("%s: %q", how, got)
+			}
+			if c := r.End.Context.Current; c.Sign != "" {
+				t.Errorf("%s: stored the unconfirmed sign %q", how, c.Sign)
+			}
 		}
 	}
+}
+
+func signed(sign Sign) Registry {
+	m := shared()
+	m.Sources[1].Sign = sign
+	return Registry{Mappings: []Mapping{m}, Variants: []Variant{variant(packA, m)},
+		Directions: map[Ref][]Signal{m.Ref: {PackCurrent}}}
+}
+
+func TestVerifiedDirection(t *testing.T) {
+	for sign, words := range map[Sign][2]string{Same: {"discharging", "charging"}, Opposite: {"charging", "discharging"}} {
+		g := signed(sign)
+		p := applied(t, g, packA, ByHand)
+		unknown, err := g.Unidentified(p.Mapping)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other := signed(sign)
+		other.Directions = map[Ref][]Signal{{p.Mapping.ID, p.Mapping.Version + 1}: {PackCurrent}, p.Mapping: {SecondCurrent}}
+		for i, value := range []string{"12", "-12"} {
+			none := strings.Replace(value, "-", "−", 1) + " A in the export, direction unknown"
+			for _, c := range []struct {
+				name string
+				g    Registry
+				p    Profile
+				want string
+			}{
+				{"verified", g, p, "12 A, " + words[i]},
+				{"unknown vehicle", g, unknown, none},
+				{"evidence for another version and channel", other, p, none},
+			} {
+				r, err := c.g.Analyze([]string{"Current: " + value + " A"}, c.p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := lookup(r.Conditions(false), currentLabel); got != c.want+vehicle {
+					t.Errorf("%s, %s, %s: %q", sign, value, c.name, got)
+				}
+			}
+		}
+	}
+}
+
+// recorded analyzes a recording as if the shipped mapping had evidence for its current.
+func recorded(t *testing.T, src string) Report {
+	t.Helper()
+	g := Shipped
+	p := applied(t, g, g.Default.ID, ByDefault)
+	g.Directions = map[Ref][]Signal{p.Mapping: {PackCurrent}}
+	r, err := g.Analyze([]string{src}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
 
 func TestCurrentAgainstCountersHasNoDirection(t *testing.T) {
@@ -121,7 +174,7 @@ func TestCurrentAgainstCountersHasNoDirection(t *testing.T) {
 		"reversed.csv": "Start −100 A in the export, direction unknown; " +
 			"end −100 A in the export, direction unknown" + vehicle,
 	} {
-		if got := lookup(analyzed(t, defaults(t), sample(t, name)).Conditions(false), currentLabel); got != want {
+		if got := lookup(recorded(t, sample(t, name)).Conditions(false), currentLabel); got != want {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
@@ -162,7 +215,7 @@ func TestStaleCurrentIsNotAvailable(t *testing.T) {
 		}
 	}
 	want := "Start 100 A, discharging; end not available" + vehicle
-	r := analyzed(t, defaults(t), strings.Join(kept, "\n"))
+	r := recorded(t, strings.Join(kept, "\n"))
 	if got := lookup(r.Conditions(false), currentLabel); got != want {
 		t.Errorf("%q", got)
 	}
