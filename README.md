@@ -4,7 +4,7 @@ Packtrace is a self-hosted tool for tracking electric vehicle battery performanc
 
 **Will my export work?** Compatibility depends on the signals your vehicle exposes and how Car Scanner records them. [Check your export](docs/capture.md#vehicle-compatibility) before recording a long drive. The guide lists the current requirements and which vehicles we’ve tested.
 
-**Keep the service private.** Without a vehicle password, anyone who knows a VIN and can reach this instance can read that vehicle's reports and add new ones. A VIN is public and does not prove ownership. The operator can let an owner set a [vehicle password](docs/passwords.md). For shared use, serve the app over TLS.
+**Keep the service private.** Without a vehicle password, anyone who knows a VIN and can reach this instance can read that vehicle's reports, add new ones, and change or delete entered battery tests. A VIN is public and does not prove ownership. The operator can let an owner set a [vehicle password](docs/passwords.md). For shared use, serve the app over TLS.
 
 ## Run locally
 
@@ -34,6 +34,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 - [Choose the vehicle profile](docs/import.md): automatic matching, review and unknown vehicles
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
 - [Measurement protocol](docs/protocol.md): repeatable capacity tests and energy terms
+- [Independent battery tests](docs/independent-tests.md): record a workshop test beside the reports
 - [Vehicle passwords](docs/passwords.md): enrollment, recovery, threat model and TLS boundary
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
 - [Operator data lifecycle](docs/operations.md): stats, opt-in retention, verified backup and restore, scoped deletion, sanitized PDF

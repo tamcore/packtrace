@@ -16,8 +16,8 @@ import (
 )
 
 // Summary describes a verified database copy. Changed counts sampled reports that this build analyzes differently.
-// Unknown counts sampled reports whose profile this build does not contain.
-type Summary struct{ Version, Reports, Recalculated, Changed, Unknown int }
+// Unknown counts sampled reports whose profile this build does not contain. Tests counts independent tests.
+type Summary struct{ Version, Reports, Tests, Recalculated, Changed, Unknown int }
 
 const sample = 3
 
@@ -122,6 +122,9 @@ func inspect(ctx context.Context, db *sql.DB) (Summary, error) {
 		return sum, err
 	}
 	if err := readableResults(ctx, db, &sum); err != nil {
+		return sum, err
+	}
+	if err := readableTests(ctx, db, &sum); err != nil {
 		return sum, err
 	}
 	err := recalculate(ctx, db, &sum)

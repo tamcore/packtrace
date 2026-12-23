@@ -32,7 +32,7 @@ func relate(measured Quantity, reference *Quantity, how Provenance) (string, boo
 	if reason := untrusted(reference, how); reason != "" {
 		return reason + ".", false
 	}
-	if reason := measured.differs(*reference); reason != "" {
+	if reason := measured.differs(*reference, "reference"); reason != "" {
 		return reason + ".", false
 	}
 	ratio := 100 * measured.Value / reference.Value
@@ -59,18 +59,19 @@ func untrusted(reference *Quantity, how Provenance) string {
 	return ""
 }
 
-func (q Quantity) differs(o Quantity) string {
+// differs explains why q and o cannot be compared. other names o in the text.
+func (q Quantity) differs(o Quantity, other string) string {
 	switch {
 	case q.Kind != o.Kind:
-		return fmt.Sprintf("The figure describes %s capacity, the reference is %s capacity", q.Kind, o.Kind)
+		return fmt.Sprintf("The figure describes %s capacity, the %s is %s capacity", q.Kind, other, o.Kind)
 	case q.Method == "" || q.Method != o.Method:
-		return "The figure and the reference are not determined with the same method"
+		return "The figure and the " + other + " are not determined with the same method"
 	case q.Window == "" || q.Window != o.Window:
-		return "The figure and the reference do not cover the same charge window"
+		return "The figure and the " + other + " do not cover the same charge window"
 	case q.Unit != o.Unit:
-		return "The figure and the reference have different units"
+		return "The figure and the " + other + " have different units"
 	case !(q.Value > 0 && o.Value > 0):
-		return "The figure or the reference has no usable value"
+		return "The figure or the " + other + " has no usable value"
 	}
 	return ""
 }

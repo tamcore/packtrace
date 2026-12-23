@@ -1,6 +1,6 @@
 # Operator data lifecycle
 
-Original exports can contain GPS coordinates, the VIN, timestamps and other driver data. The `packtrace` binary has operator-only subcommands to inspect, back up, restore and delete this data. The web UI has no destructive action, and no route serves the raw uploads. A person who only knows a VIN cannot download them.
+Original exports can contain GPS coordinates, the VIN, timestamps and other driver data. The `packtrace` binary has operator-only subcommands to inspect, back up, restore and delete this data. The only data that the web UI can delete are [entered battery tests](independent-tests.md). No route serves the raw uploads. A person who only knows a VIN cannot download them.
 
 Every command takes `--data DIR` (default `data`). Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown. This applies to the output of these commands only. The HTTP access log of the server is separate and records the full VIN and the client IP on purpose, see [Storage and deployment](deployment.md). The commands do not clean or expire access logs. Set their retention where you collect them.
 
@@ -29,7 +29,7 @@ packtrace retention --data ./data --older-than 180d          # dry run
 packtrace retention --data ./data --older-than 180d --yes    # apply
 ```
 
-`--older-than` takes days (`180d`) or a Go duration (`4320h`). Zero, negative and out-of-range ages are refused before the database is opened. Retention removes only the original inputs of reports imported before the cutoff. The saved analysis, the PDF and the history entry stay. The report page then hides **Recalculate**, shows a note that the inputs were removed, and the history marks the entry `inputs removed`. A recalculation request returns HTTP 410. Retention keeps the stored profile, interval confirmations and dashboard readings. The user entered them, they are not raw exports, and they apply to the kept analysis. Entering dashboard readings on the original view still works. On the recalculated view it returns HTTP 410 like the recalculation.
+`--older-than` takes days (`180d`) or a Go duration (`4320h`). Zero, negative and out-of-range ages are refused before the database is opened. Retention removes only the original inputs of reports imported before the cutoff. The saved analysis, the PDF and the history entry stay. The report page then hides **Recalculate**, shows a note that the inputs were removed, and the history marks the entry `inputs removed`. A recalculation request returns HTTP 410. Retention keeps the stored profile, interval confirmations and dashboard readings. The user entered them, they are not raw exports, and they apply to the kept analysis. Entering dashboard readings on the original view still works. On the recalculated view it returns HTTP 410 like the recalculation. Retention also keeps every [entered battery test](independent-tests.md), whatever its age. The user entered it, and it has no original file.
 
 ## Delete a report or its sources
 
@@ -41,11 +41,14 @@ packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --scope sou
 packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --scope sources --yes  # inputs only
 packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --yes                  # whole report
 packtrace delete --data ./data --vin TEST0000000000001 --scope preference --yes                    # remembered profile
+packtrace delete --data ./data --vin TEST0000000000001 --scope tests --yes                         # entered battery tests
 ```
 
 `--scope report` (default) deletes the report, its original inputs, its [stored profile](profiles.md#profile-stored-with-a-report), its interval confirmations and its dashboard readings. `--scope sources` deletes only the original inputs and keeps the report, its profile, its confirmations and its dashboard readings, like retention. The command matches the full VIN digest and the report ID together. A report of another vehicle with the same last four characters is reported as not found and stays unchanged. Each deletion runs in one transaction. An interrupted run changes nothing.
 
 The [remembered profile](profiles.md#remembered-profile) belongs to the vehicle, not to a report. Deleting the last report of a vehicle also deletes it in the same transaction, so that no vehicle model stays behind. The next import then uses the automatic default. `--scope preference` without `--report` deletes only the remembered profile, also when no report exists. Without `--yes` it prints the profile and changes nothing. Saved reports keep their own profile. Password and setup codes stay in every case.
+
+[Entered battery tests](independent-tests.md) also belong to the vehicle. They stay when you delete a report, also the last one, because the user entered them independently of any report. The list of reports ends with the number of entries. `--scope tests` without `--report` deletes all entries of exactly this VIN. Without `--yes` it prints the number and changes nothing. The user deletes a single entry on its page. To remove everything that a vehicle has in the history, delete each report and the entered tests.
 
 ## Backup
 
@@ -53,9 +56,9 @@ The [remembered profile](profiles.md#remembered-profile) belongs to the vehicle,
 packtrace backup --data ./data --out ./packtrace-backup.db
 ```
 
-The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a complete schema for its version, readable stored results and profiles for every report, a rehearsed upgrade on a temporary copy and a recalculation of up to three recent reports from their stored inputs. A report saved by the same build must give the same kind of report again. A report saved by another version can give a different result because the analysis changed. The command counts it and does not fail. A recalculation uses the profile stored with the report. A sampled report whose profile this release does not contain is counted as `profile unknown to this version` and does not fail either. A failed verification deletes the file.
+The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a complete schema for its version, readable stored results and profiles for every report, readable and valid entered battery tests, a rehearsed upgrade on a temporary copy and a recalculation of up to three recent reports from their stored inputs. A report saved by the same build must give the same kind of report again. A report saved by another version can give a different result because the analysis changed. The command counts it and does not fail. A recalculation uses the profile stored with the report. A sampled report whose profile this release does not contain is counted as `profile unknown to this version` and does not fail either. A failed verification deletes the file.
 
-The backup contains original inputs, stored and remembered profiles, password hashes, active sessions and the full VIN of each session. Encrypt it and restrict access. An [upload that waits for a decision](import.md#review-page) exists only in memory and is not part of a backup. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
+The backup contains original inputs, stored and remembered profiles, entered battery tests, password hashes, active sessions and the full VIN of each session. Encrypt it and restrict access. An [upload that waits for a decision](import.md#review-page) exists only in memory and is not part of a backup. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
 
 ## Restore
 
@@ -68,13 +71,13 @@ Stop the server before you use `--yes`. The command never works on the live data
 
 1. It copies the backup into a private temporary directory `restore-*` inside the data directory.
 2. It checks the integrity of the copy and compares all tables, indexes and triggers with the schema of its version. A file with missing or additional parts is refused.
-3. It decodes the stored result and profile of every report and recalculates up to three recent ones.
+3. It decodes the stored result and profile of every report, recalculates up to three recent reports and checks every entered battery test.
 4. It upgrades the copy to the current schema and repeats the checks.
 5. Only then it replaces the live database with that copy and checks it again.
 
 A refused backup leaves passwords, sessions, reports and original inputs of the live database unchanged. The verify-only run does steps 1 to 4. The data volume needs free space for one more copy of the backup. The temporary directory is removed at the end. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
 
-Restore does not accept a backup with a newer schema. A backup from before schema 8 has no profiles. The upgrade marks its reports as `legacy` and remembers nothing. The restore brings back the passwords and sessions that were valid at backup time.
+Restore does not accept a backup with a newer schema. A backup from before schema 8 has no profiles. The upgrade marks its reports as `legacy` and remembers nothing. A backup from before schema 9 has no entered battery tests. The restore brings back the passwords and sessions that were valid at backup time.
 
 ## WAL limitations
 
@@ -84,4 +87,4 @@ Deletion and retention zero freed pages (`secure_delete`) and then try to trunca
 
 ## Sanitized PDF
 
-Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the report name, the VIN suffix, the import date, the [capture time](analysis.md#test-conditions) and the odometer, and sets the PDF document dates to a fixed epoch. This applies to the footer of every page too. Measured values, warnings and their explanation stay. The section **Validation and limits** also stays. It holds only measured values, the vehicle charge channels and dashboard percentages, never a name, identifier, date or mileage. Coordinates are never rendered in any PDF.
+Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the report name, the VIN suffix, the import date, the [capture time](analysis.md#test-conditions) and the odometer, and sets the PDF document dates to a fixed epoch. This applies to the footer of every page too. Measured values, warnings and their explanation stay. The section **Validation and limits** also stays. It holds only measured values, the vehicle charge channels and dashboard percentages, never a name, identifier, date or mileage. Coordinates are never rendered in any PDF. [Entered battery tests](independent-tests.md) do not appear in any PDF, sanitized or not, so their provider, date and odometer cannot leak.

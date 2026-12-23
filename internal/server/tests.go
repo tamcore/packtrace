@@ -1,0 +1,165 @@
+package server
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
+	"github.com/tamcore/packtrace/internal/ui"
+)
+
+func (a appServer) testRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /tests/new", a.newTest)
+	m.HandleFunc("POST /tests", a.addTest)
+	m.HandleFunc("GET /tests/{id}", a.showTest)
+	m.HandleFunc("GET /tests/{id}/edit", a.showTest)
+	m.HandleFunc("GET /tests/{id}/delete", a.showTest)
+	m.HandleFunc("POST /tests/{id}", a.updateTest)
+	m.HandleFunc("POST /tests/{id}/delete", a.deleteTest)
+}
+
+func (a appServer) testPage(w http.ResponseWriter, r *http.Request, v store.Vehicle, p ui.TestPage, msg string,
+	status int) {
+	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: msg, Test: &p}, status)
+}
+
+func (a appServer) newTest(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.vehicle(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	a.testPage(w, r, v, ui.TestPage{Mode: ui.TestForm}, "", 200)
+}
+
+// showTest answers the entry, its edit form and the confirmation step of a deletion.
+func (a appServer) showTest(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.vehicle(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	e, err := a.db.Test(r.Context(), v, r.PathValue("id"))
+	if testFailed(w, r, err) {
+		return
+	}
+	p := ui.TestPage{TestEntry: e, Mode: ui.TestShow}
+	switch r.URL.Path {
+	case "/tests/" + e.ID + "/edit":
+		p.Mode, p.Form = ui.TestForm, testFields(e.IndependentTest)
+	case "/tests/" + e.ID + "/delete":
+		p.Mode = ui.TestDelete
+	default:
+		reports, err := a.db.List(r.Context(), v)
+		if testFailed(w, r, err) {
+			return
+		}
+		p.Compared, p.Reasons = compare(e.IndependentTest, reports)
+	}
+	a.testPage(w, r, v, p, "", 200)
+}
+
+// compare sets the entry beside every report as the history shows it, and counts the reasons against it.
+func compare(t battery.IndependentTest, reports []store.Entry) ([]ui.Comparison, []string) {
+	var found []ui.Comparison
+	var order []string
+	count := map[string]int{}
+	for _, e := range reports {
+		text, ok := t.Compare(e.Report)
+		if ok {
+			found = append(found, ui.Comparison{ID: e.ID, Label: e.Label(), Text: text})
+			continue
+		}
+		if count[text]++; count[text] == 1 {
+			order = append(order, text)
+		}
+	}
+	reasons := make([]string, 0, len(order))
+	for _, text := range order {
+		unit := "reports"
+		if count[text] == 1 {
+			unit = "report"
+		}
+		reasons = append(reasons, fmt.Sprintf("%d %s: %s", count[text], unit, text))
+	}
+	return found, reasons
+}
+
+func (a appServer) addTest(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.boundWithin(w, r, testFormLimit)
+	if !ok {
+		return
+	}
+	now := time.Now()
+	t, err := parseTest(r.PostForm, now)
+	if err != nil {
+		a.testPage(w, r, v, ui.TestPage{Mode: ui.TestForm, Form: r.PostForm}, rejected(err), 422)
+		return
+	}
+	id, err := a.db.AddTest(r.Context(), v, t, now)
+	if testFailed(w, r, err) {
+		return
+	}
+	http.Redirect(w, r, "/tests/"+id, http.StatusSeeOther)
+}
+
+func (a appServer) updateTest(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.boundWithin(w, r, testFormLimit)
+	if !ok {
+		return
+	}
+	id, revision := r.PathValue("id"), postedRevision(r)
+	t, err := parseTest(r.PostForm, time.Now())
+	if err != nil {
+		// The page of an entry that does not belong to the vehicle must stay "not found".
+		if _, missing := a.db.Test(r.Context(), v, id); testFailed(w, r, missing) {
+			return
+		}
+		p := ui.TestPage{Mode: ui.TestForm, Form: r.PostForm, ID: id, Revision: revision}
+		a.testPage(w, r, v, p, rejected(err), 422)
+		return
+	}
+	if testFailed(w, r, a.db.UpdateTest(r.Context(), v, id, revision, t)) {
+		return
+	}
+	http.Redirect(w, r, "/tests/"+id, http.StatusSeeOther)
+}
+
+func (a appServer) deleteTest(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.bound(w, r)
+	if !ok || testFailed(w, r, a.db.RemoveTest(r.Context(), v, r.PathValue("id"), postedRevision(r))) {
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// postedRevision returns 0, which no entry has, for a missing or malformed value.
+func postedRevision(r *http.Request) int {
+	n, err := strconv.Atoi(r.PostForm.Get("revision"))
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+func rejected(err error) string { return "Not saved: " + err.Error() + "." }
+
+// testFailed answers a failed access to an entry and reports whether it did.
+func testFailed(w http.ResponseWriter, r *http.Request, err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, sql.ErrNoRows):
+		http.NotFound(w, r)
+	case errors.Is(err, store.ErrStale):
+		http.Error(w, "The entry changed. Open it again and repeat your change.", http.StatusConflict)
+	default:
+		http.Error(w, "Could not open or save the entry", 500)
+	}
+	return true
+}

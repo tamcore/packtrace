@@ -32,7 +32,7 @@
 <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128">
 <button>Open vehicle <span>→</span></button>
 </form>
-<p class="hint">Without a password, anyone with the VIN and access to this server can view and add reports.</p>
+<p class="hint">Without a password, anyone with the VIN and access to this server can view and add reports, and add, change and delete entered battery tests.</p>
 <details><summary>Set or reset a password</summary>
 <form action="/enroll" method="post">
 <p class="hint" id="setup-hint">Ask the operator for a one-time setup code. The new password replaces any old one and ends all sessions of this vehicle.</p>
@@ -110,6 +110,7 @@
 {{if .Start}}<details><summary>Starting readings</summary>{{template "channels" .Start}}</details>{{end}}
 {{end}}
 {{else if .Review}}{{template "review" .}}
+{{else if .Test}}{{template "test" .}}
 {{else}}
 <h1>Vehicle history</h1>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
@@ -166,7 +167,7 @@
 <button class="secondary" name="action" value="remove" formnovalidate>Remove password</button>
 </form>
 {{else}}
-<p>Not protected. Anyone with the VIN can open this history, add reports and change the profile for future imports. Ask the operator for a setup code, then use <b>Set or reset a password</b> on the start page.</p>
+<p>Not protected. Anyone with the VIN can open this history, add reports, change the profile for future imports, and change or delete entered battery tests. Ask the operator for a setup code, then use <b>Set or reset a password</b> on the start page.</p>
 {{end}}
 </section>
 </div>
@@ -182,6 +183,7 @@
 <h3>Measure a drive</h3>
 <p>Record displayed charge and both accumulated kWh counters before and after the drive. Skip charging between readings. A drop of at least 70 percentage points enables a rough full-pack projection.</p>
 {{end}}
+{{template "tests" .}}
 </section>
 </div>
 {{end}}

@@ -94,6 +94,7 @@ func TestRestoreRejectsBeforeReplacing(t *testing.T) {
 		"gross reference":      editedBackup(t, `UPDATE reports SET profile=replace(profile,'"net"','"gross"')`),
 		"usable reference":     editedBackup(t, `UPDATE reports SET profile=replace(profile,'"net"','"usable"')`),
 		"Ah reference":         editedBackup(t, `UPDATE reports SET profile=replace(profile,'"kWh"','"Ah"')`),
+		"broken test":          editedBackup(t, "INSERT INTO independent_tests VALUES('x','v',1,1,'{}')"),
 		"broken unsampled row": editedBackup(t, "UPDATE reports SET result=X'7B',first_export=X''"),
 	} {
 		t.Run(name, func(t *testing.T) {
