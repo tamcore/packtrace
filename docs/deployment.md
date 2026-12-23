@@ -1,0 +1,18 @@
+# Storage and deployment
+
+Run one replica with a dedicated writable local volume. The process opens `packtrace.db` in WAL mode with file permissions 0600. The database holds a digest of the uppercased VIN, session information, exact ordered source blobs, analysis JSON and build version. VIN hashing is not encryption. **Original inputs can contain coordinates, identifiers and timestamps.** No raw file download route exists. Use encrypted storage and protect backups. A new import creates a new entry. Data remains until the operator removes it.
+
+Stop the process before copying the whole data directory, including any WAL files. Restore with the process stopped and restrict access to the operating system user. The app declines newer schema versions. Avoid network filesystems for SQLite. Health endpoints are `/healthz` and `/readyz`. Preserve the original Host through proxies. Serve HTTPS and set the Secure attribute on the session cookie at the TLS terminator.
+
+To build a local Linux image on amd64 or arm64 with Docker BuildKit, run from the project root.
+
+```sh
+arch=$(go env GOARCH)
+CGO_ENABLED=0 GOOS=linux go build -trimpath -o "linux/$arch/packtrace" ./cmd/packtrace
+bash scripts/notices.sh
+docker build --platform "linux/$arch" -t packtrace:local .
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -p 127.0.0.1:8080:8080 -v packtrace-data:/data packtrace:local
+```
+
+Use a volume writable by UID/GID 65532. The Dockerfile only packages a prebuilt binary. For a local bind mount, set ownership on a dedicated empty directory first.
