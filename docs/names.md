@@ -19,4 +19,4 @@ A report shows its kind, for example **Snapshot**, until you give it a name such
 - The name is stored in the `name` column of the report row (schema version 5). The upgrade adds the column and leaves existing reports unnamed.
 - A rename changes only the name. The archived input bytes and the original analysis stay the same. **Recalculate** keeps the name.
 - Only the current vehicle session can read or change a name. A rename requires the same session-bound form value as an upload. A report of another VIN returns "not found", even when the last four characters of the VINs are the same.
-- The access log records the route pattern only. It does not record the name.
+- Import and rename send the name in the POST body. The access log records the path and the VIN, but no request bodies, so names are omitted. See [Storage and deployment](deployment.md) for all logged fields.

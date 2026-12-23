@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -44,7 +45,8 @@ func TestRenameReport(t *testing.T) {
 	h = AccessLog(slog.New(slog.NewJSONHandler(&logs, nil)), h)
 	c := login(t, h, testVIN)
 	input := fixture(t, "snapshot.txt")
-	path := check(t, h, upload(t, c, input), 303).Header().Get("Location")
+	path := check(t, h, uploadNamed(t, c, "Imported alias", input), 303).Header().Get("Location")
+	check(t, h, uploadNamed(t, c, "Rejected 東京", input), 422)
 	if loc := check(t, h, rename(c, path, "Trip <x> & co"), 303).Header().Get("Location"); loc != path {
 		t.Fatal(loc)
 	}
@@ -77,9 +79,38 @@ func TestRenameReport(t *testing.T) {
 		files[0] != input {
 		t.Fatal("rename changed the archived input", err)
 	}
-	for _, leak := range []string{"Trip", "Road trip", "Stolen"} {
+	if !strings.Contains(logs.String(), `"path":"/reports"`) || !strings.Contains(logs.String(), path+"/name") {
+		t.Fatal("import or rename not logged", logs.String())
+	}
+	for _, leak := range []string{"Trip", "Road trip", "Stolen", "Imported alias", "Rejected"} {
 		if strings.Contains(logs.String(), leak) {
 			t.Fatalf("log leaks the name %q", leak)
+		}
+	}
+}
+
+// CI has no browser, so this pins the markup and the rule that keep an unbreakable name inside its flex row.
+func TestLongNameCanWrap(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	name := strings.Repeat("W", 80)
+	path := check(t, h, uploadNamed(t, c, name, fixture(t, "snapshot.txt")), 303).Header().Get("Location")
+	for p, markup := range map[string]string{
+		"/":              `(?s)<a class="row"[^>]*>\s*<div><b>` + name + `</b>`,
+		path:             `(?s)<section class="heading">\s*<div>.*?<h1>` + name + `</h1>`,
+		path + "/latest": `(?s)<section class="heading">\s*<div>.*?<h1>` + name + `</h1>`,
+	} {
+		if b := check(t, h, visit(p, c), 200).Body.String(); !regexp.MustCompile(markup).MatchString(b) {
+			t.Fatal(p, b)
+		}
+	}
+	css := check(t, h, httptest.NewRequest("GET", "/static/app.css", nil), 200).Body.String()
+	for _, rule := range []string{
+		".heading>:first-child,.row>:first-child{min-width:0;overflow-wrap:anywhere}",
+		".heading .buttons{flex:none}",
+	} {
+		if !strings.Contains(css, rule) {
+			t.Fatal("missing rule", rule)
 		}
 	}
 }
