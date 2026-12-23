@@ -1,0 +1,64 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+tests:
+  - it: runs one replica with the Recreate strategy
+    asserts:
+      - equal: {path: spec.replicas, value: 1}
+      - equal: {path: spec.strategy.type, value: Recreate}
+  - it: hardens the pod
+    asserts:
+      - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
+      - isSubset:
+          path: spec.template.spec.securityContext
+          content:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile: {type: RuntimeDefault}
+      - isSubset:
+          path: "spec.template.spec.containers[0].securityContext"
+          content:
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      - notExists: {path: spec.template.spec.imagePullSecrets}
+  - it: keeps data in an owner-only subdirectory of the volume
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].volumeMounts"
+          content: {name: data, mountPath: /data}
+      - equal:
+          path: "spec.template.spec.containers[0].args"
+          value: [serve, --listen, ":8080", --data, /data/packtrace]
+      - equal: {path: "spec.template.spec.volumes[0].persistentVolumeClaim.claimName", value: RELEASE-NAME-packtrace}
+  - it: sets probes and resources
+    asserts:
+      - exists: {path: "spec.template.spec.containers[0].startupProbe"}
+      - exists: {path: "spec.template.spec.containers[0].livenessProbe"}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /readyz}
+      - equal: {path: "spec.template.spec.containers[0].resources.limits.memory", value: 256Mi}
+  - it: uses the appVersion as image tag
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: ghcr.io/tamcore/packtrace:latest}
+  - it: overrides the image tag
+    set: {image.tag: v9.9.9}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: ghcr.io/tamcore/packtrace:v9.9.9}
+  - it: prefers a digest over the tag
+    set:
+      image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      - matchRegex: {path: "spec.template.spec.containers[0].image", pattern: "@sha256:0{64}$"}
+  - it: mounts an existing claim
+    set: {persistence.existingClaim: packtrace-data}
+    asserts:
+      - equal: {path: "spec.template.spec.volumes[0].persistentVolumeClaim.claimName", value: packtrace-data}
+  - it: adds image pull secrets
+    set:
+      imagePullSecrets: [{name: ghcr-pull}]
+    asserts:
+      - equal: {path: spec.template.spec.imagePullSecrets, value: [{name: ghcr-pull}]}

@@ -139,4 +139,4 @@ The archive contains original inputs, which can include coordinates, identifiers
 
 ## Tests
 
-`bash scripts/chart-test.sh` runs `helm lint --strict` and renders the chart with valid and invalid values. CI runs it on every pull request. Only the release workflow publishes the chart, after GoReleaser has pushed the image for the same tag.
+`helm lint --strict charts/packtrace` and `helm unittest charts/packtrace` ([helm-unittest](https://github.com/helm-unittest/helm-unittest)) check the chart. The suites in `tests/` render it with valid values and assert that the schema refuses invalid ones. CI runs both on every pull request. Only the release workflow publishes the chart, after GoReleaser has pushed the image for the same tag.
