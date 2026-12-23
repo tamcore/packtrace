@@ -101,6 +101,7 @@ type Report struct {
 	Manual            *Manual     `json:",omitempty"`
 	Excess            []string    `json:",omitempty"`
 	Unmeasured        string      `json:",omitempty"` // why a partial report has no energy figures
+	Misread           []string    `json:",omitempty"` // excluded wrong charge readings of a recording
 }
 
 func (r Report) Warnings() []string {
@@ -109,7 +110,7 @@ func (r Report) Warnings() []string {
 	if p.Bad || (r.Start != nil && r.Start.Bad) {
 		w = append(w, "Some readings failed range or unit checks and were excluded.")
 	}
-	w = append(w, r.Excess...)
+	w = append(append(w, r.Excess...), r.Misread...)
 	if p.Conflict {
 		w = append(w, "Charge readings disagree. Check the dashboard before comparing scans.")
 	}
@@ -282,12 +283,16 @@ const limitsPack = 77.0
 // excessive reports more net energy than a pack of the given size holds. An unknown size has no limit.
 func excessive(net, size float64) bool { return size > 0 && math.Abs(net) > 95*size/limitsPack }
 
+// tooMuch reports more net energy than a pack of the given size needs for a change in charge.
+func tooMuch(net, change, size float64) bool {
+	return math.Abs(net) > (1.1*math.Abs(change)+3)*size/limitsPack
+}
+
 // window applies the charge and projection checks to one pair of charge readings. A pack of unknown size gets no
 // projection, because nothing can show that the result is plausible.
 func window(drawn, returned, drop, size float64) (string, string, error) {
 	net := drawn - returned
-	if math.Abs(drop) < 1 || net*drop <= 0 || excessive(net, size) ||
-		size > 0 && math.Abs(net) > (1.1*math.Abs(drop)+3)*size/limitsPack {
+	if math.Abs(drop) < 1 || net*drop <= 0 || excessive(net, size) || size > 0 && tooMuch(net, drop, size) {
 		return "", "", errors.New("inconsistent energy or charge change. Use one uninterrupted session")
 	}
 	kind := kindDischarge

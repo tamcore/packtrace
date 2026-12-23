@@ -68,7 +68,14 @@ type recorder struct {
 	amps      meter   // pack current
 	peak      float64 // A
 	lsb       map[Signal]float64
-	refused   bool // a key reading of an unknown vehicle was invalid
+	refused   bool    // a key reading of an unknown vehicle was invalid
+	heard     float64 // time of the last set of counters, also beside an excluded displayed charge
+	pause     float64 // s, the longest wait for such a set since the last epoch
+	covered   float64 // s within freshLimit of such a set since the last epoch
+	missed    uint8   // key signals excluded since the last set
+	broken    float64 // time of the last counter reversal or conflicting duplicate
+	watches   [len(watched)]watch
+	misreads  misreads
 }
 
 func recording(src string, p *profile) (Report, error) {
@@ -84,22 +91,35 @@ func recording(src string, p *profile) (Report, error) {
 		return rec.readingsOnly(err), nil
 	}
 	report, err := summarize(rec.runs, rec.gauges())
-	report.Excess = excess(rec.cur)
+	report.Excess, report.Misread = excess(rec.cur), rec.misreads.lines()
 	if err != nil && p.unknown {
 		report.Unmeasured, err = sentence(err), nil
 	}
 	return report, err
 }
 
-// record streams a CSV recording into runs. It keeps only the latest values and run boundaries.
+// record reads a recording a second time without its wrong charge readings, if it has any.
 func record(src string, p *profile) (*recorder, error) {
+	rec, err := replay(src, p, misreads{})
+	if err != nil {
+		return rec, err
+	}
+	if wrong := rec.wrong(); len(wrong.lines()) > 0 {
+		return replay(src, p, wrong)
+	}
+	return rec, nil
+}
+
+// replay streams a CSV recording into runs. It keeps only the latest values, run boundaries and suspects.
+func replay(src string, p *profile, wrong misreads) (*recorder, error) {
 	header, _, _ := strings.Cut(src, "\n")
 	reader, samples, err := layout(src, header, p)
 	if err != nil {
 		return nil, err
 	}
 	rec := &recorder{cur: fresh(p), prev: fresh(p), stamps: map[Signal]float64{}, names: map[Signal]string{},
-		lastMove: math.Inf(-1), originAt: math.Inf(1), lsb: map[Signal]float64{}}
+		lastMove: math.Inf(-1), originAt: math.Inf(1), lsb: map[Signal]float64{},
+		broken: math.Inf(-1), misreads: wrong}
 	for {
 		row, err := reader.Read()
 		if err == io.EOF {
@@ -160,20 +180,29 @@ func (r *recorder) ingest(e entry, parse func(string) (float64, error)) error {
 
 // store keeps the first of two samples with the same timestamp and flags a disagreement.
 func (r *recorder) store(key Signal, when, v float64) {
+	if r.misreads.holds(key, when) {
+		if i := slices.Index(keySignals[:], key); i >= 0 {
+			r.missed |= 1 << i
+		}
+		return
+	}
 	t, seen := r.stamps[key]
 	if seen && t == when {
 		if r.cur.values[key] != v {
 			r.flags |= flagConflict
+			r.broken = when
 		}
 		return
 	}
 	if seen && against(key, r.cur.values[key], v) {
+		r.broken = when
 		if slices.Contains(keySignals[:], key) {
 			r.reversal = true
 		} else {
 			r.flags |= flagChargeReset
 		}
 	}
+	r.observe(key, when, v)
 	r.stamps[key] = when
 	r.cur.values[key] = v
 	i := slices.Index(keySignals[:], key)
@@ -199,6 +228,7 @@ func (r *recorder) mark() mark {
 }
 
 func (r *recorder) flush() error {
+	r.judge(0)
 	if p, q, ok := r.power(); ok {
 		r.sample(r.group, p, q)
 	}
@@ -208,7 +238,12 @@ func (r *recorder) flush() error {
 		r.peak = max(r.peak, math.Abs(amps))
 		r.amps.sample(r.runs, chargeOf, r.group, amps, r.lsb[PackCurrent]/2)
 	}
+	if r.pending|r.missed != allKeys {
+		return nil
+	}
+	r.hear()
 	if r.pending != allKeys {
+		r.pending, r.missed = 0, 0
 		return nil
 	}
 	m, run := r.mark(), -1
@@ -222,6 +257,7 @@ func (r *recorder) flush() error {
 	}
 	r.attribute(m.at, run)
 	r.started, r.last, r.pending, r.reversal = true, m, 0, false
+	r.missed, r.pause, r.covered = 0, 0, 0
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
 	r.dropStale(r.prev)
@@ -239,13 +275,19 @@ func (r *recorder) dropStale(s readings) {
 	}
 }
 
+// hear divides the time between two epochs at every set of counters.
+func (r *recorder) hear() {
+	wait := r.group - r.heard
+	r.pause, r.covered, r.heard = max(r.pause, wait), r.covered+min(wait, freshLimit), r.group
+}
+
 func (r *recorder) snapshot() readings {
 	return r.prev.clone()
 }
 
 func (r *recorder) step(m mark) error {
-	d := delta{dt: m.at - r.last.at, charge: m.charge - r.last.charge, drawn: r.last.discharge - m.discharge,
-		hasOdo: m.hasOdo && r.last.hasOdo}
+	d := delta{dt: r.pause, covered: r.covered, charge: m.charge - r.last.charge,
+		drawn: r.last.discharge - m.discharge, hasOdo: m.hasOdo && r.last.hasOdo}
 	tick := d.hasOdo && m.odo > r.last.odo
 	if tick {
 		r.lastMove = m.at
@@ -326,6 +368,7 @@ func (r *recorder) finish() ([]run, error) {
 	if err := r.flush(); err != nil {
 		return nil, err
 	}
+	r.judge(holdLimit)
 	if len(r.runs) == 0 {
 		return nil, errEndpoints
 	}
