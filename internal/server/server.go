@@ -27,6 +27,7 @@ func New(db *store.Store) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", a.home)
 	m.HandleFunc("GET /static/app.css", ui.CSS)
+	m.HandleFunc("GET /static/theme.js", ui.Script)
 	m.HandleFunc("POST /reports", a.create)
 	m.HandleFunc("GET /reports/{id}", a.show)
 	m.HandleFunc("GET /reports/{id}/pdf", a.show)
@@ -43,7 +44,7 @@ func New(db *store.Store) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy",
-			"default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'")
+			"default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'")
 		handler.ServeHTTP(w, r)
 	})
 }

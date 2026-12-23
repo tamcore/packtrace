@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"fmt"
 	"html/template"
+	"io"
 	"math"
 	"net/http"
 
@@ -18,6 +19,9 @@ var markup string
 
 //go:embed app.css
 var stylesheet string
+
+//go:embed theme.js
+var script string
 
 type View struct {
 	Entry                  *store.Entry
@@ -64,8 +68,16 @@ func New() *template.Template {
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	_, _ = w.Write([]byte(stylesheet))
+	serve(w, "text/css; charset=utf-8", stylesheet)
+}
+
+func Script(w http.ResponseWriter, _ *http.Request) {
+	serve(w, "text/javascript; charset=utf-8", script)
+}
+
+func serve(w http.ResponseWriter, contentType, body string) {
+	w.Header().Set("Content-Type", contentType)
+	_, _ = io.WriteString(w, body)
 }
 
 func Render(w http.ResponseWriter, t *template.Template, v View, status int) {
