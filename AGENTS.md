@@ -1,6 +1,6 @@
 # Working on Packtrace
 
-Keep main packages thin. Put domain logic under internal/battery, SQLite and forward-only migrations in internal/store, routes in internal/server, templates and CSS in internal/ui, and A4 rendering in internal/report. Use the standard library unless a dependency clearly earns its place. The two direct modules provide pure-Go SQLite and offline PDF generation.
+Keep main packages thin. Put domain logic under internal/battery, SQLite, PostgreSQL and forward-only migrations for both in internal/store, routes in internal/server, templates and CSS in internal/ui, and A4 rendering in internal/report. Use the standard library unless a dependency clearly earns its place. The direct modules provide pure-Go SQLite, the pure-Go PostgreSQL driver, Argon2id and offline PDF generation.
 
 - Plan nontrivial changes. Start with a failing test, implement the behavior, and refactor. Use conventional commits. Keep files under 400 lines, functions under 50 lines and cyclomatic complexity at most 15.
 - Run pre-commit install. Before pushing run gofmt, go fix -diff ./..., go mod tidy -diff, go vet ./..., golangci-lint run and go test -race ./.... Run actionlint and goreleaser check for delivery changes.
