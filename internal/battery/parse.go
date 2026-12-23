@@ -12,6 +12,9 @@ import (
 	"time"
 )
 
+var errNoReadings = errors.New("no supported battery readings found. Check the Car Scanner profile and use English " +
+	"sensor labels")
+
 // readings holds canonical values. A missing signal has no key.
 type readings struct {
 	*profile
@@ -97,7 +100,7 @@ func snapshot(src string, p *profile) (readings, error) {
 		s.values[r.signal] = v
 	}
 	if len(s.values) == 0 {
-		return s, errors.New("no supported battery readings found. Check the profile and use English sensor labels")
+		return s, errNoReadings
 	}
 	return s, nil
 }

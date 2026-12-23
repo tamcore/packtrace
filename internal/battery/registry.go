@@ -127,6 +127,15 @@ func resolve(ms []Mapping, vs []Variant, want Ref) (*profile, error) {
 	return &profile{rules: rules, cells: v.CellGroups, temps: v.TempSensors}, err
 }
 
+// Name describes the variant for people.
+func (v Variant) Name() string {
+	name := v.Make + " " + v.Model
+	if v.Pack != "" {
+		name += ", " + v.Pack
+	}
+	return name
+}
+
 func mappingFor(ms []Mapping, v Variant) (Mapping, bool) {
 	i := slices.IndexFunc(ms, func(m Mapping) bool { return m.Ref == v.Mapping })
 	if i < 0 {

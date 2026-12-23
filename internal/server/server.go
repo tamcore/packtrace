@@ -24,6 +24,7 @@ type appServer struct {
 	secure   bool
 	argon    chan struct{}
 	profiles battery.Registry
+	waiting  *waiting
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
@@ -31,16 +32,21 @@ func New(db *store.Store, secure bool) http.Handler { return handler(db, secure,
 
 func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
 	return appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots),
-		profiles}
+		profiles, newWaiting()}
 }
 
 func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {
-	a := newApp(db, secure, profiles)
+	return newApp(db, secure, profiles).routes()
+}
+
+func (a appServer) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", a.home)
 	m.HandleFunc("GET /static/app.css", ui.CSS)
 	m.HandleFunc("GET /static/theme.js", ui.Script)
 	m.HandleFunc("POST /reports", a.create)
+	m.HandleFunc("GET /import", a.review)
+	m.HandleFunc("POST /import", a.decide)
 	m.HandleFunc("GET /reports/{id}", a.show)
 	m.HandleFunc("GET /reports/{id}/pdf", a.show)
 	m.HandleFunc("GET /reports/{id}/latest", a.show)
@@ -91,8 +97,9 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 		http.Error(w, "History unavailable", 500)
 		return
 	}
+	_, waits := a.waiting.get(binding(r))
 	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list, Error: msg,
-		Protected: hash != "", Next: next}, status)
+		Protected: hash != "", Next: next, Waits: waits, Variants: a.profiles.Variants}, status)
 }
 
 const limit = 16 << 20
@@ -177,12 +184,31 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not read the remembered profile", 500)
 		return
 	}
-	result, profile, err := a.analyze(files, next)
+	match, err := a.profiles.Match(files)
 	if err != nil {
 		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	id, err := a.db.Save(r.Context(), v, time.Now(), result, profile, files, name)
+	p := pending{name: name, files: files, match: match}
+	profile, ask, err := a.resolve(match, next, r.PostForm.Get("profile"))
+	if ask {
+		a.hold(w, r, v, p)
+		return
+	}
+	var result battery.Report
+	if err == nil {
+		result, err = a.profiles.Analyze(files, profile)
+	}
+	if err != nil {
+		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	a.save(w, r, v, p, result, profile)
+}
+
+func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, result battery.Report,
+	profile battery.Profile) {
+	id, err := a.db.Save(r.Context(), v, time.Now(), result, profile, p.files, p.name)
 	if err != nil {
 		http.Error(w, "Could not save report", 500)
 		return

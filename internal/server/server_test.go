@@ -17,10 +17,15 @@ import (
 
 func upload(t *testing.T, cookie *http.Cookie, files ...string) *http.Request {
 	t.Helper()
-	return uploadNamed(t, cookie, "", files...)
+	return uploadForm(t, cookie, nil, files...)
 }
 
 func uploadNamed(t *testing.T, cookie *http.Cookie, name string, files ...string) *http.Request {
+	t.Helper()
+	return uploadForm(t, cookie, map[string]string{"name": name}, files...)
+}
+
+func uploadForm(t *testing.T, cookie *http.Cookie, fields map[string]string, files ...string) *http.Request {
 	t.Helper()
 	var b bytes.Buffer
 	w := multipart.NewWriter(&b)
@@ -29,8 +34,10 @@ func uploadNamed(t *testing.T, cookie *http.Cookie, name string, files ...string
 	if err := w.WriteField("binding", binding(req)); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.WriteField("name", name); err != nil {
-		t.Fatal(err)
+	for k, v := range fields {
+		if err := w.WriteField(k, v); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for i, f := range files {
 		name := []string{"start", "end"}[i]

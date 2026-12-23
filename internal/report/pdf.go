@@ -93,7 +93,11 @@ func (p *page) grid(g battery.Grid, cells bool) {
 		p.text("", 10, 5.5, "This export has no usable "+kind+" channels.")
 		return
 	}
-	p.heading(fmt.Sprintf("%s    /    %d of %d", name, g.Count, len(g.Values)), 4+2*rowHeight)
+	count := fmt.Sprintf("%d of %d", g.Count, len(g.Values))
+	if g.Open {
+		count = fmt.Sprintf("%d in the export", g.Count)
+	}
+	p.heading(name+"    /    "+count, 4+2*rowHeight)
 	p.put(116, p.y, "", 9, bounds)
 	p.y += 4
 	for i := range g.Values {

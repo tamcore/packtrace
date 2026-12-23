@@ -1,0 +1,103 @@
+package server
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+func TestSessionEndRemovesPendingUpload(t *testing.T) {
+	_, db := app(t)
+	a := newApp(db, false, twoPacks())
+	h := a.routes()
+	src := fixture(t, startFile)
+	gone := func(why string) {
+		t.Helper()
+		if n := len(a.waiting.items); n != 0 {
+			t.Fatal(why, n)
+		}
+	}
+	c := login(t, h, testVIN)
+	asked(t, h, c, src)
+	check(t, h, post("/close", nil, c), 303)
+	gone("closed vehicle")
+	c = login(t, h, testVIN)
+	asked(t, h, c, src)
+	check(t, h, post("/open", url.Values{fieldVIN: {siblingVIN}}, c), 303)
+	gone("switched vehicle")
+	c = login(t, h, testVIN)
+	asked(t, h, c, src)
+	owner := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
+	gone("new password")
+	asked(t, h, openWith(t, h, testVIN, password, 303), src)
+	check(t, h, post("/password", url.Values{fieldCurrent: {password}, fieldNew: {password + "2"},
+		fieldRepeat: {password + "2"}}, owner), 303)
+	gone("password change from another session")
+}
+
+func TestPendingUploadLifetime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, end := newWaiting(), time.Now().Add(time.Hour)
+		if !w.hold("a", pending{id: "1"}, end) {
+			t.Fatal("rejected the first upload")
+		}
+		time.Sleep(reviewTime / 2)
+		w.hold("a", pending{id: "2"}, end)
+		if p, _ := w.get("a"); p.id != "2" || len(w.items) != 1 {
+			t.Fatal("a session holds one upload")
+		}
+		time.Sleep(reviewTime/2 + time.Second)
+		if _, ok := w.get("a"); !ok {
+			t.Fatal("the timer of the replaced upload removed the new one")
+		}
+		time.Sleep(reviewTime / 2)
+		synctest.Wait()
+		if _, ok := w.get("a"); ok {
+			t.Fatal("kept an upload too long")
+		}
+		w.hold("b", pending{}, time.Now().Add(time.Second))
+		time.Sleep(2 * time.Second)
+		synctest.Wait()
+		if _, ok := w.get("b"); ok || w.hold("b", pending{}, time.Now()) {
+			t.Fatal("an upload outlived its session")
+		}
+	})
+}
+
+func TestPendingUploadLimits(t *testing.T) {
+	w, end := newWaiting(), time.Now().Add(time.Hour)
+	big := pending{files: []string{strings.Repeat("x", waitingBytes/2)}}
+	if !w.hold("a", big, end) || !w.hold("b", big, end) {
+		t.Fatal("rejected uploads inside the limit")
+	}
+	if w.hold("c", pending{files: []string{"x"}}, end) || !w.hold("a", big, end) {
+		t.Fatal("size limit")
+	}
+	w = newWaiting()
+	for i := range waitingCount {
+		if !w.hold(strings.Repeat("k", i+1), pending{}, end) {
+			t.Fatal(i)
+		}
+	}
+	if w.hold("one more", pending{}, end) {
+		t.Fatal("count limit")
+	}
+}
+
+func TestFullWaitingRoomExplains(t *testing.T) {
+	_, db := app(t)
+	a := newApp(db, false, twoPacks())
+	h := a.routes()
+	c := login(t, h, testVIN)
+	for i := range waitingCount {
+		a.waiting.hold(strings.Repeat("k", i+1), pending{}, time.Now().Add(time.Hour))
+	}
+	src := fixture(t, startFile)
+	contains(t, check(t, h, upload(t, c, src), 503).Body.String(), "select the profile in the form")
+	check(t, h, uploadAs(t, c, otherProfile, src), 303)
+	if len(reports(t, db, testVIN)) != 1 {
+		t.Fatal("a chosen profile needs no confirmation")
+	}
+}

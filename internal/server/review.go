@@ -1,0 +1,171 @@
+package server
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
+	"github.com/tamcore/packtrace/internal/ui"
+)
+
+// Values of the profile field besides the name of a variant. An empty value means automatic.
+const (
+	askFirst = "review"
+	unknown  = "unknown" // the review form adds a colon and one mapping
+)
+
+const (
+	nothingWaits = "No upload waits for a decision. It was saved, cancelled or removed after its time limit. " +
+		"Select the file again if you still need the report."
+	tooManyWait = "This import needs a decision, but too many uploads wait for one now. Nothing was saved. " +
+		"Try again in a few minutes, or select the profile in the form before you upload."
+)
+
+// resolve finds the profile of an import. It reports true when only the user can decide.
+func (a appServer) resolve(m battery.Match, next ui.Choice, want string) (battery.Profile, bool, error) {
+	if want == askFirst || len(m.Doubts) > 0 || want == unknown && len(m.Mappings) > 1 {
+		return battery.Profile{}, true, nil
+	}
+	if want != "" {
+		p, err := a.pick(m, want)
+		return p, false, err
+	}
+	var remembered *battery.Ref
+	if next.Remembered {
+		if remembered = &next.Ref; !next.Known {
+			return battery.Profile{}, false, fmt.Errorf("this version of Packtrace does not contain the remembered "+
+				"profile %s. Clear it and import again, or select another profile", next.Ref)
+		}
+	}
+	ref, how, decided := a.profiles.Decide(m, remembered)
+	if !decided {
+		return battery.Profile{}, true, nil
+	}
+	p, err := a.profiles.Apply(ref, how)
+	return p, false, err
+}
+
+// pick applies the profile that a user selected, if it can read the export.
+func (a appServer) pick(m battery.Match, want string) (battery.Profile, error) {
+	for _, ref := range m.Mappings {
+		if want == unknown || want == unknown+":"+ref.String() {
+			return a.profiles.Unidentified(ref)
+		}
+	}
+	i := slices.IndexFunc(m.Fits, func(f battery.Fit) bool { return f.String() == want })
+	if i < 0 {
+		return battery.Profile{}, errors.New("the selected profile cannot read this export")
+	}
+	return a.profiles.Apply(m.Fits[i].Ref, battery.ByHand)
+}
+
+// hold keeps the upload in memory and sends the user to the review page.
+func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending) {
+	p.id, p.vehicle = rand.Text(), v.Key
+	key := binding(r)
+	end, err := a.sessionEnd(r)
+	if err == nil && !a.waiting.hold(key, p, end) {
+		a.history(w, r, v, tooManyWait, http.StatusServiceUnavailable)
+		return
+	}
+	// A password change after the first check could not see this upload yet.
+	if err == nil {
+		_, err = a.sessionEnd(r)
+	}
+	if err != nil {
+		a.waiting.drop(key)
+		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		return
+	}
+	http.Redirect(w, r, "/import", http.StatusSeeOther)
+}
+
+func (a appServer) sessionEnd(r *http.Request) (time.Time, error) {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return a.db.SessionEnd(r.Context(), c.Value, time.Now())
+}
+
+// held returns the upload of this session or answers that there is none.
+func (a appServer) held(w http.ResponseWriter, r *http.Request, v store.Vehicle) (pending, bool) {
+	p, ok := a.waiting.get(binding(r))
+	if !ok || p.vehicle != v.Key || r.Method == http.MethodPost && p.id != r.PostForm.Get("id") {
+		a.history(w, r, v, nothingWaits, http.StatusGone)
+		return p, false
+	}
+	return p, true
+}
+
+func (a appServer) review(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.vehicle(r)
+	if !ok {
+		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		return
+	}
+	if p, ok := a.held(w, r, v); ok {
+		a.question(w, r, v, p, "", http.StatusOK)
+	}
+}
+
+func (a appServer) question(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, msg string,
+	status int) {
+	next, err := a.choice(r.Context(), v)
+	if err != nil {
+		http.Error(w, "Could not read the remembered profile", 500)
+		return
+	}
+	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: msg, Next: next,
+		Review: &ui.Review{ID: p.id, Match: p.match, Minutes: int(reviewTime.Minutes())}}, status)
+}
+
+// decide saves or cancels the upload that waits in this session.
+func (a appServer) decide(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.bound(w, r)
+	if !ok {
+		return
+	}
+	p, ok := a.held(w, r, v)
+	if !ok {
+		return
+	}
+	switch r.PostForm.Get("action") {
+	case "cancel":
+		a.waiting.take(binding(r), p.id)
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	case "save":
+		a.accept(w, r, v, p, r.PostForm.Get("profile"))
+	default:
+		http.Error(w, "Invalid request", 400)
+	}
+}
+
+func (a appServer) accept(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, want string) {
+	if want == "" || want == unknown {
+		a.question(w, r, v, p, "Select a profile.", http.StatusUnprocessableEntity)
+		return
+	}
+	profile, err := a.pick(p.match, want)
+	if s := p.match.Suggestion(); s != nil && s.Ref == profile.Variant {
+		profile.Provenance = battery.Confirmed
+	}
+	var result battery.Report
+	if err == nil {
+		result, err = a.profiles.Analyze(p.files, profile)
+	}
+	if err != nil {
+		a.question(w, r, v, p, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	if !a.waiting.take(binding(r), p.id) {
+		a.history(w, r, v, nothingWaits, http.StatusGone)
+		return
+	}
+	a.save(w, r, v, p, result, profile)
+}

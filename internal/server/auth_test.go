@@ -32,7 +32,7 @@ func setupCode(t *testing.T, db *store.Store, vin string) string {
 }
 
 func enrollReq(vin, code, pw string) *http.Request {
-	return post("/enroll", url.Values{fieldVIN: {vin}, "code": {code}, fieldNew: {pw}, "repeat": {pw}}, nil)
+	return post("/enroll", url.Values{fieldVIN: {vin}, "code": {code}, fieldNew: {pw}, fieldRepeat: {pw}}, nil)
 }
 
 func openReq(vin, pw string) *http.Request {
@@ -63,6 +63,9 @@ const (
 	fieldNew     = "new"
 	fieldVIN     = "vin"
 	fieldCurrent = "current"
+	fieldRepeat  = "repeat"
+	fieldAction  = "action"
+	fieldProfile = "profile"
 )
 
 func TestProtectedVehicle(t *testing.T) {
@@ -122,7 +125,7 @@ func TestChangePassword(t *testing.T) {
 		t.Fatal("missing change form")
 	}
 	next := "another synthetic passphrase"
-	change := url.Values{fieldCurrent: {wrong}, fieldNew: {next}, "repeat": {next}}
+	change := url.Values{fieldCurrent: {wrong}, fieldNew: {next}, fieldRepeat: {next}}
 	check(t, h, post("/password", change, owner), 401)
 	change.Set(fieldCurrent, password)
 	change.Set("repeat", "typo")
@@ -138,7 +141,7 @@ func TestChangePassword(t *testing.T) {
 		t.Fatal("prior session survived password change")
 	}
 	openWith(t, h, testVIN, password, 401)
-	remove := url.Values{fieldCurrent: {next}, "action": {"remove"}}
+	remove := url.Values{fieldCurrent: {next}, fieldAction: {"remove"}}
 	owner = check(t, h, post("/password", remove, owner), 303).Result().Cookies()[0]
 	check(t, h, visit("/", owner), 200)
 	openWith(t, h, testVIN, "", 303)

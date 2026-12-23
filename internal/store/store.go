@@ -175,6 +175,14 @@ func (s *Store) Lookup(ctx context.Context, token string, now time.Time) (Vehicl
 	return v, err
 }
 
+// SessionEnd returns when a valid session expires.
+func (s *Store) SessionEnd(ctx context.Context, token string, now time.Time) (time.Time, error) {
+	var end int64
+	err := s.db.QueryRowContext(ctx, "SELECT expires FROM sessions WHERE digest=? AND expires>?", digest(token),
+		now.Unix()).Scan(&end)
+	return time.Unix(end, 0), err
+}
+
 func (s *Store) Lock(ctx context.Context, token string) error {
 	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE digest=?", digest(token))
 	return err

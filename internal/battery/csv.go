@@ -21,7 +21,10 @@ const (
 // keySignals form one epoch once each has a fresh sample.
 var keySignals = [...]Signal{SoCDisplay, ChargedEnergy, DischargedEnergy}
 
-var errOrder = errors.New("expected increasing elapsed seconds")
+var (
+	errOrder     = errors.New("expected increasing elapsed seconds")
+	errMalformed = errors.New("malformed CSV row")
+)
 
 const allKeys = 1<<len(keySignals) - 1
 
@@ -88,7 +91,7 @@ func record(src string, p *profile) (*recorder, error) {
 			break
 		}
 		if err != nil {
-			return nil, errors.New("malformed CSV row")
+			return nil, errMalformed
 		}
 		if err = samples(rec, row); err != nil {
 			return nil, err

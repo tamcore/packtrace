@@ -15,6 +15,8 @@ type Grid struct {
 	Present  []bool
 	Count    int
 	Min, Max float64
+	// Open says that the profile declares no count. The grid then ends at the highest channel in the export.
+	Open bool `json:",omitzero"`
 }
 
 func (g Grid) Span() float64 { return g.Max - g.Min }
@@ -31,7 +33,7 @@ func (s readings) grid(base Signal, declared *int) Grid {
 			}
 		}
 	}
-	g := Grid{Values: make([]float64, size), Present: make([]bool, size)}
+	g := Grid{Values: make([]float64, size), Present: make([]bool, size), Open: declared == nil}
 	for i := range size {
 		v, ok := s.values[base+Signal(i+1)]
 		if !ok {
@@ -138,6 +140,13 @@ func (r Report) intervalWarnings() []string {
 	return w
 }
 
+var (
+	errCount  = errors.New("select one export or two ordered snapshots")
+	errOneCSV = errors.New("upload one CSV at a time")
+)
+
+func clean(src string) string { return strings.TrimPrefix(strings.TrimSpace(src), "\ufeff") }
+
 // Analyze accepts one snapshot, two ordered snapshots or one single-session CSV.
 func Analyze(files []string) (Report, error) {
 	p, err := standard()
@@ -149,16 +158,16 @@ func Analyze(files []string) (Report, error) {
 
 func analyze(files []string, p *profile) (Report, error) {
 	if len(files) < 1 || len(files) > 2 {
-		return Report{}, errors.New("select one export or two ordered snapshots")
+		return Report{}, errCount
 	}
 	files = slices.Clone(files)
 	for i := range files {
-		files[i] = strings.TrimPrefix(strings.TrimSpace(files[i]), "\ufeff")
+		files[i] = clean(files[i])
 	}
 	header, _, _ := strings.Cut(files[0], "\n")
 	if isRecording(header) {
 		if len(files) != 1 {
-			return Report{}, errors.New("upload one CSV at a time")
+			return Report{}, errOneCSV
 		}
 		return recording(files[0], p)
 	}
