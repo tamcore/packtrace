@@ -3,10 +3,12 @@ package server
 import (
 	"bytes"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -144,6 +146,44 @@ func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 	if left := reports(t, db, siblingVIN); len(left) != 1 || "/reports/"+left[0].ID != other {
 		t.Fatal("changed another history")
 	}
+}
+
+// The history keeps the marks and the link to the trend, and the trend has every recording at its own time.
+func TestBatchOnTrend(t *testing.T) {
+	h, db := app(t)
+	sibling := login(t, h, siblingVIN)
+	neighbour := reportID(imported(t, h, sibling, fixture(t, "midtrip.csv")))
+	c := login(t, h, testVIN)
+	const threeDays = 3 * 24 * 60 // equal readings within two days count as one recording
+	src := zipped(tripAt(t, testVIN, 0).BRC(), tripAt(t, testVIN, 2*threeDays).BRC(), tripAt(t, testVIN, threeDays).BRC())
+	to := listed(t, h, dropped(t, src, c))
+	body := page(t, h, c, to)
+	tags(t, body, 3, 0)
+	split := regexp.MustCompile(`(?s)<section class="card batch".*?href="#saved".*?<div class="split">.*?` +
+		`<section class="history">\s*<h2 id="saved">.*?<a href="/trend">.*?(<a class="row".*?</a>\s*){3}.*?</section>`)
+	if !split.MatchString(body) || strings.Count(body, `href="/trend"`) != 1 {
+		t.Error("the result, the link to the trend and the reports must follow each other")
+	}
+	trend := page(t, h, c, trendPath)
+	noCanary(t, "trend", trend)
+	other := page(t, h, sibling, trendPath)
+	contains(t, other, neighbour)
+	lacks(t, body+trend, neighbour)
+	list := reports(t, db, testVIN)
+	for i, e := range list {
+		day := fmt.Sprintf("2026-02-%02d", 9-3*i)
+		contains(t, body, "Recorded "+day+" 10:00:00")
+		contains(t, trend, `href="?report=`+e.ID+`#selected"`, day+" 10:00:00 to "+day+" 11:48:00")
+		lacks(t, other, e.ID, day)
+		check(t, h, visit(trendPath+"?report="+e.ID, sibling), http.StatusNotFound)
+	}
+	contains(t, trend, `class="chart"`)
+	lacks(t, trend, ">Unknown<", "Same recording as")
+	check(t, h, capture(c, "/reports/"+list[0].ID, "2026-02-01"), http.StatusSeeOther)
+	body = page(t, h, c, to)
+	tags(t, body, 3, 0)
+	contains(t, body, "Capture date 2026-02-01")
+	lacks(t, body, "Recorded 2026-02-09")
 }
 
 func TestArchiveForProtectedVehicleAsksOnce(t *testing.T) {

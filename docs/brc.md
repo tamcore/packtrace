@@ -42,6 +42,7 @@ Car Scanner and phones can export several recordings as one ZIP archive. Drop it
 - **What is kept:** the original bytes of each recording that gives a report. The archive, its names and all other files are not kept.
 - A report name in the form of an open vehicle applies to all reports of the archive.
 - The marks belong to the result page. They stay after a reload, for at most 30 minutes and until the server restarts or you import another archive. The reports stay in the history.
+- The history shows for each `.brc` report when the shown figures start, or the [capture date](trend.md) that you entered. [Battery over time](trend.md) places each recording of an archive at its own time.
 
 ### Limits and rejected archives
 
