@@ -68,3 +68,42 @@ func TestAccessLogRecordsRouteStatusAndVIN(t *testing.T) {
 		}
 	}
 }
+
+func TestAccessLogRecordsClientFields(t *testing.T) {
+	var buf bytes.Buffer
+	h := AccessLog(slog.New(slog.NewJSONHandler(&buf, nil)), http.NotFoundHandler())
+
+	req := httptest.NewRequest("POST", "http://packtrace.example/x", strings.NewReader("vin=x"))
+	req.RemoteAddr = "203.0.113.7:4242"
+	req.Header.Set("User-Agent", "test-agent/1.0")
+	req.Header.Set("X-Forwarded-For", "198.51.100.1, 203.0.113.7")
+	req.Header.Set("X-Real-IP", "198.51.100.1")
+	req.Header.Set("Referer", "https://packtrace.example/")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	bare := httptest.NewRequest("GET", "/x", nil)
+	bare.RemoteAddr = "@"
+	bare.Host = ""
+	h.ServeHTTP(httptest.NewRecorder(), bare)
+
+	lines := logged(t, &buf)
+	full, empty := lines[0], lines[1]
+	want := map[string]any{
+		"remote_ip": "203.0.113.7", "user_agent": "test-agent/1.0",
+		"x_forwarded_for": "198.51.100.1, 203.0.113.7", "x_real_ip": "198.51.100.1",
+		"referer": "https://packtrace.example/", "host": "packtrace.example",
+		"proto": "HTTP/1.1", "content_length": float64(5),
+	}
+	for k, v := range want {
+		if full[k] != v {
+			t.Fatalf("%s = %v, want %v in %v", k, full[k], v, full)
+		}
+	}
+	for _, k := range []string{"user_agent", "x_forwarded_for", "x_real_ip", "referer", "host"} {
+		if _, ok := empty[k]; ok {
+			t.Fatalf("empty %s logged: %v", k, empty)
+		}
+	}
+	if empty["remote_ip"] != "@" || empty["content_length"] != float64(0) {
+		t.Fatalf("bare line: %v", empty)
+	}
+}
