@@ -27,7 +27,7 @@ var origins = map[Provenance]string{
 // ErrUnknownProfile reports a variant or mapping that this build does not contain.
 var ErrUnknownProfile = errors.New("unknown vehicle profile")
 
-// Profile is the snapshot stored with a report. A nil Capacity means that the variant has no usable reference.
+// Profile is the snapshot stored with a report. A nil Capacity means that the variant has no net reference.
 type Profile struct {
 	Variant, Mapping Ref
 	Capacity         *Capacity
@@ -50,6 +50,9 @@ func (p Profile) Check() error {
 	}
 	if p.Capacity == nil {
 		return nil
+	}
+	if p.Capacity.Kind != Net || p.Capacity.Unit != unitKWh {
+		return errors.New("a stored capacity must be a net kWh value")
 	}
 	return checkCapacities([]Capacity{*p.Capacity})
 }
@@ -91,10 +94,10 @@ func (g Registry) Apply(want Ref, how Provenance) (Profile, error) {
 	return Profile{Variant: v.Ref, Mapping: v.Mapping, Capacity: v.reference(), Provenance: how}, nil
 }
 
-// reference is the only value a relative figure may use. Gross, nominal and undocumented values never qualify.
+// reference is the net value in kWh. Other kinds describe other quantities and never replace it.
 func (v Variant) reference() *Capacity {
 	for _, c := range v.Capacities {
-		if c.Kind == Usable && c.Unit == unitKWh {
+		if c.Kind == Net && c.Unit == unitKWh {
 			return &c
 		}
 	}

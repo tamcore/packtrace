@@ -63,7 +63,8 @@ type CapacityKind string
 
 const (
 	Gross        CapacityKind = "gross"
-	Usable       CapacityKind = "usable"
+	Net          CapacityKind = "net"    // net capacity as stated by the manufacturer
+	Usable       CapacityKind = "usable" // only if the source defines the usable window
 	Nominal      CapacityKind = "nominal"
 	Undocumented CapacityKind = "undocumented" // never a basis for a relative figure
 )
@@ -291,7 +292,7 @@ func checkCapacities(cs []Capacity) error {
 		switch {
 		case !(c.Value > 0 && c.Value < inf) || c.Unit != unitKWh && c.Unit != unitAh:
 			return errors.New("capacity needs a positive value in kWh or Ah")
-		case !slices.Contains([]CapacityKind{Gross, Usable, Nominal, Undocumented}, c.Kind) || c.Source == "":
+		case !slices.Contains([]CapacityKind{Gross, Net, Usable, Nominal, Undocumented}, c.Kind) || c.Source == "":
 			return errors.New("capacity needs a kind and a source")
 		case slices.ContainsFunc(cs[:i], func(o Capacity) bool { return o.Kind == c.Kind && o.Unit == c.Unit }):
 			return fmt.Errorf("two values for %s capacity in %s", c.Kind, c.Unit)

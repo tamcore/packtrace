@@ -26,7 +26,7 @@ func (r Report) Validation() []Line {
 
 func (r Report) windowText() string {
 	if r.Start == nil {
-		return "The gateway maximum is a vehicle estimate. Whether it covers usable or gross energy is undocumented."
+		return "The gateway maximum is a vehicle estimate. Whether it covers net, usable or gross energy is undocumented."
 	}
 	var b strings.Builder
 	if r.Start.Display != "" && r.End.Display != "" {

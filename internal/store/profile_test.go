@@ -26,7 +26,7 @@ func pack(id string, value float64, how battery.Provenance) battery.Profile {
 	p := battery.Profile{Variant: battery.Ref{ID: id, Version: 1},
 		Mapping: battery.Ref{ID: "synthetic-map", Version: 2}, Provenance: how}
 	if value > 0 {
-		p.Capacity = &battery.Capacity{Value: value, Unit: "kWh", Kind: battery.Usable, Source: "synthetic"}
+		p.Capacity = &battery.Capacity{Value: value, Unit: "kWh", Kind: battery.Net, Source: "synthetic"}
 	}
 	return p
 }

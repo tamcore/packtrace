@@ -56,5 +56,5 @@ var variants = []Variant{{
 	Ref: defaultVariant, Make: "Škoda", Model: "Enyaq", Pack: "77 kWh", Mapping: Ref{"skoda-enyaq-en", 1},
 	CellGroups: new(96), TempSensors: new(24),
 	Capacities: []Capacity{{Value: 82, Unit: unitKWh, Kind: Gross, Source: enyaqSheet},
-		{Value: 77, Unit: unitKWh, Kind: Usable, Source: enyaqSheet}},
+		{Value: 77, Unit: unitKWh, Kind: Net, Source: enyaqSheet}},
 }}

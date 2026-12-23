@@ -44,9 +44,9 @@ Extra channels often mean that the profile does not fit the vehicle. Packtrace w
 
 The default mapping reads channel numbers up to 999, the limit of the registry. The default variant declares 96 cell groups and 24 temperature sensors. An export with 108 cell groups therefore shows figures for groups 1–96 only and a warning that names the other 12. This is not support for such a pack: its figures are incomplete, and it needs its own variant with [evidence](#evidence-for-support). For a new mapping, set `Channels` higher than the largest known pack, because labels above that limit are ignored without a warning.
 
-A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Usable`, `Nominal` or `Undocumented`. See [energy terms](protocol.md#energy-terms). Reports store the usable reference in kWh but do not use it yet, and show **No benchmark**. An `Undocumented` value must never become the basis of a percentage.
+A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Net`, `Usable`, `Nominal` or `Undocumented`. `Net` is the net capacity as stated by the manufacturer. `Usable` is reserved for a value whose source defines the usable window, for example from displayed 100 % to 0 %. Never record a net value as usable, or the reverse. See [energy terms](protocol.md#energy-terms). Reports store the net reference in kWh but do not use it yet, and show **No benchmark**. An `Undocumented` value must never become the basis of a percentage.
 
-The only shipped variant is the Škoda Enyaq with a 77 kWh pack, 96 cell groups and 24 temperature sensors. Škoda states both capacities in its [technical specifications of the Enyaq iV](https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf) of 28 March 2022: "Battery capacity brutto (netto)" is 82 (77) kWh for the Enyaq iV 80 and 80x. The [sheet for the Enyaq iV 4×4](https://cdn.skoda-storyboard.com/2023/01/Technical_data_Enyaq_iV_4%C3%974_1e0ac647.pdf) of 17 January 2023 repeats the values for the 80x. The registry records 82 kWh as `Gross` and the net value of 77 kWh as `Usable`. Škoda does not define "netto" in these sheets. Its [press kit for the Enyaq Coupé iV](https://www.skoda-storyboard.com/en/press-kits/the-new-skoda-enyaq-coupe-iv-world-premiere-press-kit/electric-powertrain-four-power-variants-and-two-battery-sizes/) describes the 62 (58) kWh pack as "62 kWh, of which 58 kWh can be used". The sheets do not say how the value was measured. The model years of the variant stay unknown, because the sheets do not state them. The only real export was a snapshot: it confirms the labels, units and the negative discharge counter. The sign of `DC Battery Current` during a drive has no field evidence yet, so the [cross-check](analysis.md#integrated-cross-check) is withheld when it contradicts the counters. The sign of `DC Battery Current #2` is unverified.
+The only shipped variant is the Škoda Enyaq with a 77 kWh pack, 96 cell groups and 24 temperature sensors. Škoda states both capacities in its [technical specifications of the Enyaq iV](https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf) of 28 March 2022: "Battery capacity brutto (netto)" is 82 (77) kWh for the Enyaq iV 80 and 80x. The [sheet for the Enyaq iV 4×4](https://cdn.skoda-storyboard.com/2023/01/Technical_data_Enyaq_iV_4%C3%974_1e0ac647.pdf) of 17 January 2023 repeats the values for the 80x. The registry records 82 kWh as `Gross` and 77 kWh as `Net`. The sheets do not define "netto" and do not say how the value was measured. Battery test providers publish a usable value below the net value, so the two are different quantities. No usable value is recorded. The model years of the variant stay unknown, because the sheets do not state them. The only real export was a snapshot: it confirms the labels, units and the negative discharge counter. The sign of `DC Battery Current` during a drive has no field evidence yet, so the [cross-check](analysis.md#integrated-cross-check) is withheld when it contradicts the counters. The sign of `DC Battery Current #2` is unverified.
 
 ## Profile stored with a report
 
@@ -56,7 +56,7 @@ Each new report stores a snapshot in the same database statement as the analysis
 | --- | --- |
 | `Variant` | ID and version of the vehicle variant |
 | `Mapping` | ID and version of the signal mapping |
-| `Capacity` | The usable new-pack capacity in kWh with value, unit, kind and source, or `null` when the variant has none. Gross, nominal, Ah and undocumented values are never stored here |
+| `Capacity` | The net new-pack capacity in kWh with value, unit, kind and source, or `null` when the variant has none. Other kinds and Ah values are never stored here. Saving and backup verification refuse them |
 | `Provenance` | How the report got the profile |
 
 | Provenance | Meaning |
@@ -99,6 +99,17 @@ A history or trend ([#4](https://github.com/tamcore/packtrace/issues/4)) may put
 For a figure relative to a new pack, two more rules apply. `Capacity` must be present in both reports with the same value, unit and kind, and the provenance must not be `default` or `legacy`.
 
 Different provenance does not split a series, because the same rules read the values. Show it for each report. A report that is left out needs a visible reason, for example "other vehicle variant". An ID with another version counts as different, even if the change looks small.
+
+### Before any percentage
+
+A percentage compares two values, so both must describe the same energy window. For [#35](https://github.com/tamcore/packtrace/issues/35) this means:
+
+- It must be known whether the gateway maximum of the vehicle describes the net, usable or gross window. That is undocumented today, so no percentage of the gateway maximum is possible yet.
+- A drive projection estimates the energy of the displayed 0–100 % window. The stored net value does not state that it covers this window.
+
+Net and usable values of one pack can differ by several percent. The wrong reference moves the result by the same amount.
+
+### Limits
 
 These fields cannot show that a pack was replaced by one of the same variant. The stored `Algorithm` of intervals and the engine version are separate conditions for comparing methods.
 

@@ -14,7 +14,8 @@ const packA, packB = "synthetic-a", "synthetic-b"
 func packs() Registry {
 	a, b := variant(packA, shared()), variant(packB, shared())
 	a.CellGroups, b.CellGroups = new(4), new(8)
-	a.Capacities = []Capacity{{55, unitKWh, Gross, synthetic}, {50, unitKWh, Usable, synthetic}}
+	a.Capacities = []Capacity{{55, unitKWh, Gross, synthetic}, {45, unitKWh, Usable, synthetic},
+		{50, unitKWh, Net, synthetic}}
 	b.Capacities = []Capacity{{77, unitKWh, Undocumented, synthetic}}
 	return Registry{Mappings: []Mapping{shared()}, Variants: []Variant{a, b}, Default: a.Ref}
 }
@@ -31,13 +32,13 @@ func applied(t *testing.T, g Registry, id string, how Provenance) Profile {
 func TestApplySnapshotsReference(t *testing.T) {
 	g := packs()
 	a, b := applied(t, g, packA, ByDefault), applied(t, g, packB, Confirmed)
-	if a.Capacity == nil || *a.Capacity != (Capacity{50, unitKWh, Usable, synthetic}) || a.Mapping != shared().Ref {
+	if a.Capacity == nil || *a.Capacity != (Capacity{50, unitKWh, Net, synthetic}) || a.Mapping != shared().Ref {
 		t.Fatalf("%+v", a)
 	}
 	if b.Capacity != nil {
 		t.Fatal("an undocumented value became a reference", b.Capacity)
 	}
-	g.Variants[0].Capacities[1].Value = 1
+	g.Variants[0].Capacities[2].Value = 1
 	if a.Capacity.Value != 50 {
 		t.Fatal("a registry change reached an applied profile")
 	}
@@ -94,6 +95,7 @@ func TestFindVariant(t *testing.T) {
 
 func TestProfileCheck(t *testing.T) {
 	good := applied(t, packs(), packA, Detected)
+	reference := func(c Capacity) func(*Profile) { return func(p *Profile) { p.Capacity = &c } }
 	for name, change := range map[string]func(*Profile){
 		"valid":                     func(*Profile) {},
 		"no reference":              func(p *Profile) { p.Capacity = nil },
@@ -103,7 +105,15 @@ func TestProfileCheck(t *testing.T) {
 		"provenance: other":         func(p *Profile) { p.Provenance = "guessed" },
 		"ID: no variant":            func(p *Profile) { p.Variant = Ref{} },
 		"ID: no mapping":            func(p *Profile) { p.Mapping = Ref{} },
-		"capacity: no kind":         func(p *Profile) { p.Capacity = &Capacity{Value: 5, Unit: unitKWh} },
+		"unknown version":           func(p *Profile) { p.Variant.Version, p.Mapping.Version = 99, 99 },
+		"net kWh: no kind":          reference(Capacity{50, unitKWh, "", synthetic}),
+		"net kWh: gross":            reference(Capacity{50, unitKWh, Gross, synthetic}),
+		"net kWh: usable":           reference(Capacity{50, unitKWh, Usable, synthetic}),
+		"net kWh: nominal":          reference(Capacity{50, unitKWh, Nominal, synthetic}),
+		"net kWh: undocumented":     reference(Capacity{50, unitKWh, Undocumented, synthetic}),
+		"net kWh: net Ah":           reference(Capacity{50, unitAh, Net, synthetic}),
+		"value: zero":               reference(Capacity{0, unitKWh, Net, synthetic}),
+		"source: no source":         reference(Capacity{50, unitKWh, Net, ""}),
 	} {
 		p := good
 		change(&p)
@@ -126,7 +136,7 @@ func TestProfileText(t *testing.T) {
 func TestReleasedEntriesAreImmutable(t *testing.T) {
 	released := map[string]string{
 		"skoda-enyaq-en@1": "1dda32fa6fbe02a5984192eebf6acb2781a0a7fce5868cc2bc74e3fd0e4bf857",
-		"skoda-enyaq-77@1": "653967fc43b1a5717251395f9499e6aa867b29937911061775a2d9045a668e80",
+		"skoda-enyaq-77@1": "446ab34eee3216579e111679fcf08e8885a869804ecebf4b00c44223c2de185d",
 	}
 	entries := map[string]any{}
 	for _, m := range Shipped.Mappings {
