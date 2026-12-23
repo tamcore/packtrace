@@ -23,7 +23,7 @@ For tests that you want to trend, follow the [measurement protocol](protocol.md)
 
 ## Supported data
 
-UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. A long-form CSV starts with `SECONDS;PID;VALUE;UNITS`, with optional extra columns. Comma delimiters and decimal commas in unambiguous fields work too. Use elapsed seconds in nondecreasing order, up to one year. An epoch forms each time all three key signals have a new sample. Signals more than 30 s apart make the interval ambiguous. Combined request limit is 16 MiB including multipart overhead.
+UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. CSV recordings can use one of two [layouts](#csv-layouts). Decimal commas work in unambiguous fields. Times must not decrease, except [once at midnight](#recordings-that-pass-midnight), and can cover up to one year. An epoch forms each time all three key signals have a new sample. Signals more than 30 s apart make the interval ambiguous. Combined request limit is 16 MiB including multipart overhead.
 
 | Channel | Unit | Expected behavior |
 | --- | --- | --- |
@@ -41,3 +41,33 @@ One recording can hold several sessions, for example a drive, a DC stop and a re
 - Conflicting samples with one timestamp, coverage below 50 %, an odometer that moves backwards or a rebound of more than 3 points against the energy flow make an interval ambiguous. Identical duplicates are ignored.
 
 The report opens on the accepted interval with the largest change in displayed charge. Select another interval in the table. An ambiguous interval needs **Confirm and select** first. The confirmation is stored with the interval boundaries and the algorithm version, so it applies again after recalculation only if the boundaries are unchanged. The form sends the shown algorithm version and boundaries. If they differ from a fresh calculation, the confirmation is rejected and you must reload the report. The original analysis is never modified. Coverage is the share of an interval within 60 s of a key sample. A pair of snapshots cannot prove there was no intervening charge. Inspect warnings and repeat under comparable conditions. Missing data stays missing. The example CSV is synthetic, and support for other Car Scanner versions and localized labels is unverified.
+
+### CSV layouts
+
+Both layouts accept a comma or a semicolon as separator, optional quotes, and LF or CRLF line ends. The same data gives the same readings, intervals and warnings in both. Packtrace stores the original file unchanged.
+
+| | Long | Wide |
+| --- | --- | --- |
+| Header | `SECONDS;PID;VALUE;UNITS` | `time;[8C.BMS] State of charge Display (%);…` |
+| One row holds | One sample | All samples of one time |
+| Time | Seconds since the start or since midnight | `HH:MM:SS`, optionally with a fraction such as `.250` |
+| Unit | `UNITS` column | Last parentheses of each column name |
+
+- **Empty cells** in the wide layout are missing samples. They are not zero and do not repeat the previous value.
+- **Units in the wide layout:** Packtrace always reads the last parentheses as the unit, also when they are empty, and removes them. Everything before them is the signal name. A name that itself ends in a unit therefore needs both: `[8C.BMS] Total accumulated charge (kWh) (kWh)`. A column with only one `(kWh)` is a different signal and is ignored.
+- **Unknown columns** are ignored, like unknown signals in the long layout. This includes `LATITUDE`, `LONGITUDE` and the spelling `LONGTITUDE`. Locations never appear in results, logs or errors, but they stay in the stored original file.
+- **Limits:** a file can have up to 2048 columns, including an empty last column. Every row needs the same number of columns as the header.
+
+**The wide layout is an assumption for the Škoda Enyaq.** It follows the structure of public recordings of other cars, where a name that ends in a unit has that unit twice. No wide file of the verified car was available. Compare the first import with the values in Car Scanner.
+
+### Recordings that pass midnight
+
+A time of day falls back to zero at midnight. Packtrace accepts this step back as a day change if all of these are true:
+
+- The previous time is 23:30:00 or later, and before 24:00:00.
+- The next time is before 00:30:00. The gap is therefore always shorter than one hour.
+- It is the first day change in the recording. Split a recording that passes two midnights.
+
+Only times of supported signals within the [declared channel count](profiles.md#vehicle-variants) count. Later times continue after 24:00:00, for example `24:10:00` in the interval table. After the day change, a time of 24:00:00 or later, or a jump from the first back to the last half hour of a day, rejects the recording. So does every other step back, for example after a clock reset.
+
+A recording that counts from zero can last longer than a day, because its seconds never fall back. If such a counter resets between 23:30:00 and 24:00:00, Packtrace cannot tell the reset from midnight.

@@ -156,7 +156,7 @@ func analyze(files []string, p *profile) (Report, error) {
 		files[i] = strings.TrimPrefix(strings.TrimSpace(files[i]), "\ufeff")
 	}
 	header, _, _ := strings.Cut(files[0], "\n")
-	if strings.Contains(strings.ToUpper(header), "PID") && strings.Contains(strings.ToUpper(header), "VALUE") {
+	if isRecording(header) {
 		if len(files) != 1 {
 			return Report{}, errors.New("upload one CSV at a time")
 		}

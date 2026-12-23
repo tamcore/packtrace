@@ -124,6 +124,30 @@ func TestUpload(t *testing.T) {
 	check(t, h, visit(path, c), 404)
 }
 
+func TestWideUpload(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	const label = "[8C.BMS] State of charge Display (%);[8C.BMS] Total accumulated charge (kWh) (kWh);" +
+		"[8C.BMS] Total accumulated discharge (kWh) (kWh)"
+	const input = "\ufefftime;" + label + ";LATITUDE;LONGTITUDE;\r\n" +
+		"23:59:30.000;80;2000;-3000;91.2345;181.2345;\r\n00:00:30.000;70;2000;-3008;91.2345;181.2345;\r\n"
+	path := check(t, h, upload(t, c, input), 303).Header().Get("Location")
+	for _, url := range []string{"/", path, path + "/pdf", path + "/latest"} {
+		if strings.Contains(check(t, h, visit(url, c), 200).Body.String(), "1.2345") {
+			t.Fatal("location leaked")
+		}
+	}
+	v, _ := store.VehicleFor(testVIN)
+	r, files, err := db.Get(t.Context(), v, strings.TrimPrefix(path, "/reports/"), true)
+	if err != nil || files[0] != input || r.Energy != "8.00" {
+		t.Fatalf("%v %+v", err, r)
+	}
+	bad := strings.Replace(input, "00:00:30.000", "12:00:00.000", 1)
+	if strings.Contains(check(t, h, upload(t, c, bad), 422).Body.String(), "1.2345") {
+		t.Fatal("location leaked in error")
+	}
+}
+
 func TestErrors(t *testing.T) {
 	h, _ := app(t)
 	check(t, h, httptest.NewRequest("GET", "/", nil), 200)
