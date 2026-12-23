@@ -3,6 +3,7 @@ package battery
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -64,8 +65,8 @@ func TestChannelsBeyondDeclaredCount(t *testing.T) {
 		}
 		has(t, strings.Join(got.Warnings(), " "), "expects 2 cell groups", "1 more, up to number 8",
 			"expects 2 temperature sensors", "1 more, up to number 6")
-		if a, b := fmt.Sprintf("%+v", firstPoint(got)), fmt.Sprintf("%+v", firstPoint(want)); a != b {
-			t.Errorf("%s: stray channels changed the readings\n got %s\nwant %s", name, a, b)
+		if a, b := firstPoint(got), firstPoint(want); !reflect.DeepEqual(a, b) {
+			t.Errorf("%s: stray channels changed the readings\n got %+v\nwant %+v", name, a, b)
 		}
 		if g := firstPoint(got); len(g.Cells.Values) != 2 || g.Cells.Max != 3.805 || g.Temps.Max != 20 {
 			t.Errorf("%s: %+v %+v", name, g.Cells, g.Temps)
@@ -121,7 +122,7 @@ func TestDefaultProfileFlagsLargerPack(t *testing.T) {
 	const cellTXT, sensorTXT = cellPrefix + "%03d: %s V\n", tempPrefix + "%d: %s ℃\n"
 	const cellCSV, sensorCSV = "0;" + cellPrefix + "%03d;%s;V\n", "0;" + tempPrefix + "%d;%s;℃\n"
 	start, end := sample(t, "start.txt"), sample(t, "end.txt")
-	header, rows, _ := strings.Cut(sample(t, "constant.csv"), "\n")
+	header, rows, _ := strings.Cut(sample(t, constantFile), "\n")
 	txt := "\n" + channelRows(cellTXT, 1, 96, "3.801") + channelRows(sensorTXT, 1, 24, "20")
 	csv := header + "\n" + channelRows(cellCSV, 1, 96, "3.801") + channelRows(sensorCSV, 1, 24, "20")
 	const cells, sensors = "expects 96 cell groups. The export has 12 more, up to number 108",
@@ -160,7 +161,7 @@ func TestDefaultProfileFlagsLargerPack(t *testing.T) {
 
 // Extra rows carry a far later time ahead of normal rows, so they would break the recording if they moved the clock.
 func TestOnlyValidExtraChannelsWarn(t *testing.T) {
-	header, rows, _ := strings.Cut(sample(t, "constant.csv"), "\n")
+	header, rows, _ := strings.Cut(sample(t, constantFile), "\n")
 	start, end := sample(t, "start.txt"), sample(t, "end.txt")
 	formats := map[string]func(label, value, unit string) []string{
 		"snapshot": func(l, v, u string) []string { return []string{start + "\n" + l + ": " + v + " " + u} },

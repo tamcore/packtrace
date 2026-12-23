@@ -178,5 +178,5 @@ func (g Registry) observe(files []string, mapping Ref) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	return analyze(files, &profile{rules: rules})
+	return analyze(files, &profile{rules: rules, signs: m.signs(), unverified: true})
 }

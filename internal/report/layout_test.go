@@ -205,6 +205,8 @@ func TestPDFLayout(t *testing.T) {
 		"long":      {longEntry(t), 4, 12},
 		"large":     {largeEntry(t), 2, 3},
 		"unknown":   {unknownEntry(t), 3, 5},
+		"all":       {fullEntry(t), 2, 2},
+		"conflict":  {entry(pair(t, "conflict-start.txt", "conflict-end.txt")), 1, 1},
 		"gaps":      {pack(slices.Repeat([]float64{3.7, 0, 3.78, 3.78}, 27)...), 1, 2},
 	} {
 		for _, sanitized := range []bool{false, true} {

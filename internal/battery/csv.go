@@ -211,9 +211,19 @@ func (r *recorder) flush() error {
 	r.started, r.last, r.pending, r.reversal = true, m, 0, false
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
+	r.dropStale(r.prev)
 	r.prev.bad = r.cur.bad
 	r.prev.lag = r.group - min(r.stamps[ChargedCharge], r.stamps[DischargedCharge])
 	return nil
+}
+
+// dropStale removes currents from s that are too old to describe the present load.
+func (r *recorder) dropStale(s readings) {
+	for _, k := range []Signal{PackCurrent, SecondCurrent} {
+		if !r.recent(k) {
+			delete(s.values, k)
+		}
+	}
 }
 
 func (r *recorder) snapshot() readings {

@@ -1,0 +1,185 @@
+package battery
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const (
+	vehicle       = " | reported by the vehicle"
+	bmsLabel      = "BMS charge"
+	currentLabel  = "Pack current"
+	odometerLabel = "Odometer"
+	constantFile  = "constant.csv"
+)
+
+func lookup(c Conditions, label string) string {
+	i := slices.IndexFunc(c.Rows, func(r Condition) bool { return r.Label == label })
+	if i < 0 {
+		return ""
+	}
+	return c.Rows[i].Text + " | " + c.Rows[i].Origin
+}
+
+func wantRows(t *testing.T, c Conditions, want map[string]string) {
+	t.Helper()
+	for label, text := range want {
+		if got := lookup(c, label); got != text {
+			t.Errorf("%s: got %q, want %q", label, got, text)
+		}
+	}
+	for _, r := range c.Rows {
+		if _, ok := want[r.Label]; !ok {
+			t.Errorf("unexpected %+v", r)
+		}
+	}
+}
+
+func TestConditionsOfSnapshot(t *testing.T) {
+	r := analyzed(t, defaults(t), "All sensors 03.02.2000 10:20:30\n"+
+		display+": 7 %\n"+soc+": 11 %\n"+normal+": 65 %\n"+current+": -25.5 A\n"+current2+": -3 A\n"+
+		distance+": 20000 km\n"+high+": 3.804 V\n"+low+": 3.7 V\n"+
+		cellPrefix+"001: 3.8 V\n"+cellPrefix+"002: 3.7 V\n"+tempPrefix+"1: -2.5 ℃\n"+tempPrefix+"3: 4 ℃")
+	want := map[string]string{
+		"Capture time":           "2000-02-03 10:20:30 | time in the export, time zone unknown",
+		aliasDisplay:             "7.0%" + vehicle,
+		bmsLabel:                 "11.0%" + vehicle,
+		"Normalized charge":      "65.0%" + vehicle,
+		"Temperature range":      "−2.50 to 4.00 °C across 2 sensors | calculated by Packtrace",
+		currentLabel:             "25.5 A, charging" + vehicle,
+		"Second current channel": "−3 A in the export, direction unknown" + vehicle,
+		"Highest cell voltage":   "3.804 V, 4 mV above the 3.800 V calculated from the groups" + vehicle,
+		"Lowest cell voltage":    "3.700 V, equal to the value calculated from the groups" + vehicle,
+		odometerLabel:            "20000 km" + vehicle,
+	}
+	wantRows(t, r.Conditions(false), want)
+	if n := r.Conditions(false).Notes; len(n) != 0 {
+		t.Error(n)
+	}
+	delete(want, "Capture time")
+	delete(want, odometerLabel)
+	wantRows(t, r.Conditions(true), want)
+}
+
+func TestConditionsNeverInventValues(t *testing.T) {
+	c := analyzed(t, defaults(t), voltage+": 370 V\nAll sensors yesterday").Conditions(false)
+	if wantRows(t, c, nil); !slices.Equal(c.Notes, []string{noConditions}) {
+		t.Errorf("%q", c.Notes)
+	}
+	c = analyzed(t, defaults(t), soc+": 0 %\n"+current+": 0 A\n"+tempPrefix+"1: 0 ℃\n"+high+": 4 V").Conditions(false)
+	wantRows(t, c, map[string]string{
+		bmsLabel:               "0.0%" + vehicle,
+		currentLabel:           "0 A, at rest" + vehicle,
+		"Temperature range":    "0.00 °C across 1 sensor | calculated by Packtrace",
+		"Highest cell voltage": "4.000 V" + vehicle,
+	})
+	if !slices.Equal(c.Notes, []string{noDisplay}) {
+		t.Errorf("%q", c.Notes)
+	}
+}
+
+func TestConditionsOfPair(t *testing.T) {
+	r := analyzed(t, defaults(t), sample(t, "conflict-start.txt")+"\n"+current+": 10 A", sample(t, "conflict-end.txt"))
+	wantRows(t, r.Conditions(false), map[string]string{
+		"Capture time": "Start 2000-02-01 10:00:00; end 2000-02-01 14:00:00 | " +
+			"time in the export, time zone unknown",
+		aliasDisplay:  "Start 100.0%; end 10.0%" + vehicle,
+		bmsLabel:      "Start 96.0%; end 24.0%" + vehicle,
+		currentLabel:  "Start 10 A, discharging; end not available" + vehicle,
+		odometerLabel: "Start 6000 km; end 6420 km" + vehicle,
+	})
+}
+
+// The source sign is opposite to the canonical one, so a naive reading of the sign would be wrong.
+func TestCurrentDirectionNeedsVerifiedSign(t *testing.T) {
+	m := shared()
+	m.Sources[1].Sign = Opposite
+	g := Registry{Mappings: []Mapping{m}, Variants: []Variant{variant("synthetic-a", m)}}
+	unknown, err := g.Unidentified(m.Ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for want, p := range map[string]Profile{
+		"12 A, charging" + vehicle:                        applied(t, g, "synthetic-a", ByHand),
+		"12 A in the export, direction unknown" + vehicle: unknown,
+	} {
+		r, err := g.Analyze([]string{"Current: 12 A"}, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := lookup(r.Conditions(false), currentLabel); got != want {
+			t.Errorf("%s: %q", p.Provenance, got)
+		}
+	}
+}
+
+func TestCurrentAgainstCountersHasNoDirection(t *testing.T) {
+	for name, want := range map[string]string{
+		constantFile: "Start 100 A, discharging; end 100 A, discharging" + vehicle,
+		"reversed.csv": "Start −100 A in the export, direction unknown; " +
+			"end −100 A in the export, direction unknown" + vehicle,
+	} {
+		if got := lookup(analyzed(t, defaults(t), sample(t, name)).Conditions(false), currentLabel); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+// The Ah counters can contradict the current when a recording has no voltage.
+func TestCurrentAgainstChargeCountersHasNoDirection(t *testing.T) {
+	p := Point{Context: &Context{Current: &Current{Value: 8, Sign: Same}}}
+	r := Report{End: p, ChargeCheck: &CrossCheck{Output: Comparison{Counter: 5}, Input: Comparison{Integrated: 5}}}
+	if got := lookup(r.Conditions(false), currentLabel); got != "8 A in the export, direction unknown"+vehicle {
+		t.Error(got)
+	}
+}
+
+func TestConditionsOfUnresolvedInterval(t *testing.T) {
+	r := analyzed(t, defaults(t), sample(t, "conflict.csv"))
+	i := slices.IndexFunc(r.Intervals, func(iv Interval) bool { return iv.Status == Unresolved })
+	if i < 0 {
+		t.Fatal("no unresolved interval")
+	}
+	r, err := r.Select(i)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := r.Conditions(false)
+	if a, b := r.Start.SoC, r.End.SoC; lookup(c, aliasDisplay) !=
+		"Start "+a.Display+"%; end "+b.Display+"%"+vehicle ||
+		lookup(c, bmsLabel) != "Start "+a.BMS+"%; end "+b.BMS+"%"+vehicle || a.BMS == "" {
+		t.Errorf("%+v", c)
+	}
+}
+
+func TestStaleCurrentIsNotAvailable(t *testing.T) {
+	var kept []string
+	for i, line := range strings.Split(sample(t, constantFile), "\n") {
+		if i < 20 || !strings.Contains(line, current) {
+			kept = append(kept, line)
+		}
+	}
+	want := "Start 100 A, discharging; end not available" + vehicle
+	r := analyzed(t, defaults(t), strings.Join(kept, "\n"))
+	if got := lookup(r.Conditions(false), currentLabel); got != want {
+		t.Errorf("%q", got)
+	}
+}
+
+func TestOlderReportSaysWhatItLacks(t *testing.T) {
+	const saved = `{"Kind":"Snapshot","Start":null,"End":{"Display":"80.0","Distance":"500"}}`
+	var r Report
+	if err := json.Unmarshal([]byte(saved), &r); err != nil {
+		t.Fatal(err)
+	}
+	c := r.Conditions(false)
+	wantRows(t, c, map[string]string{aliasDisplay: "80.0%" + vehicle, odometerLabel: "500 km" + vehicle})
+	if !slices.Equal(c.Notes, []string{olderReport}) {
+		t.Errorf("%q", c.Notes)
+	}
+	if out, err := json.Marshal(r); err != nil || strings.Contains(string(out), "Context") {
+		t.Errorf("%s, %v", out, err)
+	}
+}

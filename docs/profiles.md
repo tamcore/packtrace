@@ -14,10 +14,10 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 | Signal | Unit | Canonical sign and meaning |
 | --- | --- | --- |
 | `SoCDisplay` | % | Charge on the dashboard. The only charge channel used for intervals |
-| `SoCBMS`, `SoCNormalized` | % | Charge of the battery controller and a normalized charge. Used only to detect a conflict |
+| `SoCBMS`, `SoCNormalized` | % | Charge of the battery controller and a normalized charge. Shown in reports and used only to detect a conflict |
 | `PackVoltage` | V | At the pack terminals |
 | `PackCurrent` | A | Positive leaves the pack |
-| `SecondCurrent` | A | A second current channel with its own sign. No calculation reads it |
+| `SecondCurrent` | A | A second current channel with its own sign. Shown in reports without a direction. No calculation reads it |
 | `ChargedEnergy`, `ChargedCharge` | kWh, Ah | Counts up from zero |
 | `DischargedEnergy`, `DischargedCharge` | kWh, Ah | Counts down from zero |
 | `CapacityCharge` | Ah | Full capacity reported by the vehicle |
@@ -27,7 +27,7 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 | `Temperature` | °C | Numbered sensors |
 
 - **Units** set the scale. `Wh`, `mV` and `°F` convert to the canonical unit. Ah never converts to kWh, because that needs a validated voltage. Ah counters appear only in the [charge cross-check](analysis.md#charge-cross-check). No shipped mapping has them.
-- **Sign** is `Same` or `Opposite` for each signal, never for a whole platform. `Unverified` is possible only for `SecondCurrent`. If the sign of another signal is unknown, leave the signal out.
+- **Sign** is `Same` or `Opposite` for each signal, never for a whole platform. `Unverified` is possible only for `SecondCurrent`. If the sign of another signal is unknown, leave the signal out. For an unknown vehicle, reports never state [the direction of the current](analysis.md#test-conditions).
 - **SoC definition:** choose the signal by what the channel means, not by its label. If the meaning is unknown, leave the channel out.
 - **Missing signals** stay missing. Every signal is optional, and a signal without an entry or without a reading has no value. It never becomes zero.
 - **Range** limits apply in the canonical unit and sign. A reading outside the range is excluded and flagged. An invalid charge or energy counter reading rejects a recording.

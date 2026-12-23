@@ -72,7 +72,8 @@ func TestSanitizedPDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	reports := map[string]battery.Report{"drive.csv": analyze(t, "drive.csv"), "snapshot.txt": analyze(t, "snapshot.txt"),
-		"constant.csv": analyze(t, "constant.csv"), "dashboard": manual, "long": longEntry(t).Report}
+		"constant.csv": analyze(t, "constant.csv"), "dashboard": manual, "long": longEntry(t).Report,
+		"conditions": fullEntry(t).Report, "two": pair(t, "start.txt", "end.txt")}
 	for name, r := range reports {
 		e := store.Entry{Alias: "VIN ending 7K9W", Name: "Weekend Anna",
 			Created: time.Date(2031, 5, 4, 3, 2, 1, 0, time.UTC), Report: r}
@@ -94,6 +95,7 @@ func TestSanitizedPDF(t *testing.T) {
 			t.Fatal("sanitized report lacks its label or content")
 		}
 		secret := []string{"Weekend", "Anna", "7K9W", "VIN", "2031", "May", "Odometer", " km", "77 kWh",
+			"Capture time", "time zone", "2000-0", "10:00:00", "12:00:00",
 			time.Now().UTC().Format("20060102")}
 		if r.End.Distance != "" {
 			secret = append(secret, r.End.Distance)

@@ -54,6 +54,8 @@ type Point struct {
 	Display, Voltage, Maximum, Stored, Distance, Charge, Discharge string
 	Bad, Conflict, Coarse, Mismatch                                bool
 	SoC                                                            Channels
+	// Context is nil in reports from before Packtrace stored it.
+	Context *Context `json:",omitempty"`
 }
 
 func (s readings) point() Point {
@@ -63,7 +65,8 @@ func (s readings) point() Point {
 		Maximum: s.field(MaxEnergy, "%.2f"), Stored: s.field(StoredEnergy, "%.2f"),
 		Distance: s.field(Odometer, "%.0f"), Charge: s.field(ChargedEnergy, "%.2f"),
 		Discharge: s.field(DischargedEnergy, "%.2f"), Bad: s.bad, Conflict: s.conflict(),
-		SoC: Channels{s.field(SoCDisplay, "%.1f"), s.field(SoCBMS, "%.1f"), s.field(SoCNormalized, "%.1f")},
+		SoC:     Channels{s.field(SoCDisplay, "%.1f"), s.field(SoCBMS, "%.1f"), s.field(SoCNormalized, "%.1f")},
+		Context: s.context(),
 	}
 	if p.Conflict {
 		p.Display = ""

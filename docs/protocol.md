@@ -34,6 +34,6 @@ A projection scales measured counter energy to the displayed 0–100 % window. I
 1. Compare the dashboard charge with the displayed charge channel at both ends. If they differ, or if the BMS channel differs by more than 10 points, enter the dashboard readings on the report. Packtrace keeps all vehicle channels and shows both results.
 2. Check the integrated cross-check. `Consistent` means the counters agree with V·I within the stated bound. `Inconsistent` means one of the signals is wrong or the sampling is too coarse. Do not use an inconsistent test for a trend.
 3. Measure a recharge in a separate pair or interval. Charger and wall losses are not visible to the pack counters. Do not add them to a capacity figure.
-4. Record the temperatures, the window and the cross-check status beside the projection. Trend only tests with comparable conditions.
+4. Check the [test conditions](analysis.md#test-conditions) in the report. Record the temperatures, the window and the cross-check status beside the projection. Trend only tests with comparable conditions.
 
 See [what the numbers mean](analysis.md) for the calculations and a worked example.
