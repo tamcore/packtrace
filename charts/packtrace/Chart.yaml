@@ -1,0 +1,10 @@
+apiVersion: v2
+name: packtrace
+description: Single-replica Packtrace battery report service with private SQLite storage
+type: application
+# The release workflow sets version and appVersion from the application tag.
+version: 0.0.0-dev
+appVersion: latest
+home: https://github.com/tamcore/packtrace
+sources:
+  - https://github.com/tamcore/packtrace

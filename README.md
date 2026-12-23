@@ -67,6 +67,10 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 
 Use a volume writable by UID/GID 65532. The Dockerfile only packages a prebuilt binary. For a local bind mount, set ownership on a dedicated empty directory first.
 
+### Kubernetes
+
+The Helm chart in [charts/packtrace](charts/packtrace) runs one replica with the Recreate strategy, a read-only root filesystem, a ClusterIP Service and a persistent claim. Ingress is disabled by default. The chart refuses other replica counts. Each release tag `vX.Y.Z` publishes chart version `X.Y.Z` to `oci://ghcr.io/tamcore/charts/packtrace`. The [chart README](charts/packtrace/README.md) shows an authenticated TLS endpoint and how to back up and restore the WAL database.
+
 ## Development
 
 ```sh
@@ -76,6 +80,7 @@ go vet ./...
 golangci-lint run
 goreleaser check
 goreleaser release --snapshot --clean --skip=publish,docker,sign
+bash scripts/chart-test.sh
 ```
 
-See [AGENTS.md](AGENTS.md) for conventions and the [issue tracker](../../issues) for planned work. Tags matching `v*` rerun CI before publishing Linux and macOS binaries, checksums and a multi-architecture GHCR image. Snapshots publish nothing. Keep the GHCR package private. Dependency notices are assembled during the build.
+See [AGENTS.md](AGENTS.md) for conventions and the [issue tracker](../../issues) for planned work. Tags matching `v*` rerun CI before publishing Linux and macOS binaries, checksums, a multi-architecture GHCR image and then the Helm chart. Snapshots and pull requests publish nothing. Keep the GHCR package private. Dependency notices are assembled during the build.
