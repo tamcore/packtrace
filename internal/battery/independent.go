@@ -205,7 +205,7 @@ func (t IndependentTest) Compare(r Report) (string, bool) {
 		return fmt.Sprintf("%s. The report uses: %s, %s.", reason, q.Method, q.Window), false
 	}
 	return fmt.Sprintf("Packtrace: %s %s capacity. Entered test: %s. %s %s %s %s", kWh(q.Value), q.Kind,
-		kWh(own.Value), difference(q.Value-own.Value), t.elapsed(r.End), t.driven(r.End), uncertain(q)), true
+		kWh(own.Value), difference(q.Value, own.Value), t.elapsed(r.End), t.driven(r.End), uncertain(q)), true
 }
 
 func uncertain(q Quantity) string {
@@ -216,10 +216,13 @@ func uncertain(q Quantity) string {
 		"unknown.", number(*q.Uncertainty, -1))
 }
 
-func difference(d float64) string {
-	d = math.Round(d*100) / 100
+// exact removes the floating-point noise of a difference. It keeps more decimals than the form accepts.
+func exact(d float64) float64 { return math.Round(d*1e6) / 1e6 }
+
+func difference(own, entered float64) string {
+	d := exact(own - entered)
 	switch {
-	case d == 0:
+	case own == entered:
 		return "Both figures are equal."
 	case d > 0:
 		return "The Packtrace figure is " + kWh(d) + " higher."
@@ -252,12 +255,13 @@ func (t IndependentTest) driven(p Point) string {
 	if t.Odometer == nil || err != nil {
 		return "An odometer reading is missing, so the difference in distance is unknown."
 	}
-	d := math.Round(at - float64(*t.Odometer))
+	entered := float64(*t.Odometer)
+	d := exact(at - entered)
 	switch {
-	case d == 0:
+	case at == entered:
 		return "Both have the same odometer reading."
 	case d > 0:
-		return fmt.Sprintf("The odometer showed %.0f km more than at the test.", d)
+		return "The odometer showed " + number(d, -1) + " km more than at the test."
 	}
-	return fmt.Sprintf("The odometer showed %.0f km less than at the test.", -d)
+	return "The odometer showed " + number(-d, -1) + " km less than at the test."
 }

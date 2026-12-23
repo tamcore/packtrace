@@ -15,9 +15,23 @@ func workshop(date string) battery.IndependentTest {
 	return battery.IndependentTest{Date: date, Provider: "Example Battery Test"}
 }
 
+// session opens v with the stored credential, whether v has a password or not.
+func session(t *testing.T, db *Store, v Vehicle) string {
+	t.Helper()
+	hash, err := db.Credential(t.Context(), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := db.Unlock(t.Context(), v, hash, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token
+}
+
 func enter(t *testing.T, db *Store, v Vehicle, e battery.IndependentTest) string {
 	t.Helper()
-	id, err := db.AddTest(t.Context(), v, e, time.Now())
+	id, err := db.AddTest(t.Context(), session(t, db, v), v, time.Now(), e)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,44 +68,75 @@ func TestTestsBelongToOneVehicle(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, b := vehicles(t)
-	id := enter(t, db, a, workshop("2026-05-01"))
+	id, now := enter(t, db, a, workshop("2026-05-01")), time.Now()
+	token := session(t, db, b)
 	if _, err := db.Test(ctx, b, id); !errors.Is(err, sql.ErrNoRows) {
 		t.Error("read across VINs", err)
 	}
-	if err := db.UpdateTest(ctx, b, id, 1, workshop("2026-05-02")); !errors.Is(err, sql.ErrNoRows) {
+	if err := db.UpdateTest(ctx, token, b, now, id, 1, workshop("2026-05-02")); !errors.Is(err, sql.ErrNoRows) {
 		t.Error("changed across VINs", err)
 	}
-	if err := db.RemoveTest(ctx, b, id, 1); !errors.Is(err, sql.ErrNoRows) {
+	if err := db.RemoveTest(ctx, token, b, now, id, 1); !errors.Is(err, sql.ErrNoRows) {
 		t.Error("deleted across VINs", err)
 	}
 	if n, err := db.RemoveTests(ctx, b, true); err != nil || n != 0 {
 		t.Error(n, err)
 	}
-	if _, err := db.AddTest(ctx, Vehicle{}, workshop("2026-05-01"), time.Now()); err == nil {
-		t.Error("saved without a vehicle")
+	wantTests(t, db, a, workshop("2026-05-01"))
+}
+
+func TestEveryWriteNeedsALiveSession(t *testing.T) {
+	ctx, now := t.Context(), time.Now()
+	db := openDB(t, t.TempDir())
+	a, b := vehicles(t)
+	id := enter(t, db, a, workshop("2026-05-01"))
+	closed, other := session(t, db, a), session(t, db, b)
+	if err := db.Lock(ctx, closed); err != nil {
+		t.Fatal(err)
+	}
+	// This comes last, because opening a vehicle removes expired sessions.
+	expired, err := db.Unlock(ctx, a, "", now.Add(-TTL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, token := range map[string]string{"closed": closed, "other vehicle": other, "expired": expired,
+		"unknown": "x", "none": ""} {
+		if _, err := db.AddTest(ctx, token, a, now, workshop("2026-05-02")); !errors.Is(err, ErrDenied) {
+			t.Errorf("%s: added, %v", name, err)
+		}
+		if err := db.UpdateTest(ctx, token, a, now, id, 1, workshop("2026-05-02")); !errors.Is(err, ErrDenied) {
+			t.Errorf("%s: changed, %v", name, err)
+		}
+		if err := db.RemoveTest(ctx, token, a, now, id, 1); !errors.Is(err, ErrDenied) {
+			t.Errorf("%s: deleted, %v", name, err)
+		}
 	}
 	wantTests(t, db, a, workshop("2026-05-01"))
+	if e, err := db.Test(ctx, a, id); err != nil || e.Revision != 1 {
+		t.Error("revision changed", e, err)
+	}
 }
 
 func TestStaleRevisionChangesNothing(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
-	id := enter(t, db, a, workshop("2026-05-01"))
-	if err := db.UpdateTest(ctx, a, id, 1, workshop("2026-05-02")); err != nil {
+	id, now := enter(t, db, a, workshop("2026-05-01")), time.Now()
+	token := session(t, db, a)
+	if err := db.UpdateTest(ctx, token, a, now, id, 1, workshop("2026-05-02")); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.UpdateTest(ctx, a, id, 1, workshop("2026-05-03")); !errors.Is(err, ErrStale) {
+	if err := db.UpdateTest(ctx, token, a, now, id, 1, workshop("2026-05-03")); !errors.Is(err, ErrStale) {
 		t.Error("overwrote a newer entry", err)
 	}
-	if err := db.RemoveTest(ctx, a, id, 1); !errors.Is(err, ErrStale) {
+	if err := db.RemoveTest(ctx, token, a, now, id, 1); !errors.Is(err, ErrStale) {
 		t.Error("deleted a newer entry", err)
 	}
-	if err := db.UpdateTest(ctx, a, id, 2, battery.IndependentTest{}); err == nil {
+	if err := db.UpdateTest(ctx, token, a, now, id, 2, battery.IndependentTest{}); err == nil {
 		t.Error("stored an invalid entry")
 	}
 	wantTests(t, db, a, workshop("2026-05-02"))
-	if err := db.RemoveTest(ctx, a, id, 2); err != nil {
+	if err := db.RemoveTest(ctx, token, a, now, id, 2); err != nil {
 		t.Fatal(err)
 	}
 	wantTests(t, db, a)

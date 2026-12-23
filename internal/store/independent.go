@@ -49,23 +49,25 @@ func testEntry(row scanner) (TestEntry, error) {
 	return e, err
 }
 
-// AddTest stores an independent test for the full VIN of v.
-func (s *Store) AddTest(ctx context.Context, v Vehicle, t battery.IndependentTest, now time.Time) (string, error) {
-	if v.Key == "" {
-		return "", errors.New("missing vehicle")
-	}
+// AddTest stores an independent test for the full VIN of v while token is a live session of v.
+func (s *Store) AddTest(ctx context.Context, token string, v Vehicle, now time.Time,
+	t battery.IndependentTest) (string, error) {
 	data, err := encodeTest(t)
 	if err != nil {
 		return "", err
 	}
 	id := randomID()
-	_, err = s.db.ExecContext(ctx, "INSERT INTO independent_tests VALUES(?,?,?,1,?)", id, v.Key, now.UnixNano(), data)
-	return id, err
+	return id, s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		const q = "INSERT INTO independent_tests VALUES(?,?,?,1,?)"
+		_, err := tx.ExecContext(ctx, q, id, v.Key, now.UnixNano(), data)
+		return err
+	})
 }
 
+const oneTest = "SELECT id,revision,data FROM independent_tests WHERE vehicle=? AND id=?"
+
 func (s *Store) Test(ctx context.Context, v Vehicle, id string) (TestEntry, error) {
-	const q = "SELECT id,revision,data FROM independent_tests WHERE vehicle=? AND id=?"
-	return testEntry(s.db.QueryRowContext(ctx, q, v.Key, id))
+	return testEntry(s.db.QueryRowContext(ctx, oneTest, v.Key, id))
 }
 
 // Tests returns the entries of one vehicle in the order of their test dates, oldest first.
@@ -88,42 +90,50 @@ ORDER BY json_extract(data,'$.Date'),created`
 	return out, rows.Err()
 }
 
-// UpdateTest replaces an entry only while it still has the given revision.
-func (s *Store) UpdateTest(ctx context.Context, v Vehicle, id string, revision int, t battery.IndependentTest) error {
+// UpdateTest replaces an entry only while it still has the given revision and token is a live session of v.
+func (s *Store) UpdateTest(ctx context.Context, token string, v Vehicle, now time.Time, id string, revision int,
+	t battery.IndependentTest) error {
 	data, err := encodeTest(t)
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE independent_tests SET data=?,revision=revision+1
+	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE independent_tests SET data=?,revision=revision+1
 WHERE vehicle=? AND id=? AND revision=?`, data, v.Key, id, revision)
-	return s.changed(ctx, v, id, res, err)
+		return changed(ctx, tx, v, id, res, err)
+	})
 }
 
-// RemoveTest deletes an entry only while it still has the given revision.
-func (s *Store) RemoveTest(ctx context.Context, v Vehicle, id string, revision int) error {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM independent_tests WHERE vehicle=? AND id=? AND revision=?", v.Key,
-		id, revision)
-	if err = s.changed(ctx, v, id, res, err); err != nil {
+// RemoveTest deletes an entry only while it still has the given revision and token is a live session of v.
+func (s *Store) RemoveTest(ctx context.Context, token string, v Vehicle, now time.Time, id string,
+	revision int) error {
+	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		const q = "DELETE FROM independent_tests WHERE vehicle=? AND id=? AND revision=?"
+		res, err := tx.ExecContext(ctx, q, v.Key, id, revision)
+		return changed(ctx, tx, v, id, res, err)
+	})
+	if err != nil {
 		return err
 	}
 	return s.checkpoint(ctx)
 }
 
 // changed tells a missing entry (sql.ErrNoRows) from an entry with another revision (ErrStale).
-func (s *Store) changed(ctx context.Context, v Vehicle, id string, res sql.Result, err error) error {
+func changed(ctx context.Context, tx *sql.Tx, v Vehicle, id string, res sql.Result, err error) error {
 	if err != nil {
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil || n > 0 {
 		return err
 	}
-	if _, err = s.Test(ctx, v, id); err != nil {
+	if _, err = testEntry(tx.QueryRowContext(ctx, oneTest, v.Key, id)); err != nil {
 		return err
 	}
 	return ErrStale
 }
 
-// RemoveTests counts the entries of exactly this vehicle and, with apply, deletes them.
+// RemoveTests is for the operator, who has no session. It counts the entries of exactly this vehicle
+// and, with apply, deletes them.
 func (s *Store) RemoveTests(ctx context.Context, v Vehicle, apply bool) (int64, error) {
 	if !apply {
 		var n int64

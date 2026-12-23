@@ -101,7 +101,7 @@ func (a appServer) addTest(w http.ResponseWriter, r *http.Request) {
 		a.testPage(w, r, v, ui.TestPage{Mode: ui.TestForm, Form: r.PostForm}, rejected(err), 422)
 		return
 	}
-	id, err := a.db.AddTest(r.Context(), v, t, now)
+	id, err := a.db.AddTest(r.Context(), session(r), v, now, t)
 	if testFailed(w, r, err) {
 		return
 	}
@@ -113,8 +113,8 @@ func (a appServer) updateTest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, revision := r.PathValue("id"), postedRevision(r)
-	t, err := parseTest(r.PostForm, time.Now())
+	id, revision, now := r.PathValue("id"), postedRevision(r), time.Now()
+	t, err := parseTest(r.PostForm, now)
 	if err != nil {
 		// The page of an entry that does not belong to the vehicle must stay "not found".
 		if _, missing := a.db.Test(r.Context(), v, id); testFailed(w, r, missing) {
@@ -124,7 +124,7 @@ func (a appServer) updateTest(w http.ResponseWriter, r *http.Request) {
 		a.testPage(w, r, v, p, rejected(err), 422)
 		return
 	}
-	if testFailed(w, r, a.db.UpdateTest(r.Context(), v, id, revision, t)) {
+	if testFailed(w, r, a.db.UpdateTest(r.Context(), session(r), v, now, id, revision, t)) {
 		return
 	}
 	http.Redirect(w, r, "/tests/"+id, http.StatusSeeOther)
@@ -132,10 +132,23 @@ func (a appServer) updateTest(w http.ResponseWriter, r *http.Request) {
 
 func (a appServer) deleteTest(w http.ResponseWriter, r *http.Request) {
 	v, ok := a.bound(w, r)
-	if !ok || testFailed(w, r, a.db.RemoveTest(r.Context(), v, r.PathValue("id"), postedRevision(r))) {
+	if !ok {
+		return
+	}
+	err := a.db.RemoveTest(r.Context(), session(r), v, time.Now(), r.PathValue("id"), postedRevision(r))
+	if testFailed(w, r, err) {
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// session returns the token, so that a write can check it again in its own transaction.
+func session(r *http.Request) string {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return ""
+	}
+	return c.Value
 }
 
 // postedRevision returns 0, which no entry has, for a missing or malformed value.
@@ -156,6 +169,8 @@ func testFailed(w http.ResponseWriter, r *http.Request, err error) bool {
 		return false
 	case errors.Is(err, sql.ErrNoRows):
 		http.NotFound(w, r)
+	case errors.Is(err, store.ErrDenied):
+		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
 	case errors.Is(err, store.ErrStale):
 		http.Error(w, "The entry changed. Open it again and repeat your change.", http.StatusConflict)
 	default:

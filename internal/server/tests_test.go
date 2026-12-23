@@ -2,10 +2,12 @@ package server
 
 import (
 	"bytes"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -247,6 +249,69 @@ func TestReportsNeverContainTests(t *testing.T) {
 		if got := page(t, h, c, p); got != before[i] && (i > 1 || len(got) != len(before[i])) {
 			t.Errorf("%s changed with an entered test", p)
 		}
+	}
+}
+
+// trigger runs f when the server starts to read the form, which is after its first session check.
+type trigger struct {
+	io.Reader
+	f func()
+}
+
+func (r *trigger) Read(p []byte) (int, error) {
+	if r.f != nil {
+		r.f()
+		r.f = nil
+	}
+	return r.Reader.Read(p)
+}
+
+func endedSession(t *testing.T, h http.Handler, db *store.Store, req *http.Request, revoke func() error) {
+	t.Helper()
+	before := storedTests(t, db)
+	hook := &trigger{req.Body, func() {
+		if err := revoke(); err != nil {
+			t.Error(err)
+		}
+	}}
+	req.Body = io.NopCloser(hook)
+	check(t, h, req, 401)
+	if hook.f != nil {
+		t.Fatal("session not revoked")
+	}
+	if got := storedTests(t, db); !reflect.DeepEqual(got, before) {
+		t.Errorf("got %+v, want %+v", got, before)
+	}
+}
+
+func TestSessionThatEndsDuringTheFormChangesNothing(t *testing.T) {
+	v, _ := store.VehicleFor(testVIN)
+	requests := map[string]func(*http.Cookie, string) *http.Request{
+		"add": func(c *http.Cookie, _ string) *http.Request { return confirmForm(c, testsPath, matchingForm()) },
+		"edit": func(c *http.Cookie, path string) *http.Request {
+			return confirmForm(c, path, revised(matchingForm(), "1"))
+		},
+		"delete": func(c *http.Cookie, path string) *http.Request {
+			return confirmForm(c, path+"/delete", revised(url.Values{}, "1"))
+		},
+	}
+	for name, request := range requests {
+		t.Run(name+" after close", func(t *testing.T) {
+			h, db := app(t)
+			c := login(t, h, testVIN)
+			req := request(c, entered(t, h, c, minimal()))
+			endedSession(t, h, db, req, func() error { return db.Lock(t.Context(), c.Value) })
+		})
+		t.Run(name+" after a password change", func(t *testing.T) {
+			h, db := app(t)
+			c := login(t, h, testVIN)
+			req := request(c, entered(t, h, c, minimal()))
+			code, hash := setupCode(t, db, testVIN), store.HashPassword(password)
+			endedSession(t, h, db, req, func() error {
+				_, err := db.Enroll(t.Context(), v, code, hash, time.Now())
+				return err
+			})
+		})
 	}
 }
 

@@ -32,7 +32,7 @@ Packtrace never corrects a value and never calculates a state of health from the
 
 ## Comparison with reports
 
-The page of an entry compares it with the capacity estimate that each original report shows. A comparison needs the same capacity kind, method and charge window on both sides. It names the difference in energy, in days and in kilometers, and says that no uncertainty is known. It gives no percentage.
+The page of an entry compares it with the capacity estimate that each original report shows. A comparison needs the same capacity kind, method and charge window on both sides. It names the difference in energy, in days and in kilometers, and says that no uncertainty is known. Differences keep the decimals of both values. The page calls two values equal only if they are identical. It gives no percentage.
 
 - A report with a full-pack projection estimates **usable** capacity. Its method is `linear projection of the pack counters` and its window is `displayed 0 to 100%`. The entry needs a usable capacity at the test and exactly these two texts. The form suggests them. Use them only if the certificate describes that method.
 - A gateway maximum is never compared, because [what it covers is undocumented](analysis.md#reference-and-channel-limits).
@@ -44,7 +44,7 @@ Packtrace does not compare the state of health. If the vehicle itself reported t
 
 ## Access, storage and privacy
 
-- An entry belongs to the full VIN. The rules for session, [password](passwords.md) and form binding are the same as for reports. Without a password, anyone with the VIN and access to the server can add, change and delete entries.
+- An entry belongs to the full VIN. The rules for session, [password](passwords.md) and form binding are the same as for reports. Each save and deletion checks again that the session is still open. If you close the vehicle or change the password while a form is on its way, Packtrace changes nothing. Without a password, anyone with the VIN and access to the server can add, change and delete entries.
 - Entries do not appear in reports and PDFs. The [sanitized PDF](operations.md#sanitized-pdf) therefore cannot contain the provider, date or odometer of a test.
 - The access log records the path with the random entry ID, but no entered values.
 - Entries are stored in the table `independent_tests` (schema version 9). The upgrade adds the table and changes no other data. Backup and restore include it. Retention keeps the entries. See [Operator data lifecycle](operations.md).

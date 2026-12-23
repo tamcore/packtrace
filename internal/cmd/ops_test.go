@@ -46,7 +46,11 @@ func seedData(t *testing.T, dir string) (string, string) {
 		if err = db.Remember(t.Context(), v, p.Variant, time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = db.AddTest(t.Context(), v, workshop, time.Now()); err != nil {
+		token, err := db.Unlock(t.Context(), v, "", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.AddTest(t.Context(), token, v, time.Now(), workshop); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, id)

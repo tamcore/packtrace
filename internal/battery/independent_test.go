@@ -129,6 +129,10 @@ func TestCompareNeedsTheSameQuantity(t *testing.T) {
 		"same": {func(*IndependentTest, *Report) {}, "The Packtrace figure is 4.5 kWh higher.", true},
 		"equal": {func(e *IndependentTest, _ *Report) { e.Usable.Current = new(71.1) },
 			"Both figures are equal.", true},
+		"slightly lower": {func(e *IndependentTest, _ *Report) { e.Usable.Current = new(71.104) },
+			"The Packtrace figure is 0.004 kWh lower.", true},
+		"slightly higher": {func(e *IndependentTest, _ *Report) { e.Usable.Current = new(71.099) },
+			"The Packtrace figure is 0.001 kWh higher.", true},
 		"other method": {func(e *IndependentTest, _ *Report) { e.Method = "bench" },
 			"not determined with the same method", false},
 		"no method":    {func(e *IndependentTest, _ *Report) { e.Method = "" }, "does not state the method", false},
@@ -154,12 +158,17 @@ func TestCompareNamesTimeDistanceAndUncertainty(t *testing.T) {
 		change func(*IndependentTest, *Report)
 		want   []string
 	}{
-		"later": {func(*IndependentTest, *Report) {}, []string{"3 days after the test", "500 km more",
+		"later": {func(*IndependentTest, *Report) {}, []string{"3 days after the test", "500.4 km more",
 			"No uncertainty is known for either figure"}},
 		"earlier": {func(e *IndependentTest, _ *Report) { e.Date, e.Odometer = christmasEve, new(13000) },
-			[]string{"1 day before the test", "500 km less"}},
-		"same": {func(e *IndependentTest, _ *Report) { e.Date, e.Odometer = "2026-12-23", new(12500) },
-			[]string{"on the day of the test", "the same odometer reading"}},
+			[]string{"1 day before the test", "499.6 km less"}},
+		"same": {func(e *IndependentTest, r *Report) {
+			e.Date, e.Odometer, r.End.Distance = "2026-12-23", new(12500), "12500.0"
+		}, []string{"on the day of the test", "the same odometer reading"}},
+		"slightly farther": {func(e *IndependentTest, _ *Report) { e.Odometer = new(12500) },
+			[]string{"showed 0.4 km more"}},
+		"slightly nearer": {func(e *IndependentTest, _ *Report) { e.Odometer = new(12501) },
+			[]string{"showed 0.6 km less"}},
 		"no context": {func(_ *IndependentTest, r *Report) { r.End = Point{} },
 			[]string{"difference in time is unknown", "difference in distance is unknown"}},
 		"no odometer": {func(e *IndependentTest, _ *Report) { e.Odometer = nil }, []string{"distance is unknown"}},
