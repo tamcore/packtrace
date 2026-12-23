@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"os"
 	"testing"
 	"time"
@@ -8,54 +9,85 @@ import (
 	"github.com/tamcore/packtrace/internal/battery"
 )
 
-func TestHistory(t *testing.T) {
-	dir := t.TempDir()
+func openDB(t *testing.T, dir string) *Store {
+	t.Helper()
 	db, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	when := time.Unix(42, 0)
-	id, err := db.Save("Blue", when, battery.Report{Kind: "Snapshot"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.Save("Red", when.Add(time.Hour), battery.Report{}); err != nil {
-		t.Fatal(err)
-	}
-	db, err = Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	items := db.List("")
-	if len(items) != 2 || items[0].Alias != "Red" || len(db.List("Blue")) != 1 {
-		t.Fatal(items)
-	}
-	if item, ok := db.Get(id); !ok || item.Kind != "Snapshot" || item.Date() == "" {
-		t.Error("missing")
-	}
-	if db.Delete("../secret") == nil || db.Delete(id) != nil || len(db.List("")) != 1 {
-		t.Error("delete")
-	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
 }
-func TestInvalid(t *testing.T) {
-	dir := t.TempDir()
-	db, err := Open(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	when := time.Now()
-	for _, bad := range []string{"", "!", "../test", "<script>"} {
-		if _, err := db.Save(bad, when, battery.Report{}); err == nil {
-			t.Error("accepted invalid alias")
+
+func TestVIN(t *testing.T) {
+	for _, s := range []string{"", "!", "../test", "<script>",
+		"TEST000000000000I", "1234567890123456Q", "1234567890123456O"} {
+		if _, ok := VehicleFor(s); ok {
+			t.Errorf("accepted %q", s)
 		}
 	}
-	if err := os.WriteFile(dir+"/invalid.json", []byte("xxx"), 0600); err != nil {
+	a, ok := VehicleFor(" test0000000000001 ")
+	b, _ := VehicleFor("TEST0000000000001")
+	if !ok || a != b || a.Suffix != "0001" {
+		t.Fatal(a, b)
+	}
+}
+
+func TestHistory(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db := openDB(t, dir)
+	a, _ := VehicleFor("TEST0000000000001")
+	b, _ := VehicleFor("TEST0000000000002")
+	src := []string{"\ufeffa\r\n", "b\n\x00"}
+	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: "Snapshot"}, src)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(dir + "/invalid.json"); err == nil {
-		t.Error("allowed file as dir")
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := Open(dir); err == nil {
-		t.Error("corrupt state accepted")
+	db = openDB(t, dir)
+	list, err := db.List(ctx, a)
+	if err != nil || len(list) != 1 || list[0].Date() == "" {
+		t.Fatal(list, err)
+	}
+	if got, err := db.List(ctx, b); err != nil || len(got) != 0 {
+		t.Error("wrong VIN history")
+	}
+	for _, q := range []bool{true, false} {
+		if _, _, err := db.Get(ctx, b, id, q); err == nil {
+			t.Error("cross-VIN read")
+		}
+	}
+	e, raw, err := db.Get(ctx, a, id, true)
+	if err != nil || e.Kind != "Snapshot" || len(raw) != 2 || raw[0] != src[0] || raw[1] != src[1] {
+		t.Fatal(e, raw, err)
+	}
+}
+
+func TestSession(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	ctx := context.Background()
+	a, _ := VehicleFor("TEST0000000000001")
+	now := time.Now()
+	token, err := db.Unlock(ctx, a, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.Lookup(ctx, token, now); err != nil || got != a {
+		t.Fatal(got, err)
+	}
+	if _, err := db.Lookup(ctx, token, now.Add(time.Hour)); err == nil {
+		t.Error("expired session accepted")
+	}
+	if err = db.Lock(ctx, token); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Lookup(ctx, token, now); err == nil {
+		t.Error("session still usable")
+	}
+	if _, err := Open(os.DevNull + "/dir"); err == nil {
+		t.Error("invalid path")
 	}
 }

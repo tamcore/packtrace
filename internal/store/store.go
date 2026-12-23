@@ -1,138 +1,209 @@
-// Package store keeps one normalized JSON record per report in a private directory.
+// Package store archives reports and exact input bytes. A VIN is a lookup key, not a credential.
 package store
 
 import (
-	"cmp"
+	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/version"
+	_ "modernc.org/sqlite"
 )
 
+//go:embed 001.sql
+var schema string
+
 type Entry struct {
-	ID, Alias string
-	Created   time.Time
+	ID, Alias, Engine string
+	Created           time.Time
 	battery.Report
 }
 
 func (e Entry) Date() string { return e.Created.UTC().Format("02 Jan 2006 15:04 UTC") }
 
-type Store struct {
-	mu      sync.RWMutex
-	dir     string
-	records map[string]Entry
-}
-
-func Valid(alias string) bool {
-	ok, _ := regexp.MatchString(`^[a-zA-Z0-9][a-zA-Z0-9 ._-]{0,31}$`, alias)
-	return ok
-}
+type Store struct{ db *sql.DB }
 
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	probe, err := os.CreateTemp(dir, ".probe-")
+	name, err := filepath.Abs(filepath.Join(dir, "packtrace.db"))
 	if err != nil {
 		return nil, err
 	}
-	if err = probe.Close(); err != nil {
-		return nil, err
-	}
-	if err = os.Remove(probe.Name()); err != nil {
-		return nil, err
-	}
-	db := &Store{dir: dir, records: map[string]Entry{}}
-	items, err := os.ReadDir(dir)
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range items {
-		if !strings.HasSuffix(f.Name(), ".json") {
-			continue
+	if err = f.Close(); err != nil {
+		return nil, err
+	}
+	if err = os.Chmod(name, 0600); err != nil {
+		return nil, err
+	}
+	dsn := url.URL{Scheme: "file", Path: name, RawQuery: "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	if err = migrate(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return &Store{db}, nil
+}
+
+func migrate(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err = tx.QueryRow("PRAGMA user_version").Scan(&n); err != nil {
+		return err
+	}
+	switch n {
+	case 0:
+		if _, err = tx.Exec(schema); err != nil {
+			return err
 		}
-		var e Entry
-		if !f.Type().IsRegular() {
-			return nil, errors.New("unexpected state file type")
-		}
-		data, err := os.ReadFile(filepath.Join(dir, f.Name()))
+	case 1:
+	default:
+		return errors.New("unsupported schema version")
+	}
+	return tx.Commit()
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+type Vehicle struct{ Key, Suffix string }
+
+func VehicleFor(input string) (Vehicle, bool) {
+	vin := strings.ToUpper(strings.TrimSpace(input))
+	ok, _ := regexp.MatchString(`^[A-HJ-NPR-Z0-9]{17}$`, vin)
+	if !ok {
+		return Vehicle{}, false
+	}
+	return Vehicle{digest("vehicle:" + vin), vin[13:]}, true
+}
+
+func digest(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:])
+}
+
+func randomID() string {
+	var buf [24]byte
+	rand.Read(buf[:])
+	return hex.EncodeToString(buf[:])
+}
+
+const TTL = 30 * time.Minute
+
+func (s *Store) Unlock(ctx context.Context, v Vehicle, now time.Time) (string, error) {
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires<=?", now.Unix()); err != nil {
+		return "", err
+	}
+	token := randomID()
+	_, err := s.db.ExecContext(ctx, "INSERT INTO sessions VALUES(?,?,?,?)", digest(token), v.Key, v.Suffix,
+		now.Add(TTL).Unix())
+	return token, err
+}
+
+func (s *Store) Lookup(ctx context.Context, token string, now time.Time) (Vehicle, error) {
+	var v Vehicle
+	const query = "SELECT vehicle,suffix FROM sessions WHERE digest=? AND expires>?"
+	err := s.db.QueryRowContext(ctx, query, digest(token), now.Unix()).Scan(&v.Key, &v.Suffix)
+	return v, err
+}
+
+func (s *Store) Lock(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE digest=?", digest(token))
+	return err
+}
+
+// Save writes the analysis and ordered source blobs in one atomic statement.
+func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, raw []string) (string, error) {
+	if v.Key == "" || len(raw) < 1 || len(raw) > 2 {
+		return "", errors.New("missing vehicle or invalid source count")
+	}
+	data, err := json.Marshal(r)
+	if err != nil {
+		return "", err
+	}
+	id := randomID()
+	var second []byte
+	if len(raw) == 2 {
+		second = []byte(raw[1])
+	}
+	const query = "INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export) VALUES(?,?,?,?,?,?,?)"
+	build := version.Version + "@" + version.Commit
+	_, err = s.db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build, []byte(raw[0]), second)
+	return id, err
+}
+
+type scanner interface{ Scan(...any) error }
+
+func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
+	var e Entry
+	var created int64
+	var data []byte
+	dest := make([]any, 0, 4+len(more))
+	dest = append(dest, &e.ID, &created, &data, &e.Engine)
+	if err := row.Scan(append(dest, more...)...); err != nil {
+		return e, err
+	}
+	e.Created = time.Unix(0, created).UTC()
+	e.Alias = "VIN ending " + v.Suffix
+	err := json.Unmarshal(data, &e.Report)
+	return e, err
+}
+
+// Get avoids loading large input blobs unless the user requests recalculation.
+func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry, []string, error) {
+	const fields = "SELECT id,created,result,engine"
+	const where = " FROM reports WHERE vehicle=? AND id=?"
+	if !raw {
+		e, err := entry(s.db.QueryRowContext(ctx, fields+where, v.Key, id), v)
+		return e, nil, err
+	}
+	var a, b []byte
+	e, err := entry(s.db.QueryRowContext(ctx, fields+",first_export,second_export"+where, v.Key, id), v, &a, &b)
+	files := []string{string(a)}
+	if b != nil {
+		files = append(files, string(b))
+	}
+	return e, files, err
+}
+
+func (s *Store) List(ctx context.Context, v Vehicle) ([]Entry, error) {
+	const q = "SELECT id,created,result,engine FROM reports WHERE vehicle=? ORDER BY created DESC"
+	rows, err := s.db.QueryContext(ctx, q, v.Key)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []Entry
+	for rows.Next() {
+		e, err := entry(rows, v)
 		if err != nil {
 			return nil, err
 		}
-		if json.Unmarshal(data, &e) != nil || e.ID+".json" != f.Name() || !Valid(e.Alias) || len(e.ID) != 32 {
-			return nil, errors.New("invalid report in state directory")
-		}
-		db.records[e.ID] = e
+		out = append(out, e)
 	}
-	return db, nil
-}
-
-func (s *Store) Save(alias string, now time.Time, r battery.Report) (string, error) {
-	if !Valid(alias) {
-		return "", errors.New("invalid vehicle alias")
-	}
-	var buf [16]byte
-	rand.Read(buf[:])
-	id := hex.EncodeToString(buf[:])
-	e := Entry{ID: id, Alias: alias, Created: now.UTC(), Report: r}
-	b, err := json.Marshal(e)
-	if err != nil {
-		return "", err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	tmp := filepath.Join(s.dir, "."+id+".tmp")
-	if err := os.WriteFile(tmp, b, 0600); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmp, filepath.Join(s.dir, id+".json")); err != nil {
-		_ = os.Remove(tmp)
-		return "", err
-	}
-	s.records[id] = e
-	return id, nil
-}
-
-func (s *Store) Get(id string) (Entry, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	e, found := s.records[id]
-	return e, found
-}
-
-func (s *Store) List(alias string) []Entry {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := make([]Entry, 0, len(s.records))
-	for _, e := range s.records {
-		if alias == "" || e.Alias == alias {
-			out = append(out, e)
-		}
-	}
-	slices.SortFunc(out, func(a, b Entry) int {
-		return cmp.Or(b.Created.Compare(a.Created), cmp.Compare(a.ID, b.ID))
-	})
-	return out
-}
-
-func (s *Store) Delete(id string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.records[id]; !ok {
-		return os.ErrNotExist
-	}
-	if err := os.Remove(filepath.Join(s.dir, id+".json")); err != nil {
-		return err
-	}
-	delete(s.records, id)
-	return nil
+	return out, rows.Err()
 }

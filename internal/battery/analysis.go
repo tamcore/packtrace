@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -112,6 +113,7 @@ func Analyze(files []string) (Report, error) {
 	if len(files) < 1 || len(files) > 2 {
 		return Report{}, errors.New("select one export or two ordered snapshots")
 	}
+	files = slices.Clone(files)
 	for i := range files {
 		files[i] = strings.TrimPrefix(strings.TrimSpace(files[i]), "\ufeff")
 	}
