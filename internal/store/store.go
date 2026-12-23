@@ -27,7 +27,9 @@ var (
 	original string
 	//go:embed 002.sql
 	credentials string
-	migrations  = []string{original, credentials}
+	//go:embed 003.sql
+	confirmations string
+	migrations    = []string{original, credentials, confirmations}
 )
 
 type Entry struct {

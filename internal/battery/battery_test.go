@@ -1,6 +1,7 @@
 package battery
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"strings"
@@ -36,16 +37,16 @@ func TestDrive(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Kind != "Discharge" || r.Energy != "64.00" || r.Projected != "71.1" || math.Abs(r.Returned-5) > 0.001 {
+		if r.Kind != kindDischarge || r.Energy != "64.00" || r.Projected != "71.1" || math.Abs(r.Returned-5) > 0.001 {
 			t.Fatalf("%+v", r)
 		}
 	}
 }
 
 func TestRejectInvalid(t *testing.T) {
-	drive := sample(t, "drive.csv")
+	drive := sparseDrive
 	for _, in := range [][]string{nil, {"nonsense"}, {sample(t, "end.txt"), sample(t, "start.txt")},
-		{strings.ReplaceAll(drive, "-1079", "-900")}, {strings.ReplaceAll(drive, "-1079", "NaN")},
+		{strings.ReplaceAll(drive, "-1045", "-900")}, {strings.ReplaceAll(drive, "-1079", "NaN")},
 		{strings.ReplaceAll(drive, "7200;", "-1;")}, {strings.ReplaceAll(drive, "kWh", "Wh")}} {
 		if _, err := Analyze(in); err == nil {
 			t.Errorf("accepted %q", in)
@@ -58,20 +59,23 @@ func TestRechargeAndShortWindow(t *testing.T) {
 	a = strings.NewReplacer("100 %", "10 %", "1100 kWh", "970 kWh").Replace(a)
 	b = strings.Replace(b, "10 %", "100 %", 1)
 	r, err := Analyze([]string{a, b})
-	if err != nil || r.Kind != "Recharge" || r.Projected != "" || r.Energy != "66.00" {
+	if err != nil || r.Kind != kindRecharge || r.Projected != "" || r.Energy != "66.00" {
 		t.Fatalf("%v %+v", err, r)
 	}
 }
 
 func TestMixedCSVAndReset(t *testing.T) {
-	raw := sample(t, "drive.csv")
-	for _, s := range []string{
-		strings.Replace(raw, "55;%", "5;%", 1),
-		strings.Replace(raw, "1102", "1099", 1),
-		strings.Replace(raw, "7200;", "7100;", 1),
+	raw := sparseDrive
+	for in, want := range map[string]string{
+		strings.Replace(raw, "55;%", "5;%", 1):       "[{Discharge ambiguous}]",
+		strings.Replace(raw, "1102", "1099", 1):      "[{Reset excluded} {Discharge accepted}]",
+		strings.Replace(raw, "-1079", "-900", 1):     "[{Discharge accepted} {Reset excluded}]",
+		strings.Replace(raw, "6150", "6000", 1):      "[{Gap excluded} {Discharge accepted}]",
+		strings.ReplaceAll(raw, "[8C.BMS] Odo", "x"): "[{Discharge accepted}]",
 	} {
-		if _, err := Analyze([]string{s}); err == nil {
-			t.Error("allowed mixed or stale session")
+		r, err := Analyze([]string{densify(in)})
+		if err != nil || fmt.Sprint(shape(r)) != want {
+			t.Errorf("%v %v want %s", err, shape(r), want)
 		}
 	}
 }
