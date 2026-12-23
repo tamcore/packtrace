@@ -205,6 +205,7 @@ func TestPDFLayout(t *testing.T) {
 		"long":      {longEntry(t), 4, 12},
 		"large":     {largeEntry(t), 2, 3},
 		"unknown":   {unknownEntry(t), 3, 5},
+		"gaps":      {pack(slices.Repeat([]float64{3.7, 0, 3.78, 3.78}, 27)...), 1, 2},
 	} {
 		for _, sanitized := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/sanitized=%v", name, sanitized), func(t *testing.T) {
@@ -259,7 +260,6 @@ func TestPDFKeepsLongTexts(t *testing.T) {
 		body, _ := split(page)
 		drawn = append(drawn, body...)
 	}
-	squeeze := func(s string) string { return strings.ReplaceAll(s, " ", "") }
 	all := squeeze(strings.Join(drawn, ""))
 	for _, want := range slices.Concat([]string{e.Name, e.Alias}, e.Warnings(), e.Check.Reasons) {
 		if !strings.Contains(all, squeeze(want)) {
@@ -268,7 +268,9 @@ func TestPDFKeepsLongTexts(t *testing.T) {
 	}
 }
 
-// tilesUnder counts the filled tiles of each channel below the headings of one grid.
+var deviation = regexp.MustCompile(`^(0|[+-][\d.]+)$`)
+
+// tilesUnder counts the tiles with a reading and a deviation of each channel below the headings of one grid.
 func tilesUnder(pages [][]box, name, unit string) (seen map[string]int, headings []string) {
 	seen = map[string]int{}
 	for _, page := range pages {
@@ -280,7 +282,7 @@ func tilesUnder(pages [][]box, name, unit string) (seen map[string]int, headings
 					headings = append(headings, s)
 				}
 			}
-			if inside && i+1 < len(body) && strings.HasSuffix(body[i+1], unit) && !strings.Contains(s, "/") {
+			if inside && i+2 < len(body) && strings.HasSuffix(body[i+1], unit) && deviation.MatchString(body[i+2]) {
 				seen[s]++
 			}
 		}
@@ -363,7 +365,7 @@ func TestPDFMissingChannels(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	for _, bad := range []string{"0 of 96", "0 of 24", "Darker cells"} {
+	for _, bad := range []string{"0 of 96", "0 of 24", "deviation from the average"} {
 		if strings.Contains(s, bad) {
 			t.Errorf("shows %q without channels", bad)
 		}
@@ -372,7 +374,7 @@ func TestPDFMissingChannels(t *testing.T) {
 
 func TestPDFDegreeSign(t *testing.T) {
 	s := render(t, analyze(t, "snapshot.txt"))
-	if !strings.Contains(s, "22.00 \xb0C)") || !strings.Contains(s, "24.20 \xb0C    /    2.20 \xb0C spread") {
+	if !strings.Contains(s, "22.00 \xb0C)") || !strings.Contains(s, "24.20 \xb0C    /    2.20 K spread") {
 		t.Error("temperatures lack the degree sign")
 	}
 	if regexp.MustCompile(`\d C\b`).MatchString(s) {

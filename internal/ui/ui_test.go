@@ -1,0 +1,158 @@
+package ui
+
+import (
+	"fmt"
+	"html"
+	"math"
+	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
+)
+
+func grid(vs ...float64) battery.Grid {
+	g := battery.Grid{Values: vs, Present: make([]bool, len(vs)), Min: vs[0], Max: vs[0]}
+	for i, v := range vs {
+		if v != 0 {
+			g.Present[i] = true
+			g.Count++
+			g.Min, g.Max = min(g.Min, v), max(g.Max, v)
+		}
+	}
+	return g
+}
+
+func render(t *testing.T, p battery.Point) string {
+	t.Helper()
+	w := httptest.NewRecorder()
+	Render(w, New(), View{Suffix: "0001", Entry: &store.Entry{Kind: "Snapshot", End: p}}, 200)
+	if w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	return html.UnescapeString(w.Body.String())
+}
+
+func TestChannelStatistics(t *testing.T) {
+	p := battery.Point{Cells: grid(3.8, 3.72, 0, 3.8), Temps: grid(21.5, 25)}
+	body := render(t, p)
+	for _, s := range []battery.Spread{p.CellSpread(), p.TempSpread()} {
+		for _, l := range s.Lines() {
+			if !strings.Contains(body, "<dt>"+l.Label+"</dt><dd>"+l.Text+"</dd>") {
+				t.Errorf("missing %+v", l)
+			}
+		}
+		for _, n := range s.Notes() {
+			if !strings.Contains(body, n) {
+				t.Errorf("missing %q", n)
+			}
+		}
+		for _, b := range s.Legend() {
+			if !strings.Contains(body, fmt.Sprintf(`<li class="s%d">%s</li>`, b.Shade+3, b.Text)) {
+				t.Errorf("legend lacks %+v", b)
+			}
+		}
+	}
+	for _, want := range []string{
+		`<div class="s0"><span>02</span>3.720<span>−53</span></div>`,
+		`<div class="s5"><span>01</span>3.800<span>+27</span></div>`,
+		`<div class="missing"><span>03</span>–<span></span></div>`,
+		`<div class="s4"><span>02</span>25.00<span>+1.8</span></div>`,
+		"3 of 4", "2 of 2",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	for _, bad := range []string{"style=", "Darker", "of 96", "of 24"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("page contains %q", bad)
+		}
+	}
+}
+
+func TestEveryTiedGroupIsNamed(t *testing.T) {
+	low := battery.Point{Cells: grid(3.7, 3.7, 3.7, 0, 3.7, 3.78, 3.7, 3.7)}
+	want := "6 groups at 3.700 V, 11 mV below the average: 1–3, 5, 7, 8</dd>"
+	if !strings.Contains(render(t, low), want) {
+		t.Errorf("missing %q", want)
+	}
+}
+
+func TestUndeclaredCountIsNotStated(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/snapshot.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := battery.Shipped
+	g.Variants = slices.Clone(g.Variants)
+	g.Variants[0].CellGroups, g.Variants[0].TempSensors = nil, nil
+	p, err := g.Apply(g.Variants[0].Ref, battery.ByDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := g.Analyze([]string{string(raw)}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := render(t, r.End)
+	for _, want := range []string{"<em>93</em>", "<em>24</em>", "no number of groups", "no number of sensors",
+		"across 93 groups", "A dash marks a number", `<div class="missing"><span>18</span>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(body, "93 of") || strings.Contains(body, "of the positions") {
+		t.Error("states an expected count")
+	}
+}
+
+func TestNoStatisticsWithoutReadings(t *testing.T) {
+	body := render(t, battery.Point{Cells: battery.Grid{Values: []float64{3.7}, Count: 1, Min: 3.7, Max: 3.7}})
+	if strings.Contains(body, "Lowest") || strings.Contains(body, `class="legend"`) {
+		t.Error("statistics without a present channel")
+	}
+}
+
+var (
+	tileRule  = regexp.MustCompile(`\.s(\d)\{color:(#\w{6});background:(#\w{6})\}`)
+	hexDigits = regexp.MustCompile(`\w\w`)
+)
+
+func luminance(t *testing.T, color string) float64 {
+	t.Helper()
+	sum := 0.0
+	for i, part := range hexDigits.FindAllString(color[1:], -1) {
+		n, err := strconv.ParseUint(part, 16, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := float64(n) / 255
+		if c <= 0.04045 {
+			c /= 12.92
+		} else {
+			c = math.Pow((c+0.055)/1.055, 2.4)
+		}
+		sum += c * []float64{0.2126, 0.7152, 0.0722}[i]
+	}
+	return sum
+}
+
+// The tile colors are the same in both themes, so one check covers both.
+func TestTileContrast(t *testing.T) {
+	rules := tileRule.FindAllStringSubmatch(stylesheet, -1)
+	if len(rules) != 2*battery.MaxShade+1 {
+		t.Fatalf("%d tile rules", len(rules))
+	}
+	for _, r := range rules {
+		a, b := luminance(t, r[2]), luminance(t, r[3])
+		if ratio := (max(a, b) + 0.05) / (min(a, b) + 0.05); ratio < 4.5 {
+			t.Errorf("shade %s has a contrast of %.2f", r[1], ratio)
+		}
+	}
+}

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"html/template"
 	"io"
-	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -64,40 +63,11 @@ func (v View) Lost() bool {
 		func(f battery.Fit) bool { return f.Ref == v.Next.Ref })
 }
 
-type tile struct {
-	ID           int
-	Value, Shade string
-}
-
-func tiles(g battery.Grid, cell bool) []tile {
-	a := make([]tile, len(g.Values))
-	coarse := isCoarse(g)
-	for i, v := range g.Values {
-		a[i] = tile{i + 1, "–", "missing"}
-		if i >= len(g.Present) || !g.Present[i] {
-			continue
-		}
-		rank := int(4 * (v - g.Min) / max(.001, g.Span()))
-		a[i].Shade = fmt.Sprintf("s%d", rank)
-		a[i].Value = fmt.Sprintf("%.2f", v)
-		if cell && !coarse {
-			a[i].Value = fmt.Sprintf("%.3f", v)
-		}
-	}
-	return a
-}
-
-func isCoarse(g battery.Grid) bool {
-	for _, v := range g.Values {
-		if math.Abs(math.Round(100*v)-100*v) > 1e-6 {
-			return false
-		}
-	}
-	return true
-}
+// shade is the CSS class of a tile or legend entry, from s0 (far below the average) to s6 (far above).
+func shade(n int) string { return fmt.Sprintf("s%d", n+battery.MaxShade) }
 
 func New() *template.Template {
-	funcs := template.FuncMap{"tiles": tiles, "mv": func(v float64) float64 { return v * 1000 },
+	funcs := template.FuncMap{"shade": shade, "mv": func(v float64) float64 { return v * 1000 },
 		"version": func() string { return version.Version },
 		"exact":   func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review))

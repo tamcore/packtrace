@@ -14,6 +14,29 @@ These reports do not certify battery health, clear faults, establish a fleet ben
 
 Every HTML report and every PDF list the same **Validation and limits**: the [stored profile](profiles.md#profile-stored-with-a-report) and its origin, the energy window, the charge channels at both ends, the integrated cross-check, recharge losses and the benchmark or its absence. Follow the [measurement protocol](protocol.md) for results that you want to compare.
 
+## Cell-group and temperature spread
+
+Above each map, HTML and PDF name the lowest and the highest channel, the average and both deviations. All tied channels are named. More than five are counted first and listed as ranges, for example "12 groups at 3.780 V, 8 mV below the average: 1–7, 9, 11–14". The average covers only channels with a reading, inside the declared count of the profile. A missing channel never counts as zero, and the report states how many positions have no reading. If the profile declares no count, the report states only the number of channels in the export.
+
+The number with a sign in each tile is its deviation from the average, in mV or K (a difference of 1 K equals 1 °C). The tile color repeats it in fixed steps, blue below and orange above the average:
+
+| Shade | Cell groups | Temperature sensors |
+| --- | --- | --- |
+| Neutral | up to 10 mV | up to 1.0 K |
+| Light | 11 to 20 mV | 1.1 to 2.0 K |
+| Medium | 21 to 30 mV | 2.1 to 3.0 K |
+| Dark | 31 mV or more | 3.1 K or more |
+
+The deviation is rounded to 1 mV or 0.1 K first, so the color always agrees with the number. The step sizes follow from the exports and from readability:
+
+- Some exports round cell voltages to 10 mV, others to 1 mV. Temperatures can be rounded to whole degrees. One step equals the coarsest of these, so one rounding step alone never changes a color.
+- A pack with a spread of up to 10 mV, for example 8 mV, is always neutral. A pack with a spread of 80 mV always has at least one dark tile, because one end is at least 40 mV from the average.
+- Three shades on each side stay easy to tell apart. The number shows larger differences.
+
+The steps are not a health threshold. Packtrace has no source for a limit and gives no verdict. Charge level, load, temperature and rounding affect the spread. Compare reports only under [similar conditions](protocol.md). If all readings fit a 10 mV or 1 K raster, the report says that finer differences are not resolved.
+
+The figures are calculated when a report is shown. Older reports show them without recalculation, and the stored analysis stays unchanged.
+
 ## Conflicting charge channels
 
 Two snapshots whose displayed charge and BMS or normalized charge differ by more than 10 points do not fail. The report measures both counters and shows **Unresolved** for the charge window, with no projection. Packtrace never picks the channel that gives a convenient result. All channel values stay visible at both ends.
