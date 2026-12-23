@@ -34,6 +34,8 @@ func TestSegmentFixtures(t *testing.T) {
 			kindDischarge, "parked"},
 		"parking.csv": {[]want{{kindDischarge, Accepted}, {"Gap", Excluded}, {kindDischarge, Accepted}},
 			kindDischarge, "paused"},
+		"async.csv": {[]want{{kindDischarge, Accepted}, {"Reset", Excluded}, {kindDischarge, Accepted}},
+			kindDischarge, "reset"},
 		"duplicates.csv": {[]want{{kindDischarge, Ambiguous}}, "Recording", "duplicate"},
 		"edges.csv": {[]want{{partial, Excluded}, {kindDischarge, Accepted}, {partial, Excluded}},
 			kindDischarge, "incomplete"},
@@ -88,6 +90,20 @@ func reconcile(t *testing.T, raw string, ivs []Interval) {
 	} {
 		if math.Abs(c.got-c.want) > 1e-9 {
 			t.Errorf("reconciled %v want %v", c.got, c.want)
+		}
+	}
+}
+
+// A counter reversal between two complete epochs, recovered before the next one, still splits the drive.
+func TestAsyncReversalSplits(t *testing.T) {
+	const reversedAt = 640.0
+	r, err := Analyze([]string{sample(t, "async.csv")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, iv := range r.Intervals {
+		if iv.Status != Excluded && iv.From <= reversedAt && reversedAt <= iv.To {
+			t.Fatalf("%s interval %s crosses the reversal", iv.Status, iv.Span())
 		}
 	}
 }

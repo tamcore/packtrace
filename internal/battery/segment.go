@@ -7,7 +7,7 @@ import (
 )
 
 // Algorithm versions the segmentation rules. Change it whenever boundaries can move.
-const Algorithm = "segments/2"
+const Algorithm = "segments/3"
 
 const (
 	hysteresis = 3.0   // percentage points of sustained displayed change

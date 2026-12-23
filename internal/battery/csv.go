@@ -53,6 +53,7 @@ type recorder struct {
 	last      mark
 	lastMove  float64
 	flags     flags
+	reversal  bool
 	runs      []run
 }
 
@@ -139,6 +140,7 @@ func (r *recorder) store(key string, when, v float64) {
 		}
 		return
 	}
+	r.reversal = r.reversal || seen && against(key, r.cur.values[key], v)
 	r.stamps[key] = when
 	r.cur.values[key] = v
 	i := slices.Index(keySignals[:], key)
@@ -172,7 +174,7 @@ func (r *recorder) flush() error {
 			return err
 		}
 	}
-	r.started, r.last, r.pending = true, m, 0
+	r.started, r.last, r.pending, r.reversal = true, m, 0, false
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
 	r.prev.bad = r.cur.bad
@@ -192,6 +194,9 @@ func (r *recorder) step(m mark) error {
 	}
 	d.moved = tick || (d.hasOdo && m.at-r.lastMove <= motionWindow && d.drawn >= d.charge)
 	mode, f := classify(d), r.flags|stepFlags(d, m.odo < r.last.odo)
+	if r.reversal {
+		mode = modeReset
+	}
 	r.flags = 0
 	n := len(r.runs)
 	if n == 0 || r.runs[n-1].mode != mode || mode == modeReset {
@@ -206,6 +211,11 @@ func (r *recorder) step(m mark) error {
 	}
 	r.runs[len(r.runs)-1].extend(m, d, f)
 	return nil
+}
+
+// against reports a cumulative counter sample that moves opposite to its counting direction.
+func against(key string, prev, v float64) bool {
+	return key == charged && v < prev || key == discharged && v > prev
 }
 
 func stepFlags(d delta, reversed bool) flags {
