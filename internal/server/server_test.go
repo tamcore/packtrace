@@ -176,3 +176,15 @@ func TestHistoryLayoutKeepsReportsBesideForms(t *testing.T) {
 		t.Fatal("history page grid must have two columns: forms, then saved reports")
 	}
 }
+
+func TestReadinessFollowsDatabase(t *testing.T) {
+	h, db := app(t)
+	check(t, h, httptest.NewRequest("GET", "/readyz", nil), 200)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if b := check(t, h, httptest.NewRequest("GET", "/readyz", nil), 503).Body.String(); b != "not ready\n" {
+		t.Fatal("readiness must not expose details", b)
+	}
+	check(t, h, httptest.NewRequest("GET", "/healthz", nil), 200)
+}

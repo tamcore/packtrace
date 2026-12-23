@@ -25,7 +25,7 @@ For private GHCR packages, run `helm registry login ghcr.io` before the install,
 | `persistence.accessModes` | `[ReadWriteOnce]` | Only `ReadWriteOnce` and `ReadWriteOncePod` are allowed. `ReadWriteOncePod` also blocks a second pod on the same node, if the storage driver supports it. |
 | `persistence.storageClassName`, `size` | cluster default, `1Gi` | Avoid network filesystems for SQLite. Use encrypted storage. |
 | `resources` | 50m/64Mi requests, 256Mi limit | |
-| `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | |
+| `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | `/readyz` returns 503 when a save would fail, for example on a full volume. Kubernetes then stops routing traffic but does not restart the pod. `/healthz` only shows that the process responds. |
 | `secureCookies` | `false` | Pass `--secure-cookies`. Enable when TLS terminates at the ingress or gateway. |
 | `ingress.enabled` | `false` | See below. |
 | `httpRoute.enabled` | `false` | Gateway API route. Needs `httpRoute.parentRefs`. See below. |
