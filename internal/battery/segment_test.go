@@ -31,10 +31,12 @@ func TestSegmentFixtures(t *testing.T) {
 		"reset.csv": {[]want{{kindDischarge, Accepted}, {"Reset", Excluded}, {kindDischarge, Accepted}},
 			kindDischarge, "reset"},
 		"plateau.csv": {[]want{{kindDischarge, Accepted}, {kindDischarge, Excluded}, {kindDischarge, Accepted}},
-			kindDischarge, "inconsistent"},
+			kindDischarge, "parked"},
 		"parking.csv": {[]want{{kindDischarge, Accepted}, {"Gap", Excluded}, {kindDischarge, Accepted}},
 			kindDischarge, "paused"},
 		"duplicates.csv": {[]want{{kindDischarge, Ambiguous}}, "Recording", "duplicate"},
+		"edges.csv": {[]want{{partial, Excluded}, {kindDischarge, Accepted}, {partial, Excluded}},
+			kindDischarge, "incomplete"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -54,22 +56,21 @@ func TestSegmentFixtures(t *testing.T) {
 	}
 }
 
-// reconcile proves that all disclosed intervals sum to the first-to-last change of each source counter.
+// reconcile proves that all disclosed intervals sum to the first-to-last raw change of each source counter.
+// Of several samples sharing a timestamp, the first counts.
 func reconcile(t *testing.T, raw string, ivs []Interval) {
 	t.Helper()
-	first, last := map[string]float64{}, map[string]float64{}
+	first, last, stamp := map[string]float64{}, map[string]float64{}, map[string]string{}
 	for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
 		f := strings.Split(line, ";")
 		v, ok := decimal(f[2])
-		if !ok {
+		if !ok || stamp[f[1]] == f[0] {
 			continue
 		}
 		if _, seen := first[f[1]]; !seen {
 			first[f[1]] = v
 		}
-		if f[0] != "600" || f[2] != "69" {
-			last[f[1]] = v
-		}
+		last[f[1]], stamp[f[1]] = v, f[0]
 	}
 	var drawn, returned, soc float64
 	for i, iv := range ivs {
@@ -171,7 +172,7 @@ func TestBriefStationaryInput(t *testing.T) {
 }
 
 func TestStaleEndpoint(t *testing.T) {
-	r, err := Analyze([]string{strings.Replace(sample(t, "drive.csv"), "7200;", "7100;", 1)})
+	r, err := Analyze([]string{strings.Replace(sparseDrive, "7200;", "7100;", 1)})
 	if err != nil || r.Selected != -1 || !strings.Contains(fmt.Sprint(r.Intervals[0].Reasons), "apart") {
 		t.Fatalf("%v %+v", err, r)
 	}

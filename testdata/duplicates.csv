@@ -7,6 +7,22 @@ SECONDS;PID;VALUE;UNITS
 0;[8C.BMS] Total accumulated discharge (kWh);-3000;kWh
 0;[8C.BMS] Odometer;1000;km
 0;[8C.BMS] Odometer;1000;km
+60;[8C.BMS] State of charge Display;79;%
+60;[8C.BMS] Total accumulated charge (kWh);2000.04;kWh
+60;[8C.BMS] Total accumulated discharge (kWh);-3000.8;kWh
+60;[8C.BMS] Odometer;1001;km
+120;[8C.BMS] State of charge Display;78;%
+120;[8C.BMS] Total accumulated charge (kWh);2000.08;kWh
+120;[8C.BMS] Total accumulated discharge (kWh);-3001.6;kWh
+120;[8C.BMS] Odometer;1002;km
+180;[8C.BMS] State of charge Display;77;%
+180;[8C.BMS] Total accumulated charge (kWh);2000.12;kWh
+180;[8C.BMS] Total accumulated discharge (kWh);-3002.4;kWh
+180;[8C.BMS] Odometer;1003;km
+240;[8C.BMS] State of charge Display;76;%
+240;[8C.BMS] Total accumulated charge (kWh);2000.16;kWh
+240;[8C.BMS] Total accumulated discharge (kWh);-3003.2;kWh
+240;[8C.BMS] Odometer;1004;km
 300;[8C.BMS] State of charge Display;75;%
 300;[8C.BMS] State of charge Display;75;%
 300;[8C.BMS] Total accumulated charge (kWh);2000.2;kWh
@@ -15,11 +31,43 @@ SECONDS;PID;VALUE;UNITS
 300;[8C.BMS] Total accumulated discharge (kWh);-3004;kWh
 300;[8C.BMS] Odometer;1005;km
 300;[8C.BMS] Odometer;1005;km
+360;[8C.BMS] State of charge Display;74;%
+360;[8C.BMS] Total accumulated charge (kWh);2000.24;kWh
+360;[8C.BMS] Total accumulated discharge (kWh);-3004.8;kWh
+360;[8C.BMS] Odometer;1006;km
+420;[8C.BMS] State of charge Display;73;%
+420;[8C.BMS] Total accumulated charge (kWh);2000.28;kWh
+420;[8C.BMS] Total accumulated discharge (kWh);-3005.6;kWh
+420;[8C.BMS] Odometer;1007;km
+480;[8C.BMS] State of charge Display;72;%
+480;[8C.BMS] Total accumulated charge (kWh);2000.32;kWh
+480;[8C.BMS] Total accumulated discharge (kWh);-3006.4;kWh
+480;[8C.BMS] Odometer;1008;km
+540;[8C.BMS] State of charge Display;71;%
+540;[8C.BMS] Total accumulated charge (kWh);2000.36;kWh
+540;[8C.BMS] Total accumulated discharge (kWh);-3007.2;kWh
+540;[8C.BMS] Odometer;1009;km
 600;[8C.BMS] State of charge Display;70;%
 600;[8C.BMS] State of charge Display;69;%
 600;[8C.BMS] Total accumulated charge (kWh);2000.4;kWh
 600;[8C.BMS] Total accumulated discharge (kWh);-3008;kWh
 600;[8C.BMS] Odometer;1010;km
+660;[8C.BMS] State of charge Display;69;%
+660;[8C.BMS] Total accumulated charge (kWh);2000.44;kWh
+660;[8C.BMS] Total accumulated discharge (kWh);-3008.8;kWh
+660;[8C.BMS] Odometer;1011;km
+720;[8C.BMS] State of charge Display;68;%
+720;[8C.BMS] Total accumulated charge (kWh);2000.48;kWh
+720;[8C.BMS] Total accumulated discharge (kWh);-3009.6;kWh
+720;[8C.BMS] Odometer;1012;km
+780;[8C.BMS] State of charge Display;67;%
+780;[8C.BMS] Total accumulated charge (kWh);2000.52;kWh
+780;[8C.BMS] Total accumulated discharge (kWh);-3010.4;kWh
+780;[8C.BMS] Odometer;1013;km
+840;[8C.BMS] State of charge Display;66;%
+840;[8C.BMS] Total accumulated charge (kWh);2000.56;kWh
+840;[8C.BMS] Total accumulated discharge (kWh);-3011.2;kWh
+840;[8C.BMS] Odometer;1014;km
 900;[8C.BMS] State of charge Display;65;%
 900;[8C.BMS] Total accumulated charge (kWh);2000.6;kWh
 900;[8C.BMS] Total accumulated discharge (kWh);-3012;kWh

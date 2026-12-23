@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 )
@@ -15,6 +16,7 @@ const (
 	freshLimit   = 60.0  // s a sample counts as current
 	motionWindow = 120.0 // s after the last odometer tick
 	maxRuns      = 512
+	maxElapsed   = 365 * 24 * 3600.0
 )
 
 // keySignals form one epoch once each has a fresh sample.
@@ -30,6 +32,7 @@ const (
 	flagRegen
 	flagBrief
 	flagNoOdometer
+	flagReversed
 )
 
 type mark struct {
@@ -42,6 +45,8 @@ type recorder struct {
 	cur, prev readings
 	stamps    map[string]float64
 	keyAt     [len(keySignals)]float64
+	origin    [len(keySignals)]float64
+	originAt  float64
 	pending   uint8
 	group     float64
 	started   bool
@@ -74,7 +79,8 @@ func recording(src, header string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	rec := recorder{cur: fresh(), prev: fresh(), stamps: map[string]float64{}}
+	rec := recorder{cur: fresh(), prev: fresh(), stamps: map[string]float64{}, lastMove: math.Inf(-1),
+		originAt: math.Inf(1)}
 	for {
 		row, err := reader.Read()
 		if err == io.EOF {
@@ -103,6 +109,9 @@ func (r *recorder) ingest(row []string) error {
 	if !valid || when < r.group {
 		return errors.New("expected increasing elapsed seconds")
 	}
+	if when > maxElapsed {
+		return errors.New("elapsed seconds exceed one year. Split the recording")
+	}
 	if when > r.group {
 		if err := r.flush(); err != nil {
 			return err
@@ -123,7 +132,8 @@ func (r *recorder) ingest(row []string) error {
 
 // store keeps the first of two samples with the same timestamp and flags a disagreement.
 func (r *recorder) store(key string, when, v float64) {
-	if t, ok := r.stamps[key]; ok && t == when {
+	t, seen := r.stamps[key]
+	if seen && t == when {
 		if r.cur.values[key] != v {
 			r.flags |= flagConflict
 		}
@@ -131,10 +141,16 @@ func (r *recorder) store(key string, when, v float64) {
 	}
 	r.stamps[key] = when
 	r.cur.values[key] = v
-	if i := slices.Index(keySignals[:], key); i >= 0 {
-		r.keyAt[i] = when
-		r.pending |= 1 << i
+	i := slices.Index(keySignals[:], key)
+	if i < 0 {
+		return
 	}
+	if !seen {
+		r.origin[i] = v
+		r.originAt = min(r.originAt, when)
+	}
+	r.keyAt[i] = when
+	r.pending |= 1 << i
 }
 
 func (r *recorder) mark() mark {
@@ -175,14 +191,8 @@ func (r *recorder) step(m mark) error {
 		r.lastMove = m.at
 	}
 	d.moved = tick || (d.hasOdo && m.at-r.lastMove <= motionWindow && d.drawn >= d.charge)
-	mode, f := classify(d), r.flags
+	mode, f := classify(d), r.flags|stepFlags(d, m.odo < r.last.odo)
 	r.flags = 0
-	if d.moved && d.charge > 0 {
-		f |= flagRegen
-	}
-	if !d.hasOdo {
-		f |= flagNoOdometer
-	}
 	n := len(r.runs)
 	if n == 0 || r.runs[n-1].mode != mode || mode == modeReset {
 		if n == maxRuns {
@@ -198,6 +208,19 @@ func (r *recorder) step(m mark) error {
 	return nil
 }
 
+func stepFlags(d delta, reversed bool) flags {
+	var f flags
+	if d.moved && d.charge > 0 {
+		f |= flagRegen
+	}
+	if !d.hasOdo {
+		f |= flagNoOdometer
+	} else if reversed {
+		f |= flagReversed
+	}
+	return f
+}
+
 func (r *recorder) finish() ([]run, error) {
 	if err := r.flush(); err != nil {
 		return nil, err
@@ -206,5 +229,6 @@ func (r *recorder) finish() ([]run, error) {
 		return nil, errors.New("missing or stale endpoint readings. Record all three signals together")
 	}
 	r.runs[len(r.runs)-1].end = r.snapshot()
+	r.edges()
 	return r.runs, nil
 }

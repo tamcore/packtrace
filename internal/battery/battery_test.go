@@ -44,7 +44,7 @@ func TestDrive(t *testing.T) {
 }
 
 func TestRejectInvalid(t *testing.T) {
-	drive := sample(t, "drive.csv")
+	drive := sparseDrive
 	for _, in := range [][]string{nil, {"nonsense"}, {sample(t, "end.txt"), sample(t, "start.txt")},
 		{strings.ReplaceAll(drive, "-1045", "-900")}, {strings.ReplaceAll(drive, "-1079", "NaN")},
 		{strings.ReplaceAll(drive, "7200;", "-1;")}, {strings.ReplaceAll(drive, "kWh", "Wh")}} {
@@ -65,7 +65,7 @@ func TestRechargeAndShortWindow(t *testing.T) {
 }
 
 func TestMixedCSVAndReset(t *testing.T) {
-	raw := sample(t, "drive.csv")
+	raw := sparseDrive
 	for in, want := range map[string]string{
 		strings.Replace(raw, "55;%", "5;%", 1):       "[{Discharge ambiguous}]",
 		strings.Replace(raw, "1102", "1099", 1):      "[{Reset excluded} {Discharge accepted}]",
@@ -73,7 +73,7 @@ func TestMixedCSVAndReset(t *testing.T) {
 		strings.Replace(raw, "6150", "6000", 1):      "[{Gap excluded} {Discharge accepted}]",
 		strings.ReplaceAll(raw, "[8C.BMS] Odo", "x"): "[{Discharge accepted}]",
 	} {
-		r, err := Analyze([]string{in})
+		r, err := Analyze([]string{densify(in)})
 		if err != nil || fmt.Sprint(shape(r)) != want {
 			t.Errorf("%v %v want %s", err, shape(r), want)
 		}

@@ -7,17 +7,19 @@ import (
 )
 
 // Algorithm versions the segmentation rules. Change it whenever boundaries can move.
-const Algorithm = "segments/1"
+const Algorithm = "segments/2"
 
 const (
 	hysteresis = 3.0   // percentage points of sustained displayed change
 	briefInput = 1.0   // kWh of stationary input that cannot pass as regeneration
 	idleSplit  = 600.0 // s of stationary recording that forms its own interval
+	minCover   = 50.0  // % of an interval within freshLimit of a key sample
 )
 
 const (
 	kindDischarge = "Discharge"
 	kindRecharge  = "Recharge"
+	partial       = "Partial"
 )
 
 const (
@@ -34,6 +36,7 @@ const (
 	modeIdle
 	modeGap
 	modeReset
+	modeEdge
 )
 
 type delta struct {
@@ -45,7 +48,7 @@ func classify(d delta) mode {
 	switch {
 	case d.charge < 0 || d.drawn < 0:
 		return modeReset
-	case d.dt > gapLimit && d.hasOdo && !d.moved:
+	case d.dt > gapLimit && !d.moved:
 		return modeGap
 	case d.moved:
 		return modeDrive
@@ -174,7 +177,12 @@ func (u run) interval() Interval {
 	switch u.mode {
 	case modeGap:
 		iv.Direction = "Gap"
-		iv.Reasons = []string{fmt.Sprintf("Recording paused for %.0f min while parked.", (u.to-u.from)/60)}
+		iv.Reasons = []string{fmt.Sprintf("Recording paused for %.0f min without motion.", (u.to-u.from)/60)}
+		return iv
+	case modeEdge:
+		iv.Direction = partial
+		iv.Reasons = append([]string{"Key signals are incomplete at this end of the recording."},
+			u.reasons(partial, iv.Coverage)...)
 		return iv
 	case modeReset:
 		iv.Direction = "Reset"
@@ -183,20 +191,24 @@ func (u run) interval() Interval {
 	}
 	iv.Direction = direction(iv.Net())
 	res, err := interval(u.start, u.end)
+	if u.mode == modeIdle && err != nil {
+		iv.Reasons = []string{"Parked. The change is too small to measure."}
+		return iv
+	}
 	if err != nil {
 		iv.Reasons = []string{"Failed checks: " + err.Error() + "."}
 		return iv
 	}
 	iv.Result, iv.Direction, iv.Status = &res, res.Kind, Accepted
 	iv.Reasons = u.reasons(res.Kind, iv.Coverage)
-	if u.doubtful(res.Kind) {
+	if u.doubtful(res.Kind) || iv.Coverage < minCover {
 		iv.Status = Ambiguous
 	}
 	return iv
 }
 
 func (u run) doubtful(kind string) bool {
-	return u.flags&(flagConflict|flagStale|flagBrief) != 0 ||
+	return u.flags&(flagConflict|flagStale|flagBrief|flagReversed) != 0 ||
 		(kind == kindDischarge && u.rebound > hysteresis) || (kind == kindRecharge && u.slump > hysteresis)
 }
 
@@ -214,7 +226,9 @@ func (u run) reasons(kind string, coverage float64) []string {
 	add(kind == kindRecharge && u.slump > hysteresis, fmt.Sprintf("Displayed charge fell %.0f pp.", u.slump))
 	add(u.flags&flagRegen != 0 && kind == kindDischarge, "Includes regenerative input while moving.")
 	add(u.flags&flagNoOdometer != 0, "No odometer channel. Direction follows the counters.")
-	add(coverage < 50, fmt.Sprintf("Sparse samples cover %.0f%% of this interval.", coverage))
+	add(u.flags&flagReversed != 0, "Odometer moved backwards.")
+	add(u.end.bad, "Some readings failed range or unit checks.")
+	add(coverage < minCover, fmt.Sprintf("Sparse samples cover %.0f%% of this interval.", coverage))
 	return out
 }
 
@@ -235,9 +249,19 @@ func summarize(runs []run) (Report, error) {
 		return r.Select(best)
 	}
 	if !ambiguous {
-		return Report{}, errors.New(ivs[0].Reasons[0])
+		return Report{}, failure(ivs)
 	}
 	return r, nil
+}
+
+// failure reports the first measurable interval's reason, not that of a partial edge.
+func failure(ivs []Interval) error {
+	for _, iv := range ivs {
+		if iv.Direction != partial {
+			return errors.New(iv.Reasons[0])
+		}
+	}
+	return errors.New(ivs[0].Reasons[0])
 }
 
 func swing(iv Interval) float64 { return math.Abs(iv.SOCTo - iv.SOCFrom) }

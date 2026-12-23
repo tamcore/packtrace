@@ -71,3 +71,13 @@ func TestConfirmAmbiguous(t *testing.T) {
 	}
 	check(t, h, visit(path+"/pdf?interval=0", c), 200)
 }
+
+func TestResetRowHidesNet(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	path := check(t, h, upload(t, c, fixture(t, "reset.csv")), 303).Header().Get("Location")
+	body := check(t, h, visit(path, c), 200).Body.String()
+	if !strings.Contains(body, "<td>Reset</td><td>—</td>") || strings.Contains(body, "-1011.50") {
+		t.Fatal(body)
+	}
+}
