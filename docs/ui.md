@@ -16,6 +16,10 @@ The choice applies per browser profile. Private windows and browsers that block 
 
 Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same shades in both themes, so a report reads the same in light and dark.
 
+## Footer
+
+The footer of every page links to the project repository and shows the version of the running application, for example **Packtrace v1.2.3**. A local build shows **Packtrace dev**. The line above a report title names the version that produced the report, which can be older. The link sends no referrer, so report addresses stay private.
+
 ## Vehicle information
 
 The VIN identifies a history. It does not set the vehicle model or battery size. Check [export compatibility](capture.md#vehicle-compatibility) and [how to interpret the readings](analysis.md#reference-and-channel-limits).
