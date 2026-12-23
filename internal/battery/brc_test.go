@@ -53,6 +53,9 @@ func recordings(t *testing.T) map[string]string {
 			"60;" + display + ";70;%\n60;" + charged + ";2000;kWh\n61;" + discharged + ";-3008;kWh\n" +
 			"61;" + tempPrefix + "3;0;℃\n61;" + tempPrefix + "4;12;V\n62;Unknown (x);5;furlong\n",
 	}
+	out["wrong block while charging"] = write(misread(charging(), 7))
+	out["wrong block while driving"] = write(misread(driving(), 1))
+	out["unclear block"] = write(misread(charging(), 7, 8))
 	for _, p := range paths {
 		out[filepath.Base(p)] = sample(t, filepath.Base(p))
 	}
@@ -237,4 +240,50 @@ func TestNativeHidesMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	noCanary(t, string(data)+fmt.Sprint(r.Warnings(), r.Conditions(false), r.Validation(Profile{})))
+}
+
+func TestNativeExcludesWrongBlock(t *testing.T) {
+	start := midnight.Add(23*time.Hour + 50*time.Minute)
+	read := func(blocks []block) string { return brctest.FromLong(write(blocks), start).BRC() }
+	want, src := analyzeShape(t, read(charging())), read(misread(charging(), 7))
+	got := analyzeShape(t, src[:len(src)-1])
+	if got.Algorithm != "segments/5" || got.Energy != chargedEnergy || !got.Native.Cut {
+		t.Fatalf("%+v", got)
+	}
+	at := start.Sub(midnight).Seconds() + charging()[7].at
+	has(t, strings.Join(got.Warnings(), " "), "1 displayed charge reading ", "5.0% at "+clock(at), "1 BMS charge reading ",
+		cutNote)
+	if got.Start.Context.Captured != want.Start.Context.Captured || got.End.Context.Captured != want.End.Context.Captured {
+		t.Error("the second pass changed the capture time")
+	}
+	if got.Drawn != want.Drawn || got.Returned != want.Returned || !slices.Equal(shape(got), shape(want)) {
+		t.Error("the wrong block changed the interval")
+	}
+}
+
+// A recording is read at most twice, however many readings are wrong.
+func TestNativeSecondPassIsBounded(t *testing.T) {
+	cost := func(wrong int) float64 {
+		blocks := make([]block, 201)
+		for i := range blocks {
+			soc := 20 + 0.35*float64(i)
+			blocks[i] = block{at: float64(60 * i), soc: soc, bms: soc + 2, in: 2000 + 0.77*(soc-20), out: 3000, odo: 1000}
+		}
+		for i := range wrong {
+			blocks[3+4*i].soc = 5
+		}
+		src := brctest.FromLong(write(blocks), midnight).BRC()
+		r, err := Analyze([]string{src})
+		if excluded := strings.Join(r.Misread, " "); err != nil ||
+			wrong > 0 && !strings.HasPrefix(excluded, fmt.Sprintf("%d displayed charge reading", wrong)) {
+			t.Fatal(wrong, err, excluded)
+		}
+		return testing.AllocsPerRun(1, func() { _, _ = Analyze([]string{src}) })
+	}
+	once := cost(0)
+	for _, wrong := range []int{1, 40} {
+		if twice := cost(wrong); twice > 3*once {
+			t.Errorf("%d wrong blocks: %.0f allocations instead of %.0f", wrong, twice, once)
+		}
+	}
 }
