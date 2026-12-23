@@ -40,7 +40,7 @@ func Run(args []string) int {
 		return 1
 	}
 	defer func() { _ = db.Close() }()
-	srv := &http.Server{Addr: *addr, Handler: server.New(db), ReadHeaderTimeout: 5 * time.Second,
+	srv := &http.Server{Addr: *addr, Handler: server.AccessLog(log, server.New(db)), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 90 * time.Second, WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

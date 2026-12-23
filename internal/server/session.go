@@ -3,7 +3,9 @@ package server
 import (
 	"crypto/sha256"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/store"
@@ -17,7 +19,11 @@ func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 		return store.Vehicle{}, false
 	}
 	v, err := a.db.Lookup(r.Context(), c.Value, time.Now())
-	return v, err == nil
+	if err != nil {
+		return store.Vehicle{}, false
+	}
+	annotate(r, slog.String("vehicle", v.Key[:12]))
+	return v, true
 }
 
 func (a appServer) open(w http.ResponseWriter, r *http.Request) {
@@ -31,6 +37,7 @@ func (a appServer) open(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Enter a 17-character VIN without I, O or Q.", 400)
 		return
 	}
+	annotate(r, slog.String("vin", strings.ToUpper(strings.TrimSpace(r.PostForm.Get("vin")))))
 	if err := a.revoke(r); err != nil {
 		http.Error(w, "Cannot switch vehicles", 500)
 		return
