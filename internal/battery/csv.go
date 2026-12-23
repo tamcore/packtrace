@@ -189,7 +189,8 @@ func (r *recorder) flush() error {
 	if p, q, ok := r.power(); ok {
 		r.sample(r.group, p, q)
 	}
-	if r.recent(PackCurrent) {
+	// A held value is no new sample. Joining it would bridge gaps and move zero crossings.
+	if at, ok := r.stamps[PackCurrent]; ok && at == r.group {
 		amps := r.cur.values[PackCurrent]
 		r.peak = max(r.peak, math.Abs(amps))
 		r.amps.sample(r.runs, chargeOf, r.group, amps, r.lsb[PackCurrent]/2)

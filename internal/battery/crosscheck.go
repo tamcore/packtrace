@@ -178,11 +178,11 @@ type CrossCheck struct {
 }
 
 // source names the sampled signals of a check in its messages.
-type source struct{ name, covers string }
+type source struct{ name, covers, mean string }
 
 var (
-	powerSource   = source{"voltage and current", "Voltage and current cover"}
-	currentSource = source{"current", "Current covers"}
+	powerSource   = source{"voltage and current", "Voltage and current cover", "power"}
+	currentSource = source{"current", "Current covers", "current"}
 )
 
 // check compares counter changes with a tally. skew bounds the flow between a counter sample and its epoch.
@@ -236,7 +236,7 @@ func (c CrossCheck) verdict(src source) (string, []string) {
 	}
 	var why []string
 	if c.Coverage < 100 {
-		why = append(why, fmt.Sprintf("%.0f%% of the interval is extrapolated from the mean power.", 100-c.Coverage))
+		why = append(why, fmt.Sprintf("%.0f%% of the interval is extrapolated from the mean %s.", 100-c.Coverage, src.mean))
 	}
 	status := Consistent
 	if !c.Output.Agrees() {

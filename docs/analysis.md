@@ -45,7 +45,7 @@ The result is `consistent` when the counter is within the bound, `inconsistent` 
 
 ## Charge cross-check
 
-If the [signal mapping](profiles.md) has pack current and both Ah counters, Packtrace also integrates the current I × t and compares it with the changes of these counters in Ah. Output and input are separate again. The splits at zero crossings and interval boundaries, the coverage rule, the four parts of the bound and the results are the same as for kWh. Voltage is not necessary. Ah never converts to kWh or back, and neither check changes a figure of the report.
+If the [signal mapping](profiles.md) has pack current and both Ah counters, Packtrace also integrates the current I × t and compares it with the changes of these counters in Ah. Output and input are separate again. The splits at zero crossings and interval boundaries, the coverage rule, the four parts of the bound and the results are the same as for kWh. Only new current samples count, never a held value. Voltage is not necessary. Ah never converts to kWh or back, and neither check changes a figure of the report.
 
 - **Sampling** also includes the time from an Ah counter sample to the interval boundary, multiplied by the largest sampled current of the recording. Example: 25 s at 100 A add 25 ÷ 3600 × 100 = 0.694 Ah.
 - The result is `withheld` if an Ah counter resets or reverses, or if its last sample is more than 30 s older than an interval boundary. The interval itself stays usable, because its kWh counters are independent.

@@ -186,6 +186,54 @@ func TestChargeResetOutsideEpochs(t *testing.T) {
 	}
 }
 
+// interleaved adds a temperature row 5 s after each full minute, inside the hold time of the current.
+func interleaved(src string) string {
+	rows := slices.Collect(strings.Lines(strings.TrimPrefix(src, longHeader)))
+	for at := 5; at < 600; at += 60 {
+		rows = append(rows, fmt.Sprintf("%d;%s1;20;℃\n", at, tempPrefix))
+	}
+	seconds := func(row string) (at int) {
+		_, _ = fmt.Sscan(strings.SplitN(row, ";", 2)[0], &at)
+		return at
+	}
+	slices.SortStableFunc(rows, func(a, b string) int { return seconds(a) - seconds(b) })
+	return longHeader + strings.Join(rows, "")
+}
+
+// Only a new current sample may close a step. A held value must not bridge a gap or move a zero crossing.
+func TestChargeCheckIgnoresUnrelatedRows(t *testing.T) {
+	at := epochsFrom(0, 600)
+	steady := ride(hundred, at, at)
+	late := strings.Replace(steady, "\n60;"+current, "\n65;"+current, 1)
+	const all, gap = 100 * 600 / 3600.0, 100 * 535 / 600.0
+	for name, c := range map[string]struct {
+		src               string
+		coverage, out, in float64
+	}{
+		"steady":              {steady, 100, all, 0},
+		"gap of 65 s":         {late, gap, all, 0},
+		"gap without voltage": {without(late, 0, 600, voltage), gap, all, 0},
+		"ramps through zero":  {ride(swinging, at, at), 100, 10 * 100 * 40 / 2 / 3600.0, 10 * 50 * 20 / 2 / 3600.0},
+	} {
+		want := analyzed(t, counting(t), c.src).ChargeCheck
+		near(t, name+" coverage", want.Coverage, c.coverage)
+		near(t, name+" output", want.Output.Integrated, c.out)
+		near(t, name+" input", want.Input.Integrated, c.in)
+		for form, in := range layouts(interleaved(c.src)) {
+			if got := analyzed(t, counting(t), in).ChargeCheck; fmt.Sprintf("%+v", *got) != fmt.Sprintf("%+v", *want) {
+				t.Errorf("%s, %s:\n got %+v\nwant %+v", name, form, *got, *want)
+			}
+		}
+	}
+}
+
+func TestExtrapolationNamesItsSource(t *testing.T) {
+	at := epochsFrom(0, 600)
+	r := analyzed(t, counting(t), without(ride(hundred, at, at), 241, 419, voltage, current))
+	has(t, strings.Join(r.ChargeCheck.Reasons, " "), "extrapolated from the mean current")
+	has(t, strings.Join(r.Check.Reasons, " "), "extrapolated from the mean power")
+}
+
 func TestChargeCheckGapBound(t *testing.T) {
 	at := epochsFrom(0, 600)
 	c := analyzed(t, counting(t), without(ride(hundred, at, at), 241, 419, current)).ChargeCheck
