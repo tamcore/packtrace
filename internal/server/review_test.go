@@ -17,7 +17,7 @@ import (
 
 const (
 	reviewPath     = "/import"
-	unknownMapping = "unknown:skoda-enyaq-en@1"
+	unknownMapping = "unknown:skoda-enyaq-en@2"
 	group108       = "\n[8C.BMS] HV Battery cell voltage #108: 3.70 V"
 	saveAction     = "save"
 	cancelAction   = "cancel"
@@ -107,7 +107,8 @@ func TestConflictWithRememberedProfile(t *testing.T) {
 
 func TestDetectedPackConflictsWithEqualRememberedPack(t *testing.T) {
 	g := twoPacks()
-	g.Variants[1].CellGroups, g.Variants[1].TempSensors = new(96), new(24)
+	other := &g.Variants[len(g.Variants)-1]
+	other.CellGroups, other.TempSensors = new(96), new(24)
 	h, db := appWith(t, g)
 	c := login(t, h, testVIN)
 	check(t, h, prefer(c, "remember", otherProfile), 303)

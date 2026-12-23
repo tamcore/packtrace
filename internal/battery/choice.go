@@ -100,8 +100,8 @@ type Registry struct {
 	Directions map[Ref][]Signal
 }
 
-// Shipped is the registry of this build. No recording has confirmed a current sign of its mappings yet.
-var Shipped = Registry{Mappings: mappings, Variants: variants, Default: defaultVariant}
+// Shipped is the registry of this build.
+var Shipped = Registry{Mappings: mappings, Variants: variants, Default: defaultVariant, Directions: directions}
 
 // Find looks up a variant by its "id@version" name.
 func (g Registry) Find(name string) (Variant, bool) {

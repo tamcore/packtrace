@@ -22,6 +22,7 @@ Open [localhost:8080](http://127.0.0.1:8080/). Try the synthetic identifier `TES
 | [Start](testdata/start.txt) and [end](testdata/end.txt) | One TXT per field, in order | 69 kWh out, 5 kWh returned, 64 kWh net |
 | [Continuous recording](testdata/drive.csv) | First field only | Same drive, 100% to 10%, estimated 71.1 kWh over a full displayed window |
 | [Drive, DC stop, drive](testdata/midtrip.csv) | First field only | Three intervals: 54 kWh discharge with a 77.1 kWh projection, 45.6 kWh recharge, 15.1 kWh discharge |
+| [DC charge](testdata/charge.csv) | First field only | 24 kWh and 60 Ah in, both currents shown as charging, both cross-checks consistent |
 | [Conflicting duplicates](testdata/duplicates.csv) | First field only | One ambiguous interval that needs confirmation before figures show |
 | [Contradictory charge channels](testdata/conflict.csv) | First field only | 7 kWh drive, a parked stretch and an unresolved 55.7 kWh drive that accepts dashboard readings |
 

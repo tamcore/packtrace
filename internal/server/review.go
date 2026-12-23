@@ -57,6 +57,9 @@ func (a appServer) pick(m battery.Match, want string) (battery.Profile, error) {
 			return a.profiles.Unidentified(ref)
 		}
 	}
+	if v, ok := a.profiles.Find(want); ok {
+		want = a.profiles.Newest(v.Ref).String() // the form can come from an older release
+	}
 	i := slices.IndexFunc(m.Fits, func(f battery.Fit) bool { return f.String() == want })
 	if i < 0 {
 		return battery.Profile{}, errors.New("the selected profile cannot read this export")

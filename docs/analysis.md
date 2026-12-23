@@ -46,8 +46,8 @@ The block **Test conditions** near the top of the page and the PDF shows under w
 | Capture time | The date and time in a TXT snapshot, exactly as written. The time zone is unknown, so Packtrace does not convert it. It is separate from the import time. A CSV recording states no date and has no such row |
 | Displayed, BMS and normalized charge | Each charge channel under its own name, also when they disagree. If the displayed charge is missing, the report says so and shows the others. No calculation uses them in its place |
 | Temperature range | The lowest and highest sensor and the number of sensors with a reading |
-| Pack current | The current at the reading with the sign of the export. Its direction, charging or discharging, appears only if it is [verified](profiles.md#verified-current-direction). This is not the case for the shipped mapping. The report rounds a current to 0.01 A. A rounded value of 0 A is "at rest" at that moment. It does not prove a rest before it |
-| Second current channel | A second channel of the export. Its sign is not verified, so its direction is unknown |
+| Pack current | The current at the reading with the sign of the export. Its direction, charging or discharging, appears only if it is [verified](profiles.md#verified-current-direction). A note then states the limit of the evidence: regeneration during a drive is not confirmed. The report rounds a current to 0.01 A. A rounded value of 0 A is "at rest" at that moment. It does not prove a rest before it |
+| Second current channel | A second channel of the export with the opposite sign. Its direction is verified since `skoda-enyaq-en@2`. No calculation uses it |
 | Highest and lowest cell voltage | The two limits that the vehicle reports, beside the limits that Packtrace calculates from the cell-group readings. A snapshot also states the difference. A recording does not, because its group readings can be minutes older than the limits of the vehicle and the report does not store the sample times |
 | Odometer | As reported by the vehicle |
 
@@ -55,9 +55,10 @@ Each row says who states the value: **reported by the vehicle**, **calculated by
 
 The report shows the value with the sign of the export and "direction unknown" in these cases:
 
-- No recording has verified the direction for this version of the signal mapping. This applies to `skoda-enyaq-en@1` and therefore to every report today, also if a user confirmed or selected the profile.
+- No recording has verified the direction for this version of the signal mapping. This applies to the second current channel of `skoda-enyaq-en@1`, also if a user confirmed or selected the profile.
+- The report was saved before the evidence existed. **Recalculate** applies the evidence.
 - The vehicle was imported as [unknown](import.md#unknown-vehicle), because evidence from another vehicle does not cover it.
-- The current flows against the energy or Ah counters of the same recording interval. See the [cross-check](#integrated-cross-check). Agreement with the counters does not verify the direction.
+- The current flows against the energy or Ah counters of the same recording interval. See the [cross-check](#integrated-cross-check). The second channel then has no direction either, because the convention is in doubt. Agreement with the counters does not verify the direction.
 
 In a recording, a current sample older than 5 s at the start or end of an interval counts as not available, because the load changes quickly. The other rows can hold older samples, because CSV channels are polled at different times.
 
@@ -121,9 +122,9 @@ If the [signal mapping](profiles.md) has pack current and both Ah counters, Pack
 
 - **Sampling** also includes the time from an Ah counter sample to the interval boundary, multiplied by the largest sampled current of the recording. Example: 25 s at 100 A add 25 ÷ 3600 × 100 = 0.694 Ah.
 - The result is `withheld` if an Ah counter resets or reverses, or if its last sample is more than 30 s older than an interval boundary. The interval itself stays usable, because its kWh counters are independent.
-- The result is `unavailable` if the recording has no reading of an Ah counter at an interval boundary, or no current.
+- The result is `unavailable` if one Ah counter has no reading at an interval boundary, or if there is no current.
 
-Without these signals in the mapping, reports do not mention this check. No shipped mapping has Ah counters, so no current report shows it. Only synthetic data with a synthetic mapping has verified it. There is no field evidence.
+If the mapping has no Ah counters or the recording contains no reading of them, the report does not mention this check. The shipped mapping has them since `skoda-enyaq-en@2`: `[8C.BMS] Total accumulated charge (Ah)` and `[8C.BMS] Total accumulated discharge (Ah)`. In a real recording of an external DC charge, the integrated current and the counter agreed within about one percent. No drive has been checked.
 
 ## Worked example
 
@@ -141,6 +142,7 @@ Without these signals in the mapping, reports do not mention this check. No ship
 
 Variants:
 
+- [charge.csv](../testdata/charge.csv) is a DC charge of 40 minutes at 400.0 V with a current that falls from 120 A to 60 A. The mean of 90 A gives 90 × ⅔ h = 60.00 Ah and 24.00 kWh of input. Both cross-checks are consistent.
 - [gaps.csv](../testdata/gaps.csv) drops voltage and current from 1800 s to 3660 s. Coverage is 4620 ÷ 6480 = 71.3 %. The integral still extrapolates to 72.000 kWh, but the gap adds 72 × 1860 ÷ 6480 = 20.667 kWh to the bound.
 - 10 mV voltage steps (400.00 V) lower the quantization to (½ × 0.01 × 100 + ½ × 0.1 × 400) × 1.8 h + 0.01 = 0.0469 kWh.
 - [reversed.csv](../testdata/reversed.csv) reports −100.0 A. The cross-check is withheld.

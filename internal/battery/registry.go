@@ -180,7 +180,7 @@ func validate(ms []Mapping, vs []Variant) error {
 		}
 		seen[v.Ref] = true
 	}
-	return nil
+	return checkVersions(vs)
 }
 
 var stableID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

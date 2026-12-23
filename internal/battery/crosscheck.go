@@ -138,7 +138,8 @@ func resolution(s string) float64 {
 // steps holds the resolutions of one pair of counters.
 type steps struct{ charge, discharge float64 }
 
-// gauges describes the counters of a recording. counts is false when the mapping cannot compare Ah.
+// gauges describes the counters of a recording. counts is false when the mapping cannot compare Ah or when the export
+// has no Ah counter.
 type gauges struct {
 	energy, charge steps
 	peak           float64 // A, the largest current sampled
@@ -146,9 +147,11 @@ type gauges struct {
 }
 
 func (r *recorder) gauges() gauges {
+	_, in := r.lsb[ChargedCharge]
+	_, out := r.lsb[DischargedCharge]
 	return gauges{energy: steps{r.lsb[ChargedEnergy], r.lsb[DischargedEnergy]},
 		charge: steps{r.lsb[ChargedCharge], r.lsb[DischargedCharge]}, peak: r.peak,
-		counts: r.cur.reads(PackCurrent, ChargedCharge, DischargedCharge)}
+		counts: (in || out) && r.cur.reads(PackCurrent, ChargedCharge, DischargedCharge)}
 }
 
 // Comparison sets one counter against integrated V·I in kWh or integrated current in Ah.
@@ -237,7 +240,7 @@ func (u run) chargeCheck(g gauges) *CrossCheck {
 		return &CrossCheck{Status: Withheld, Reasons: []string{
 			fmt.Sprintf("An Ah counter was sampled more than %.0f s before an end of this interval.", keySpread)}}
 	}
-	return u.charge.check(u.to-u.from, -u.change(DischargedCharge), u.change(ChargedCharge), lag/3600*g.peak,
+	return u.charge.check(u.to-u.from, 0-u.change(DischargedCharge), u.change(ChargedCharge), lag/3600*g.peak,
 		g.charge, currentSource)
 }
 

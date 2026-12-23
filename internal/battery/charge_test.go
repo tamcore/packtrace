@@ -13,7 +13,7 @@ const (
 	counterID               = "synthetic-counters"
 )
 
-// counters is a synthetic mapping with Ah counters. No shipped mapping has them.
+// counters adds Ah counters with synthetic labels to a mapping.
 func counters(base Mapping, sign Sign) Mapping {
 	in := Source{Signal: ChargedCharge, Labels: []string{chargedAh}, Units: []string{unitAh}, Sign: sign, Max: 1e6}
 	out := Source{Signal: DischargedCharge, Labels: []string{dischargedAh}, Units: []string{unitAh}, Sign: sign, Min: -1e6}

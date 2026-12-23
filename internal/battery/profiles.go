@@ -11,6 +11,8 @@ const (
 	current2   = current + " #2"
 	charged    = bms + "Total accumulated charge (kWh)"
 	discharged = bms + "Total accumulated discharge (kWh)"
+	ampsIn     = bms + "Total accumulated charge (Ah)"
+	ampsOut    = bms + "Total accumulated discharge (Ah)"
 	distance   = bms + "Odometer"
 	maximum    = "[19.Gate] Maximum energy content of the traction battery"
 	stored     = "[19.Gate] HV Battery energy content"
@@ -21,40 +23,59 @@ const (
 )
 
 // defaultVariant applies to imports of vehicles without a remembered profile.
-var defaultVariant = Ref{"skoda-enyaq-77", 1}
+var defaultVariant = Ref{enyaq, 2}
 
 // legacyVariant holds the only rules that existed before reports recorded a profile. Never change it.
-var legacyVariant = Ref{"skoda-enyaq-77", 1}
+var legacyVariant = Ref{enyaq, 1}
+
+const enyaq = "skoda-enyaq-77"
 
 const enyaqSheet = "Škoda Auto, Technical specifications ENYAQ iV, 28 March 2022, ENYAQ iV 80 and 80x: " +
 	"battery capacity brutto (netto) 82 (77) kWh. " +
 	"https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf"
 
-// The channel limits exceed the pack of the default variant, so that a larger pack causes a warning.
-var mappings = []Mapping{{Ref: Ref{"skoda-enyaq-en", 1}, Sources: []Source{
-	{Signal: SoCDisplay, Labels: []string{display}, Units: []string{unitPercent}, Max: 100},
-	{Signal: SoCBMS, Labels: []string{soc}, Units: []string{unitPercent}, Max: 100},
-	{Signal: SoCNormalized, Labels: []string{normal}, Units: []string{unitPercent}, Max: 100},
-	{Signal: PackVoltage, Labels: []string{voltage}, Units: []string{unitV}, Min: 150, Max: 500},
-	{Signal: PackCurrent, Labels: []string{current}, Units: []string{unitA}, Sign: Same, Min: -1500, Max: 1500},
-	{Signal: SecondCurrent, Labels: []string{current2}, Units: []string{unitA}, Sign: Unverified,
-		Min: -1500, Max: 1500},
-	{Signal: ChargedEnergy, Labels: []string{charged}, Units: []string{unitKWh}, Sign: Same, Max: 1e7},
-	{Signal: DischargedEnergy, Labels: []string{discharged}, Units: []string{unitKWh}, Sign: Same, Min: -1e7},
-	{Signal: MaxEnergy, Labels: []string{maximum}, Units: []string{unitWh}, Min: 1, Max: 100},
-	{Signal: StoredEnergy, Labels: []string{stored}, Units: []string{unitWh}, Max: 100},
-	{Signal: Odometer, Labels: []string{distance}, Units: []string{unitKm}, Max: 1e7},
-	{Signal: CellHigh, Labels: []string{high}, Units: []string{unitV}, Min: 1.5, Max: 5},
-	{Signal: CellLow, Labels: []string{low}, Units: []string{unitV}, Min: 1.5, Max: 5},
-	{Signal: CellVoltage, Labels: []string{cellPrefix}, Units: []string{unitV}, Min: 1.5, Max: 5,
-		Channels: maxChannels, Digits: 3},
-	{Signal: Temperature, Labels: []string{tempPrefix}, Units: []string{unitC}, Min: -60, Max: 100,
-		Channels: maxChannels},
-}}}
+var enyaqLabels, enyaqLabelsAh = Ref{"skoda-enyaq-en", 1}, Ref{"skoda-enyaq-en", 2}
 
-var variants = []Variant{{
-	Ref: defaultVariant, Make: "Škoda", Model: "Enyaq", Pack: "77 kWh", Mapping: Ref{"skoda-enyaq-en", 1},
-	CellGroups: new(96), TempSensors: new(24),
-	Capacities: []Capacity{{Value: 82, Unit: unitKWh, Kind: Gross, Source: enyaqSheet},
-		{Value: 77, Unit: unitKWh, Kind: Net, Source: enyaqSheet}},
-}}
+// Version 2 adds the Ah counters and the sign of the second current.
+var mappings = []Mapping{
+	{Ref: enyaqLabels, Sources: enyaqSources(Unverified)},
+	{Ref: enyaqLabelsAh, Sources: append(enyaqSources(Opposite),
+		Source{Signal: ChargedCharge, Labels: []string{ampsIn}, Units: []string{unitAh}, Sign: Same, Max: 1e7},
+		Source{Signal: DischargedCharge, Labels: []string{ampsOut}, Units: []string{unitAh}, Sign: Same, Min: -1e7})},
+}
+
+// directions rests on recordings of an external charge and of a discharge while parked, not of a drive.
+var directions = map[Ref][]Signal{enyaqLabels: {PackCurrent}, enyaqLabelsAh: {PackCurrent, SecondCurrent}}
+
+// enyaqSources has higher channel limits than the pack, so that a larger pack causes a warning.
+func enyaqSources(second Sign) []Source {
+	return []Source{
+		{Signal: SoCDisplay, Labels: []string{display}, Units: []string{unitPercent}, Max: 100},
+		{Signal: SoCBMS, Labels: []string{soc}, Units: []string{unitPercent}, Max: 100},
+		{Signal: SoCNormalized, Labels: []string{normal}, Units: []string{unitPercent}, Max: 100},
+		{Signal: PackVoltage, Labels: []string{voltage}, Units: []string{unitV}, Min: 150, Max: 500},
+		{Signal: PackCurrent, Labels: []string{current}, Units: []string{unitA}, Sign: Same, Min: -1500, Max: 1500},
+		{Signal: SecondCurrent, Labels: []string{current2}, Units: []string{unitA}, Sign: second,
+			Min: -1500, Max: 1500},
+		{Signal: ChargedEnergy, Labels: []string{charged}, Units: []string{unitKWh}, Sign: Same, Max: 1e7},
+		{Signal: DischargedEnergy, Labels: []string{discharged}, Units: []string{unitKWh}, Sign: Same, Min: -1e7},
+		{Signal: MaxEnergy, Labels: []string{maximum}, Units: []string{unitWh}, Min: 1, Max: 100},
+		{Signal: StoredEnergy, Labels: []string{stored}, Units: []string{unitWh}, Max: 100},
+		{Signal: Odometer, Labels: []string{distance}, Units: []string{unitKm}, Max: 1e7},
+		{Signal: CellHigh, Labels: []string{high}, Units: []string{unitV}, Min: 1.5, Max: 5},
+		{Signal: CellLow, Labels: []string{low}, Units: []string{unitV}, Min: 1.5, Max: 5},
+		{Signal: CellVoltage, Labels: []string{cellPrefix}, Units: []string{unitV}, Min: 1.5, Max: 5,
+			Channels: maxChannels, Digits: 3},
+		{Signal: Temperature, Labels: []string{tempPrefix}, Units: []string{unitC}, Min: -60, Max: 100,
+			Channels: maxChannels},
+	}
+}
+
+var variants = []Variant{enyaq77(1, enyaqLabels), enyaq77(2, enyaqLabelsAh)}
+
+func enyaq77(version int, mapping Ref) Variant {
+	return Variant{Ref: Ref{enyaq, version}, Make: "Škoda", Model: "Enyaq", Pack: "77 kWh", Mapping: mapping,
+		CellGroups: new(96), TempSensors: new(24),
+		Capacities: []Capacity{{Value: 82, Unit: unitKWh, Kind: Gross, Source: enyaqSheet},
+			{Value: 77, Unit: unitKWh, Kind: Net, Source: enyaqSheet}}}
+}
