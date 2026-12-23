@@ -102,5 +102,9 @@ func FuzzAnalyze(f *testing.F) {
 		if err == nil && (r.End.Cells.Count > 96 || r.End.Temps.Count > 24) {
 			t.Error("invalid channel count")
 		}
+		p, _ := standard()
+		if _, matchErr := gather(clean(s), []map[string]rule{p.rules}); err == nil && matchErr != nil {
+			t.Error("a readable export has no match", matchErr)
+		}
 	})
 }

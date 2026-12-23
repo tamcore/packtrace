@@ -29,6 +29,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 ## Documentation
 
 - [Vehicle compatibility and capture](docs/capture.md) covers signal requirements and recording steps
+- [Choose the vehicle profile](docs/import.md): automatic matching, review and unknown vehicles
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
 - [Measurement protocol](docs/protocol.md): repeatable capacity tests and energy terms
 - [Vehicle passwords](docs/passwords.md): enrollment, recovery, threat model and TLS boundary

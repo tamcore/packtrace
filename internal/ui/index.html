@@ -132,10 +132,10 @@ It is not compared with a new-pack capacity. See Validation and limits.{{end}}</
 <label>End snapshot <em>optional</em><input type="file" name="end" accept=".txt"></label>
 <label for="profile">Vehicle profile</label>
 <select id="profile" name="profile" aria-describedby="profile-hint">
-<option value="">Automatic, ask only if unclear</option>
-<option value="review">Show the matches and ask me</option>
+<option value="">Automatic</option>
+<option value="review">Show matches and ask</option>
 {{range .Variants}}<option value="{{.Ref}}">{{.Name}}</option>
-{{end}}<option value="unknown">Unknown vehicle, one snapshot only</option>
+{{end}}<option value="unknown">Unknown, one snapshot only</option>
 </select>
 <p class="hint" id="profile-hint">Packtrace compares the export with its profiles on this server. It never looks up the VIN.</p>
 <p class="hint">16 MiB total. Original files stay in this server’s database for recalculation until the operator removes them. Exports can contain GPS coordinates.</p>

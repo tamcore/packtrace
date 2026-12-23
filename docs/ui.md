@@ -22,7 +22,7 @@ The footer of every page links to the project repository and shows the version o
 
 ## Vehicle information
 
-The VIN identifies a history. It does not set the vehicle model or battery size. The history page shows which [profile](profiles.md#remembered-profile) applies to the next import. Check [export compatibility](capture.md#vehicle-compatibility) and [how to interpret the readings](analysis.md#reference-and-channel-limits).
+The VIN identifies a history. It does not set the vehicle model or battery size. The history page shows how the next import gets its [profile](import.md). Check [export compatibility](capture.md#vehicle-compatibility) and [how to interpret the readings](analysis.md#reference-and-channel-limits).
 
 ## PDF
 

@@ -189,3 +189,22 @@ func profileAfterUpgrade(t *testing.T, db *Store, a Vehicle, id string) {
 		t.Fatalf("marker %q", got)
 	}
 }
+
+func TestUnknownVehicleSurvivesBackup(t *testing.T) {
+	ctx := t.Context()
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	p, err := battery.Shipped.Unidentified(assumed(t).Mapping)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, raw := snapshot(t)
+	id, err := db.Save(ctx, a, time.Now(), r, p, raw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Backup(ctx, filepath.Join(t.TempDir(), "backup.db")); err != nil {
+		t.Fatal(err)
+	}
+	wantProfile(t, db, a, id, p)
+}
