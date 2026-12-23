@@ -1,7 +1,5 @@
 package battery
 
-import "maps"
-
 // edges discloses changes before the first and after the last complete epoch, so all intervals add up to the raw file.
 func (r *recorder) edges() {
 	if lead, ok := r.lead(); ok {
@@ -14,16 +12,16 @@ func (r *recorder) edges() {
 
 func (r *recorder) lead() (run, bool) {
 	first := r.runs[0]
-	values, changed := maps.Clone(first.start.values), false
+	start, changed := first.start.clone(), false
 	for i, k := range keySignals {
-		changed = changed || values[k] != r.origin[i]
-		values[k] = r.origin[i]
+		changed = changed || start.values[k] != r.origin[i]
+		start.values[k] = r.origin[i]
 	}
-	return edge(readings{values: values, bad: first.start.bad}, first.start, r.originAt, first.from, 0), changed
+	return edge(start, first.start, r.originAt, first.from, 0), changed
 }
 
 func (r *recorder) tail() (run, bool) {
-	start, end := r.snapshot(), readings{values: maps.Clone(r.cur.values), bad: r.cur.bad}
+	start, end := r.snapshot(), r.cur.clone()
 	changed := r.flags != 0 || start.bad != end.bad
 	for _, k := range keySignals {
 		changed = changed || start.values[k] != end.values[k]

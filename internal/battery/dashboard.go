@@ -20,7 +20,7 @@ type Manual struct {
 
 // unresolved measures counters for a pair whose charge channels disagree. It picks no charge channel.
 func unresolved(a, b readings) (Report, error) {
-	if err := ordered(a, b, charged, discharged); err != nil {
+	if err := ordered(a, b, ChargedEnergy, DischargedEnergy); err != nil {
 		return Report{}, err
 	}
 	r, err := measured(a, b)

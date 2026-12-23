@@ -177,3 +177,25 @@ func TestPDFValidation(t *testing.T) {
 		t.Error("channel provenance missing")
 	}
 }
+
+func TestPDFLargerPackWarning(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/rounded.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := battery.Analyze([]string{string(raw) + "\n[8C.BMS] HV Battery cell voltage #108: 4.90 V" +
+		"\n[8C.BMS] HV Battery temp point 1: 20 ℃\n[8C.BMS] HV Battery temp point 25: 90 ℃"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := render(t, r)
+	for _, want := range []string{"expects 96 cell groups. The export has 1 more, up to number 108",
+		"expects 24 temperature sensors. The export has 1 more, up to number 25"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(s, "4.900") || strings.Contains(s, "90.00") {
+		t.Error("extra channel shown as a reading")
+	}
+}

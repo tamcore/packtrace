@@ -3,6 +3,7 @@ package battery
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -18,11 +19,22 @@ type Grid struct {
 
 func (g Grid) Span() float64 { return g.Max - g.Min }
 
-func (s readings) grid(prefix string, count int) Grid {
-	g := Grid{Values: make([]float64, count), Present: make([]bool, count)}
-	for k, v := range s.values {
-		i := channel(k, prefix, count) - 1
-		if i < 0 {
+// grid has one place per declared channel. Only an unknown count follows the highest channel read.
+func (s readings) grid(base Signal, declared *int) Grid {
+	size := 0
+	if declared != nil {
+		size = *declared
+	} else {
+		for k := range s.values {
+			if k > base && k <= base+maxChannels {
+				size = max(size, int(k-base))
+			}
+		}
+	}
+	g := Grid{Values: make([]float64, size), Present: make([]bool, size)}
+	for i := range size {
+		v, ok := s.values[base+Signal(i+1)]
+		if !ok {
 			continue
 		}
 		if g.Count == 0 {
@@ -44,12 +56,12 @@ type Point struct {
 
 func (s readings) point() Point {
 	p := Point{
-		Cells: s.grid(cellPrefix, 96), Temps: s.grid(tempPrefix, 24),
-		Display: s.field(display, "%.1f", 1), Voltage: s.field(voltage, "%.2f", 1),
-		Maximum: s.field(maximum, "%.2f", 0.001), Stored: s.field(stored, "%.2f", 0.001),
-		Distance: s.field(distance, "%.0f", 1), Charge: s.field(charged, "%.2f", 1),
-		Discharge: s.field(discharged, "%.2f", 1), Bad: s.bad, Conflict: s.conflict(),
-		SoC: Channels{s.field(display, "%.1f", 1), s.field(soc, "%.1f", 1), s.field(normal, "%.1f", 1)},
+		Cells: s.grid(CellVoltage, s.cells), Temps: s.grid(Temperature, s.temps),
+		Display: s.field(SoCDisplay, "%.1f"), Voltage: s.field(PackVoltage, "%.2f"),
+		Maximum: s.field(MaxEnergy, "%.2f"), Stored: s.field(StoredEnergy, "%.2f"),
+		Distance: s.field(Odometer, "%.0f"), Charge: s.field(ChargedEnergy, "%.2f"),
+		Discharge: s.field(DischargedEnergy, "%.2f"), Bad: s.bad, Conflict: s.conflict(),
+		SoC: Channels{s.field(SoCDisplay, "%.1f"), s.field(SoCBMS, "%.1f"), s.field(SoCNormalized, "%.1f")},
 	}
 	if p.Conflict {
 		p.Display = ""
@@ -60,8 +72,8 @@ func (s readings) point() Point {
 			p.Coarse = false
 		}
 	}
-	hi, h := s.values[high]
-	lo, l := s.values[low]
+	hi, h := s.values[CellHigh]
+	lo, l := s.values[CellLow]
 	p.Mismatch = p.Cells.Count > 0 && ((h && math.Abs(hi-p.Cells.Max) > 0.011) || (l && math.Abs(lo-p.Cells.Min) > 0.011))
 	return p
 }
@@ -79,6 +91,7 @@ type Report struct {
 	Unresolved        bool        `json:",omitempty"`
 	Check             *CrossCheck `json:",omitempty"`
 	Manual            *Manual     `json:",omitempty"`
+	Excess            []string    `json:",omitempty"`
 }
 
 func (r Report) Warnings() []string {
@@ -87,10 +100,11 @@ func (r Report) Warnings() []string {
 	if p.Bad || (r.Start != nil && r.Start.Bad) {
 		w = append(w, "Some readings failed range or unit checks and were excluded.")
 	}
+	w = append(w, r.Excess...)
 	if p.Conflict {
 		w = append(w, "Charge readings disagree. Check the dashboard before comparing scans.")
 	}
-	if p.Cells.Count > 0 && p.Cells.Count < 96 {
+	if p.Cells.Count > 0 && p.Cells.Count < len(p.Cells.Values) {
 		w = append(w, "The voltage grid has gaps. Its spread covers available groups only.")
 	}
 	if p.Coarse {
@@ -126,6 +140,14 @@ func (r Report) intervalWarnings() []string {
 
 // Analyze accepts one snapshot, two ordered snapshots or one single-session CSV.
 func Analyze(files []string) (Report, error) {
+	p, err := standard()
+	if err != nil {
+		return Report{}, err
+	}
+	return analyze(files, p)
+}
+
+func analyze(files []string, p *profile) (Report, error) {
 	if len(files) < 1 || len(files) > 2 {
 		return Report{}, errors.New("select one export or two ordered snapshots")
 	}
@@ -138,33 +160,58 @@ func Analyze(files []string) (Report, error) {
 		if len(files) != 1 {
 			return Report{}, errors.New("upload one CSV at a time")
 		}
-		return recording(files[0])
+		return recording(files[0], p)
 	}
-	first, err := snapshot(files[0])
+	first, err := snapshot(files[0], p)
 	if err != nil {
 		return Report{}, err
 	}
 	if len(files) == 1 {
-		return Report{Kind: "Snapshot", End: first.point()}, nil
+		return Report{Kind: "Snapshot", End: first.point(), Excess: excess(first)}, nil
 	}
-	last, err := snapshot(files[1])
+	last, err := snapshot(files[1], p)
 	if err != nil {
 		return Report{}, err
 	}
+	between := interval
 	if first.conflict() || last.conflict() {
-		return unresolved(first, last)
+		between = unresolved
 	}
-	return interval(first, last)
+	r, err := between(first, last)
+	r.Excess = excess(first, last)
+	return r, err
+}
+
+// excess describes the channels of all files that do not fit the declared counts.
+func excess(files ...readings) []string {
+	found := map[Signal]bool{}
+	for _, f := range files {
+		maps.Copy(found, f.excess)
+	}
+	var out []string
+	for _, n := range files[0].spans() {
+		more, highest := 0, Signal(0)
+		for k := range found {
+			if k > n.base && k <= n.base+maxChannels {
+				more, highest = more+1, max(highest, k-n.base)
+			}
+		}
+		if more > 0 {
+			out = append(out, fmt.Sprintf("The profile expects %d %s. The export has %d more, up to number %d. "+
+				"They are excluded.", *n.count, n.name, more, highest))
+		}
+	}
+	return out
 }
 
 func endpoints(a, b readings) error {
 	if a.conflict() || b.conflict() {
 		return errors.New("conflicting charge readings prevent a reliable comparison")
 	}
-	return ordered(a, b, charged, discharged, display)
+	return ordered(a, b, ChargedEnergy, DischargedEnergy, SoCDisplay)
 }
 
-func ordered(a, b readings, keys ...string) error {
+func ordered(a, b readings, keys ...Signal) error {
 	if !a.stamp.IsZero() && !b.stamp.IsZero() && !a.stamp.Before(b.stamp) {
 		return errors.New("choose start and end snapshots in chronological order")
 	}
@@ -175,8 +222,8 @@ func ordered(a, b readings, keys ...string) error {
 			return errors.New("both endpoints need displayed charge and both signed kWh counters")
 		}
 	}
-	da, x := a.values[distance]
-	db, y := b.values[distance]
+	da, x := a.values[Odometer]
+	db, y := b.values[Odometer]
 	if x && y && da > db {
 		return errors.New("odometer moved backwards")
 	}
@@ -191,7 +238,7 @@ func interval(a, b readings) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	r.Kind, r.Projected, err = window(r.Drawn, r.Returned, a.values[display]-b.values[display])
+	r.Kind, r.Projected, err = window(r.Drawn, r.Returned, a.values[SoCDisplay]-b.values[SoCDisplay])
 	if err != nil {
 		return Report{}, err
 	}
@@ -202,7 +249,8 @@ func interval(a, b readings) (Report, error) {
 func measured(a, b readings) (Report, error) {
 	start := a.point()
 	r := Report{Start: &start, End: b.point(),
-		Drawn: a.values[discharged] - b.values[discharged], Returned: b.values[charged] - a.values[charged]}
+		Drawn:    a.values[DischargedEnergy] - b.values[DischargedEnergy],
+		Returned: b.values[ChargedEnergy] - a.values[ChargedEnergy]}
 	if r.Drawn < 0 || r.Returned < 0 {
 		return Report{}, errors.New("cumulative counter reversed or reset")
 	}
