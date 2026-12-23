@@ -1,6 +1,7 @@
 package battery
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -11,6 +12,57 @@ func near(t *testing.T, name string, got, want float64) {
 	if math.Abs(got-want) > 1e-9 {
 		t.Errorf("%s = %.6f, want %.6f", name, got, want)
 	}
+}
+
+func TestZeroCrossingSplitsStep(t *testing.T) {
+	for name, c := range map[string]struct{ p1, out, in, at float64 }{
+		"symmetric":  {-40, 40 * 30 / 2 / 3600.0, 40 * 30 / 2 / 3600.0, 30},
+		"asymmetric": {-20, 40 * 40 / 2 / 3600.0, 20 * 20 / 2 / 3600.0, 40},
+	} {
+		var m meter
+		m.sample(0, 40, 0.01)
+		m.sample(60, c.p1, 0.01)
+		near(t, name+" out", m.acc.out.energy, c.out)
+		near(t, name+" in", m.acc.in.energy, c.in)
+		// The whole step's sampling and quantization bounds are shared by time on each side of zero.
+		spread, quant := math.Abs(c.p1-40)/2/60, 0.01/60
+		near(t, name+" out spread", m.acc.out.spread, spread*c.at/60)
+		near(t, name+" in spread", m.acc.in.spread, spread*(60-c.at)/60)
+		near(t, name+" quant", m.acc.out.quant+m.acc.in.quant, quant)
+		near(t, name+" time", m.acc.time, 60)
+	}
+}
+
+// alternating builds a drive whose current swings between +100 A and −50 A at 400 V every 60 s.
+func alternating(steps int) string {
+	var b strings.Builder
+	b.WriteString("SECONDS;PID;VALUE;UNITS\n")
+	out, in := 40*40/2/3600.0, 20*20/2/3600.0
+	for k := 0; k <= steps; k++ {
+		at, amps := k*60, 100.0
+		if k%2 == 1 {
+			amps = -50
+		}
+		fmt.Fprintf(&b, "%d;%s;%.1f;%%\n", at, display, 50-10*float64(k)/float64(steps))
+		fmt.Fprintf(&b, "%d;%s;%.4f;kWh\n", at, charged, 500+in*float64(k))
+		fmt.Fprintf(&b, "%d;%s;%.4f;kWh\n", at, discharged, -1000-out*float64(k))
+		fmt.Fprintf(&b, "%d;%s;%d;km\n", at, distance, 10000+k)
+		fmt.Fprintf(&b, "%d;%s;400.0;V\n%d;%s;%.1f;A\n", at, voltage, at, current, amps)
+	}
+	return b.String()
+}
+
+func TestCounterMatchedCrossings(t *testing.T) {
+	r, err := Analyze([]string{alternating(60)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := r.Check
+	if c == nil || c.Status != Consistent {
+		t.Fatalf("%+v", c)
+	}
+	near(t, "output", c.Output.Integrated, 60*40*40/2/3600.0)
+	near(t, "input", c.Input.Integrated, 60*20*20/2/3600.0)
 }
 
 func checked(t *testing.T, name string) *CrossCheck {

@@ -43,17 +43,33 @@ type meter struct {
 
 func (m *meter) sample(t, power, rate float64) {
 	if m.valid && t > m.at && t-m.at <= stepLimit {
-		h := (t - m.at) / 3600
-		avg := (power + m.power) / 2
-		f := flow{math.Abs(avg) * h, math.Abs(power-m.power) / 2 * h, (rate + m.rate) / 2 * h}
-		if avg >= 0 {
+		m.add((t-m.at)/3600, m.power, power, (rate+m.rate)/2)
+		m.acc.time += t - m.at
+	}
+	m.at, m.power, m.rate, m.valid = t, power, rate, true
+}
+
+// add integrates one linear step of h hours. A sign change splits it at zero, and each side
+// takes its share of the step's sampling and quantization bounds by time.
+func (m *meter) add(h, p0, p1, rate float64) {
+	spread, quant := math.Abs(p1-p0)/2*h, rate*h
+	if p0*p1 >= 0 {
+		f := flow{math.Abs(p0+p1) / 2 * h, spread, quant}
+		if p0+p1 >= 0 {
 			m.acc.out = m.acc.out.plus(f)
 		} else {
 			m.acc.in = m.acc.in.plus(f)
 		}
-		m.acc.time += t - m.at
+		return
 	}
-	m.at, m.power, m.rate, m.valid = t, power, rate, true
+	x := p0 / (p0 - p1)
+	first := flow{math.Abs(p0) / 2 * h * x, spread * x, quant * x}
+	second := flow{math.Abs(p1) / 2 * h * (1 - x), spread * (1 - x), quant * (1 - x)}
+	if p0 > 0 {
+		m.acc.out, m.acc.in = m.acc.out.plus(first), m.acc.in.plus(second)
+	} else {
+		m.acc.in, m.acc.out = m.acc.in.plus(first), m.acc.out.plus(second)
+	}
 }
 
 // resolution infers the reporting step of a decimal value from its written places.
