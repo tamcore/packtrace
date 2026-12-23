@@ -14,21 +14,22 @@ helm install packtrace oci://ghcr.io/tamcore/charts/packtrace --version X.Y.Z \
 kubectl -n packtrace port-forward svc/packtrace 8080:8080
 ```
 
-For a private GHCR package, create a pull secret and set `imagePullSecrets[0].name`. The chart in this repository has version `0.0.0-dev` and uses the `latest` image. Set `image.tag` or `image.digest` when you install from source.
+For private GHCR packages, run `helm registry login ghcr.io` before the install, then create a pull secret and set `imagePullSecrets[0].name`. The chart in this repository has version `0.0.0-dev` and uses the `latest` image. Set `image.tag` or `image.digest` when you install from source.
 
 | Value | Default | Notes |
 | --- | --- | --- |
-| `replicaCount` | `1` | SQLite allows one writer. The schema refuses other values. |
+| `replicaCount` | `1` | SQLite allows one writer. The schema refuses other values. It cannot stop `kubectl scale` or an autoscaler. Do not scale the Deployment. |
 | `image.tag`, `image.digest` | appVersion, empty | A digest takes precedence over the tag. |
 | `imagePullSecrets` | `[]` | List of `{name: ...}`. |
-| `persistence.existingClaim` | empty | Reuse a claim. When empty, the chart creates a 1Gi ReadWriteOnce claim. |
+| `persistence.existingClaim` | empty | Reuse a claim. When empty, the chart creates a 1Gi claim. Never share a claim between releases. |
+| `persistence.accessModes` | `[ReadWriteOnce]` | Only `ReadWriteOnce` and `ReadWriteOncePod` are allowed. `ReadWriteOncePod` also blocks a second pod on the same node, if the storage driver supports it. |
 | `persistence.storageClassName`, `size` | cluster default, `1Gi` | Avoid network filesystems for SQLite. Use encrypted storage. |
 | `resources` | 50m/64Mi requests, 256Mi limit | |
 | `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | |
 | `ingress.enabled` | `false` | See below. |
 | `httpRoute.enabled` | `false` | Gateway API route. Needs `httpRoute.parentRefs`. See below. |
 
-The pod runs as UID/GID 65532 with `runAsNonRoot`, all capabilities dropped, no privilege escalation, the RuntimeDefault seccomp profile and no service account token. `fsGroup: 65532` makes the volume writable. The app keeps its data in `/data/packtrace`, which it creates with mode 0700. The database files have mode 0600. If the pod cannot write the volume, it exits with `cannot open state directory` and stays in CrashLoopBackOff. The chart uses the Recreate strategy, so the old pod stops before the new pod opens the database. Helm keeps the created claim on `helm uninstall`. Delete it manually to remove the data.
+The pod runs as UID/GID 65532 with `runAsNonRoot`, all capabilities dropped, no privilege escalation, the RuntimeDefault seccomp profile and no service account token. The schema refuses values that weaken these settings, for example `privileged`, added capabilities, unknown security keys or a removed or `Unconfined` seccomp profile. `fsGroup: 65532` makes the volume writable. The app keeps its data in `/data/packtrace`, which it creates with mode 0700. The database files have mode 0600. If the pod cannot write the volume, it exits with `cannot open state directory` and stays in CrashLoopBackOff. The chart uses the Recreate strategy, so the old pod stops before the new pod opens the database. Helm keeps the created claim on `helm uninstall`. Delete it manually to remove the data.
 
 ## Authenticated TLS endpoint
 

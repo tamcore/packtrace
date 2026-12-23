@@ -38,3 +38,27 @@ tests:
   - it: refuses an enabled route without parents
     set: {httpRoute.enabled: true}
     asserts: [{failedTemplate: {errorPattern: "/httpRoute/parentRefs"}}]
+  - it: refuses a privileged container
+    set: {securityContext.privileged: true}
+    asserts: [{failedTemplate: {errorPattern: "privileged"}}]
+  - it: refuses added capabilities
+    set: {securityContext.capabilities.add: [SYS_ADMIN]}
+    asserts: [{failedTemplate: {errorPattern: "add"}}]
+  - it: refuses unknown pod security keys
+    set: {podSecurityContext.sysctls: [{name: net.ipv4.ip_forward, value: "1"}]}
+    asserts: [{failedTemplate: {errorPattern: "sysctls"}}]
+  - it: refuses a removed pod seccomp profile
+    set: {podSecurityContext.seccompProfile: null}
+    asserts: [{failedTemplate: {errorPattern: "seccompProfile"}}]
+  - it: refuses a removed container seccomp profile
+    set: {securityContext.seccompProfile: null}
+    asserts: [{failedTemplate: {errorPattern: "seccompProfile"}}]
+  - it: refuses an unconfined seccomp profile
+    set: {securityContext.seccompProfile.type: Unconfined}
+    asserts: [{failedTemplate: {errorPattern: "seccompProfile"}}]
+  - it: refuses a shared volume access mode
+    set: {persistence.accessModes: [ReadWriteMany]}
+    asserts: [{failedTemplate: {errorPattern: "/persistence/accessModes"}}]
+  - it: accepts ReadWriteOncePod
+    set: {persistence.accessModes: [ReadWriteOncePod]}
+    asserts: [{notFailedTemplate: {}}]

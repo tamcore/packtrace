@@ -5,6 +5,15 @@
   "required": ["replicaCount", "image", "podSecurityContext", "securityContext", "service", "persistence"],
   "definitions": {
     "id": { "type": "integer", "minimum": 1 },
+    "seccomp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["RuntimeDefault", "Localhost"] },
+        "localhostProfile": { "type": "string", "minLength": 1 }
+      }
+    },
     "probe": { "type": "object" }
   },
   "properties": {
@@ -37,17 +46,21 @@
     "podLabels": { "type": "object" },
     "podSecurityContext": {
       "type": "object",
-      "required": ["runAsNonRoot", "runAsUser", "runAsGroup", "fsGroup"],
+      "additionalProperties": false,
+      "required": ["runAsNonRoot", "runAsUser", "runAsGroup", "fsGroup", "seccompProfile"],
       "properties": {
         "runAsNonRoot": { "const": true },
         "runAsUser": { "$ref": "#/definitions/id" },
         "runAsGroup": { "$ref": "#/definitions/id" },
-        "fsGroup": { "$ref": "#/definitions/id" }
+        "fsGroup": { "$ref": "#/definitions/id" },
+        "fsGroupChangePolicy": { "enum": ["OnRootMismatch", "Always"] },
+        "seccompProfile": { "$ref": "#/definitions/seccomp" }
       }
     },
     "securityContext": {
       "type": "object",
-      "required": ["allowPrivilegeEscalation", "readOnlyRootFilesystem", "runAsNonRoot", "capabilities"],
+      "additionalProperties": false,
+      "required": ["allowPrivilegeEscalation", "readOnlyRootFilesystem", "runAsNonRoot", "capabilities", "seccompProfile"],
       "properties": {
         "allowPrivilegeEscalation": { "const": false },
         "readOnlyRootFilesystem": { "const": true },
@@ -56,9 +69,11 @@
         "runAsGroup": { "$ref": "#/definitions/id" },
         "capabilities": {
           "type": "object",
+          "additionalProperties": false,
           "required": ["drop"],
           "properties": { "drop": { "type": "array", "contains": { "const": "ALL" } } }
-        }
+        },
+        "seccompProfile": { "$ref": "#/definitions/seccomp" }
       }
     },
     "service": {
@@ -72,7 +87,11 @@
       "properties": {
         "existingClaim": { "type": "string" },
         "storageClassName": { "type": "string" },
-        "accessModes": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "accessModes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["ReadWriteOnce", "ReadWriteOncePod"] }
+        },
         "size": { "type": "string", "minLength": 1 },
         "annotations": { "type": "object" }
       }
