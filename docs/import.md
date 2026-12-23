@@ -30,7 +30,7 @@ A variant is **possible** if its mapping reads at least one signal and the expor
 - **The profile name is a hint.** One name covers many models, and its text changes with app versions. A matching name alone never decides. A name that does not contain the model leads to a question, except for a remembered profile. Packtrace never derives a pack size from it.
 - **Detected is not proof.** Another pack can have the same labels, channel counts and name.
 
-A remembered profile is contradicted if it cannot read the export, if the export has more channels than its pack, or if the channel counts equal another variant and not the remembered one. This can mean that the pack was replaced or that the file belongs to another vehicle.
+A remembered profile is contradicted if it cannot read the export, if the export has more channels than its pack, if the channel counts equal another variant and not the remembered one, or if another variant is detected and the remembered one is not. This can mean that the pack was replaced or that the file belongs to another vehicle.
 
 ## Two snapshots
 
@@ -54,7 +54,7 @@ If the selected profile cannot analyze the files, the upload stays and you can s
 
 ## Unknown vehicle
 
-**Unknown** is for a vehicle without a profile. It works for one parked snapshot. The report shows the readings that a mapping accepts and stores that mapping, no variant and no capacity. It counts the channels in the export and names no expected number.
+**Unknown** is for a vehicle without a profile. It works for one parked snapshot. The report shows the readings that a mapping accepts and stores that mapping, no variant and no capacity. It counts the channels in the export and names no expected number. The PDF continues a large map on the next page.
 
 Matching labels do not prove that a value has the same meaning in another vehicle. Two snapshots and recordings give energy figures, and their signs and checks need a known vehicle. Packtrace refuses them with an unknown vehicle until [#35](https://github.com/tamcore/packtrace/issues/35) defines which figures are safe.
 

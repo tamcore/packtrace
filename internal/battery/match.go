@@ -203,9 +203,14 @@ func (g Registry) Decide(m Match, remembered *Ref) (Ref, Provenance, bool) {
 	return s.Ref, ByDefault, !others && s.Ref == g.Default
 }
 
-// contradicts ignores the connection profile name, because its text changes between versions of the app.
+// contradicts reports better evidence for another variant. A connection profile name alone is no contradiction,
+// because its text changes between versions of the app.
 func (m Match) contradicts(want Ref) bool {
 	i := slices.IndexFunc(m.Fits, func(f Fit) bool { return f.Ref == want })
-	return i < 0 || m.Fits[i].Beyond ||
-		!m.Fits[i].exact && slices.ContainsFunc(m.Fits, func(f Fit) bool { return f.exact })
+	if i < 0 {
+		return true
+	}
+	f := m.Fits[i]
+	return f.Beyond || !f.exact && slices.ContainsFunc(m.Fits, func(o Fit) bool { return o.exact }) ||
+		!f.detected() && slices.ContainsFunc(m.Fits, Fit.detected)
 }

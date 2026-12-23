@@ -95,6 +95,25 @@ func TestTwoEqualPacksTie(t *testing.T) {
 	}
 }
 
+func TestDetectedVariantBeatsRememberedOne(t *testing.T) {
+	g := packs()
+	g.Variants[1].CellGroups = new(4)
+	b := &Ref{packB, 1}
+	for name, c := range map[string]struct {
+		src  string
+		want bool
+	}{
+		"counts and name point to the other pack": {scan(namedA, 4), false},
+		"counts and name agree":                   {scan(packB, 4), true},
+		"name alone":                              {scan(namedA, 0), true},
+		"counts alone":                            {scan("", 4), true},
+	} {
+		if ref, how, ok := g.Decide(matched(t, g, c.src), b); ok != c.want || ok && (ref != *b || how != Confirmed) {
+			t.Errorf("%s: %v %v %v", name, ref, how, ok)
+		}
+	}
+}
+
 func TestShippedVariantMatch(t *testing.T) {
 	full := sample(t, "snapshot.txt")
 	for name, c := range map[string]struct {

@@ -103,6 +103,28 @@ func TestConflictWithRememberedProfile(t *testing.T) {
 	contains(t, page(t, h, c, "/"), "Clear remembered profile", defaultProfile)
 }
 
+func TestDetectedPackConflictsWithEqualRememberedPack(t *testing.T) {
+	g := twoPacks()
+	g.Variants[1].CellGroups, g.Variants[1].TempSensors = new(96), new(24)
+	h, db := appWith(t, g)
+	c := login(t, h, testVIN)
+	check(t, h, prefer(c, "remember", otherProfile), 303)
+	id := asked(t, h, c, fixture(t, "snapshot.txt"))
+	contains(t, page(t, h, c, reviewPath), "Suggested", "Remembered")
+	if len(reports(t, db, testVIN)) != 0 {
+		t.Fatal("stored a report before the confirmation")
+	}
+	path := check(t, h, answer(c, id, saveAction, defaultProfile), 303).Header().Get("Location")
+	e, _ := entry(t, db, path)
+	if e.Profile.Variant.String() != defaultProfile || e.Profile.Provenance != battery.Confirmed {
+		t.Fatalf("%+v", e.Profile)
+	}
+	v, _ := store.VehicleFor(testVIN)
+	if ref, err := db.Preference(t.Context(), v); err != nil || ref == nil || ref.String() != otherProfile {
+		t.Fatal("the import changed the preference", ref, err)
+	}
+}
+
 func TestChooseBeforeUpload(t *testing.T) {
 	h, db := appWith(t, twoPacks())
 	c := login(t, h, testVIN)
