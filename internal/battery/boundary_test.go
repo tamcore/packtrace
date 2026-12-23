@@ -144,7 +144,7 @@ func TestBoundarySplitConservesEnergy(t *testing.T) {
 	}
 	moving := func(t int) bool { return t < 900 || t >= 1800 }
 	epochs := epochsFrom(15, 2400)
-	rec, err := record(trace(2400, 30, watts, epochs, moving))
+	rec, err := record(trace(2400, 30, watts, epochs, moving), defaults(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestNoRunExceedsItsSpan(t *testing.T) {
 		sources = append(sources, sample(t, name))
 	}
 	for i, src := range sources {
-		rec, err := record(src)
+		rec, err := record(src, defaults(t))
 		if err != nil {
 			t.Fatal(i, err)
 		}

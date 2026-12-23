@@ -20,7 +20,7 @@ const (
 )
 
 // keySignals form one epoch once each has a fresh sample.
-var keySignals = [...]string{display, charged, discharged}
+var keySignals = [...]Signal{SoCDisplay, ChargedEnergy, DischargedEnergy}
 
 const allKeys = 1<<len(keySignals) - 1
 
@@ -43,7 +43,8 @@ type mark struct {
 // recorder keeps only the latest values, one epoch copy and run boundaries.
 type recorder struct {
 	cur, prev readings
-	stamps    map[string]float64
+	stamps    map[Signal]float64
+	names     map[Signal]string
 	keyAt     [len(keySignals)]float64
 	origin    [len(keySignals)]float64
 	originAt  float64
@@ -57,7 +58,7 @@ type recorder struct {
 	runs      []run
 	meter     meter
 	cuts      []cut
-	lsb       map[string]float64
+	lsb       map[Signal]float64
 }
 
 func longForm(src, header string) (*csv.Reader, error) {
@@ -78,23 +79,23 @@ func longForm(src, header string) (*csv.Reader, error) {
 	return reader, nil
 }
 
-func recording(src string) (Report, error) {
-	rec, err := record(src)
+func recording(src string, p *profile) (Report, error) {
+	rec, err := record(src, p)
 	if err != nil {
 		return Report{}, err
 	}
-	return summarize(rec.runs, steps{rec.lsb[charged], rec.lsb[discharged]})
+	return summarize(rec.runs, steps{rec.lsb[ChargedEnergy], rec.lsb[DischargedEnergy]})
 }
 
 // record streams a long-form CSV into runs. It keeps only the latest values and run boundaries.
-func record(src string) (*recorder, error) {
+func record(src string, p *profile) (*recorder, error) {
 	header, _, _ := strings.Cut(src, "\n")
 	reader, err := longForm(src, header)
 	if err != nil {
 		return nil, err
 	}
-	rec := &recorder{cur: fresh(), prev: fresh(), stamps: map[string]float64{}, lastMove: math.Inf(-1),
-		originAt: math.Inf(1), lsb: map[string]float64{}}
+	rec := &recorder{cur: fresh(p), prev: fresh(p), stamps: map[Signal]float64{}, names: map[Signal]string{},
+		lastMove: math.Inf(-1), originAt: math.Inf(1), lsb: map[Signal]float64{}}
 	for {
 		row, err := reader.Read()
 		if err == io.EOF {
@@ -114,10 +115,12 @@ func record(src string) (*recorder, error) {
 }
 
 func (r *recorder) ingest(row []string) error {
-	key := strings.Join(strings.Fields(row[1]), " ")
-	if _, ok := spec(key); !ok {
+	name := squash(row[1])
+	rule, ok := r.cur.rules[name]
+	if !ok {
 		return nil
 	}
+	key := rule.signal
 	when, valid := decimal(row[0])
 	if !valid || when < r.group {
 		return errors.New("expected increasing elapsed seconds")
@@ -131,7 +134,7 @@ func (r *recorder) ingest(row []string) error {
 		}
 		r.group = when
 	}
-	v, valid := decode(key, row[2], row[3])
+	v, valid := rule.decode(row[2], row[3])
 	if !valid {
 		if slices.Contains(keySignals[:], key) {
 			return errors.New("invalid charge or counter reading")
@@ -139,13 +142,17 @@ func (r *recorder) ingest(row []string) error {
 		r.cur.bad = true
 		return nil
 	}
-	r.note(key, row[2])
+	if old, seen := r.names[key]; seen && old != name {
+		return errors.New("two source names for one signal. Export only one of them")
+	}
+	r.names[key] = name
+	r.note(key, resolution(row[2])*units[unitName(row[3])].scale)
 	r.store(key, when, v)
 	return nil
 }
 
 // store keeps the first of two samples with the same timestamp and flags a disagreement.
-func (r *recorder) store(key string, when, v float64) {
+func (r *recorder) store(key Signal, when, v float64) {
 	t, seen := r.stamps[key]
 	if seen && t == when {
 		if r.cur.values[key] != v {
@@ -170,11 +177,12 @@ func (r *recorder) store(key string, when, v float64) {
 
 func (r *recorder) mark() mark {
 	v := r.cur.values
-	odo, ok := v[distance]
+	odo, ok := v[Odometer]
 	if slices.Max(r.keyAt[:])-slices.Min(r.keyAt[:]) > keySpread {
 		r.flags |= flagStale
 	}
-	return mark{at: r.group, soc: v[display], charge: v[charged], discharge: v[discharged], odo: odo, hasOdo: ok}
+	return mark{at: r.group, soc: v[SoCDisplay], charge: v[ChargedEnergy], discharge: v[DischargedEnergy],
+		odo: odo, hasOdo: ok}
 }
 
 func (r *recorder) flush() error {
@@ -200,7 +208,7 @@ func (r *recorder) flush() error {
 }
 
 func (r *recorder) snapshot() readings {
-	return readings{values: maps.Clone(r.prev.values), bad: r.prev.bad}
+	return r.prev.clone()
 }
 
 func (r *recorder) step(m mark) error {
@@ -232,28 +240,28 @@ func (r *recorder) step(m mark) error {
 }
 
 // note keeps the finest step written for the channels that bound the cross-check.
-func (r *recorder) note(key, raw string) {
-	if key != voltage && key != current && key != charged && key != discharged {
+func (r *recorder) note(key Signal, step float64) {
+	if key != PackVoltage && key != PackCurrent && key != ChargedEnergy && key != DischargedEnergy {
 		return
 	}
-	if old, ok := r.lsb[key]; !ok || resolution(raw) < old {
-		r.lsb[key] = resolution(raw)
+	if old, ok := r.lsb[key]; !ok || step < old {
+		r.lsb[key] = step
 	}
 }
 
 // power returns pack power and its quantization bound in kW while voltage and current are both fresh.
 func (r *recorder) power() (float64, float64, bool) {
-	v, okV := r.cur.values[voltage]
-	i, okI := r.cur.values[current]
-	if !okV || !okI || r.group-r.stamps[voltage] > holdLimit || r.group-r.stamps[current] > holdLimit {
+	v, okV := r.cur.values[PackVoltage]
+	i, okI := r.cur.values[PackCurrent]
+	if !okV || !okI || r.group-r.stamps[PackVoltage] > holdLimit || r.group-r.stamps[PackCurrent] > holdLimit {
 		return 0, 0, false
 	}
-	return v * i / 1000, (r.lsb[voltage]*math.Abs(i) + r.lsb[current]*v) / 2000, true
+	return v * i / 1000, (r.lsb[PackVoltage]*math.Abs(i) + r.lsb[PackCurrent]*v) / 2000, true
 }
 
 // against reports a cumulative counter sample that moves opposite to its counting direction.
-func against(key string, prev, v float64) bool {
-	return key == charged && v < prev || key == discharged && v > prev
+func against(key Signal, prev, v float64) bool {
+	return key == ChargedEnergy && v < prev || key == DischargedEnergy && v > prev
 }
 
 func stepFlags(d delta, reversed bool) flags {

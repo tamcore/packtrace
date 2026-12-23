@@ -6,9 +6,9 @@
 
 ## Reference and channel limits
 
-Packtrace does not look up the original capacity from the VIN and has no capacity reference. Every report therefore shows **No benchmark** with the reason "No new-pack reference is stored for this vehicle", and never a percentage. A server-wide reference cannot match every vehicle on one instance, and a fixed value such as the earlier 77 kWh ratio gave wrong percentages for other packs. References per vehicle profile, with distinct gross, usable and nominal values and their source, are planned in [#33](https://github.com/tamcore/packtrace/issues/33). The gateway maximum and a drive projection are shown as they are. Neither is a certified state of health. The gateway does not document whether its maximum covers usable or gross energy.
+Packtrace does not look up the original capacity from the VIN and does not compare reports with a capacity reference. Every report therefore shows **No benchmark** with the reason "No new-pack reference is stored for this vehicle", and never a percentage. A server-wide reference cannot match every vehicle on one instance, and a fixed value such as the earlier 77 kWh ratio gave wrong percentages for other packs. References per vehicle profile, with distinct gross, usable and nominal values and their source, exist in the [profile registry](profiles.md), but reports do not use them until [#33](https://github.com/tamcore/packtrace/issues/33) stores a reference per vehicle. The gateway maximum and a drive projection are shown as they are. Neither is a certified state of health. The gateway does not document whether its maximum covers usable or gross energy.
 
-The current parser recognizes cell voltage channels 1–96 and temperature channels 1–24. The maps show channel numbers in order. A dash means no usable reading was available for that position. A vehicle may have fewer channels, and readings above these limits are ignored.
+The default [signal mapping](profiles.md) recognizes cell voltage channels 1–96 and temperature channels 1–24. The maps show channel numbers in order. A dash means no usable reading was available for that position. A vehicle may have fewer channels, and readings above these limits are ignored.
 
 These reports do not certify battery health, clear faults, establish a fleet benchmark or determine warranty eligibility.
 

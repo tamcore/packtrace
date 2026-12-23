@@ -95,7 +95,7 @@ func (u run) join(b run) run {
 	return u
 }
 
-func (u run) change(key string) float64 { return u.end.values[key] - u.start.values[key] }
+func (u run) change(key Signal) float64 { return u.end.values[key] - u.start.values[key] }
 
 func collapse(runs []run) []run {
 	out := make([]run, 0, len(runs))
@@ -114,11 +114,11 @@ func mergeable(m mode) bool { return m == modeDrive || m == modeCharge }
 // settle applies hysteresis: brief input joins the drive and short stops join a neighbour.
 func settle(runs []run) []run {
 	for i, u := range runs {
-		if u.mode != modeCharge || u.change(display) >= hysteresis {
+		if u.mode != modeCharge || u.change(SoCDisplay) >= hysteresis {
 			continue
 		}
 		runs[i].mode, runs[i].flags = modeDrive, u.flags|flagRegen
-		if !u.moved && u.change(charged)+u.change(discharged) >= briefInput {
+		if !u.moved && u.change(ChargedEnergy)+u.change(DischargedEnergy) >= briefInput {
 			runs[i].flags |= flagBrief
 		}
 	}
@@ -173,8 +173,8 @@ func direction(net float64) string {
 }
 
 func (u run) interval(q steps) Interval {
-	iv := Interval{From: u.from, To: u.to, Drawn: -u.change(discharged), Returned: u.change(charged),
-		SOCFrom: u.start.values[display], SOCTo: u.end.values[display], Coverage: 100 * u.covered / (u.to - u.from),
+	iv := Interval{From: u.from, To: u.to, Drawn: -u.change(DischargedEnergy), Returned: u.change(ChargedEnergy),
+		SOCFrom: u.start.values[SoCDisplay], SOCTo: u.end.values[SoCDisplay], Coverage: 100 * u.covered / (u.to - u.from),
 		Status: Excluded}
 	switch u.mode {
 	case modeGap:
