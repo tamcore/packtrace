@@ -178,8 +178,8 @@ func TestMidnight(t *testing.T) {
 		src string
 		at  float64
 	}{
-		"drive":        {sample(t, "constant.csv"), 3630},
-		"sample at 0h": {sample(t, "constant.csv"), 3600},
+		"drive":        {sample(t, constantFile), 3630},
+		"sample at 0h": {sample(t, constantFile), 3600},
 		"epoch split":  {sample(t, "async.csv"), 615},
 		"pause":        {pause, 900},
 	} {
@@ -263,7 +263,7 @@ func TestLayoutsAgreeOnExcess(t *testing.T) {
 
 // The drive ends 20 s before midnight, so a counted stray time would roll over or step back.
 func TestExcludedChannelKeepsClock(t *testing.T) {
-	drive := shift(sample(t, "constant.csv"), daySeconds-6500, false)
+	drive := shift(sample(t, constantFile), daySeconds-6500, false)
 	middle := strings.Index(drive, "\n86320;") + 1
 	if middle == 0 {
 		t.Fatal("no row near midnight")

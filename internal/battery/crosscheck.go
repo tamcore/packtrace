@@ -224,13 +224,16 @@ func (u run) chargeCheck(g gauges) *CrossCheck {
 		g.charge, currentSource)
 }
 
+// opposed reports that the current flows against the counters.
+func (c *CrossCheck) opposed() bool {
+	return c != nil && (c.Output.Counter-c.Input.Counter)*(c.Output.Integrated-c.Input.Integrated) < 0
+}
+
 func (c CrossCheck) verdict(src source) (string, []string) {
 	if c.Coverage < minCoverage {
 		return Withheld, []string{fmt.Sprintf("%s only %.0f%% of the interval.", src.covers, c.Coverage)}
 	}
-	counter := c.Output.Counter - c.Input.Counter
-	integrated := c.Output.Integrated - c.Input.Integrated
-	if counter*integrated < 0 {
+	if c.opposed() {
 		return Withheld, []string{"The current sign is opposite to the counters. " +
 			"The channel may use the other sign convention. Packtrace does not flip it."}
 	}

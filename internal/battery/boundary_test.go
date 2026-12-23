@@ -167,7 +167,7 @@ func TestBoundarySplitConservesEnergy(t *testing.T) {
 func TestNoRunExceedsItsSpan(t *testing.T) {
 	sources := make([]string, 0, 7)
 	sources = append(sources, alternating(60), trace(600, 60, steady, epochsFrom(30, 600), always))
-	for _, name := range []string{"constant.csv", "gaps.csv", "reversed.csv", "drive.csv", "midtrip.csv"} {
+	for _, name := range []string{constantFile, "gaps.csv", "reversed.csv", "drive.csv", "midtrip.csv"} {
 		sources = append(sources, sample(t, name))
 	}
 	for i, src := range sources {

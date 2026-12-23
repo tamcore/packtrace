@@ -48,7 +48,7 @@ func TestSelectConflictingInterval(t *testing.T) {
 
 // Before segments/4, a recording with only such an interval was rejected.
 func TestOnlyConflictingInterval(t *testing.T) {
-	r := analyzeShape(t, sample(t, "constant.csv")+fmt.Sprintf(bmsRow, 6480, 24))
+	r := analyzeShape(t, sample(t, constantFile)+fmt.Sprintf(bmsRow, 6480, 24))
 	if r.Algorithm != "segments/4" || fmt.Sprint(shape(r)) != onlyUnresolved || r.Selected != -1 ||
 		r.Start != nil || r.Projected != "" {
 		t.Fatalf("%+v", r)

@@ -80,7 +80,7 @@ func checked(t *testing.T, name string) *CrossCheck {
 
 // The worked example in docs/analysis.md: 400.0 V × 100.0 A for 6480 s sampled every 60 s.
 func TestConstantPowerWorkedExample(t *testing.T) {
-	r, err := Analyze([]string{sample(t, "constant.csv")})
+	r, err := Analyze([]string{sample(t, constantFile)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestNoCurrentChannel(t *testing.T) {
 }
 
 func TestCounterDisagreement(t *testing.T) {
-	src := strings.ReplaceAll(sample(t, "constant.csv"), "Current;100.0", "Current;90.0")
+	src := strings.ReplaceAll(sample(t, constantFile), "Current;100.0", "Current;90.0")
 	r, err := Analyze([]string{src})
 	if err != nil || r.Check.Status != Inconsistent {
 		t.Fatalf("%v %+v", err, r.Check)
@@ -156,7 +156,7 @@ func TestCounterDisagreement(t *testing.T) {
 }
 
 func TestVoltageResolution(t *testing.T) {
-	src := strings.ReplaceAll(sample(t, "constant.csv"), "voltage;400.0", "voltage;400.00")
+	src := strings.ReplaceAll(sample(t, constantFile), "voltage;400.0", "voltage;400.00")
 	r, err := Analyze([]string{src})
 	if err != nil {
 		t.Fatal(err)

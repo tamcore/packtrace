@@ -22,6 +22,7 @@ func (r *recorder) lead() (run, bool) {
 
 func (r *recorder) tail() (run, bool) {
 	start, end := r.snapshot(), r.cur.clone()
+	r.dropStale(end)
 	changed := r.flags&^flagChargeReset != 0 || start.bad != end.bad
 	for _, k := range keySignals {
 		changed = changed || start.values[k] != end.values[k]

@@ -15,7 +15,7 @@ func TestReportJSONCompatible(t *testing.T) {
 		old.Start.SoC != (Channels{}) {
 		t.Fatal(old, err)
 	}
-	r, _ := Analyze([]string{sample(t, "constant.csv")})
+	r, _ := Analyze([]string{sample(t, constantFile)})
 	b, err := json.Marshal(r)
 	if err != nil {
 		t.Fatal(err)

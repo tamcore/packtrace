@@ -68,15 +68,30 @@ func (p *page) summary(e store.Entry) {
 	second := "Projection assumes equal energy per displayed percentage point. It excludes any hidden reserve."
 	if e.Start == nil {
 		first = "Packtrace does not compare this report with a new-pack capacity. See Validation and limits."
-		second = "Displayed charge: " + metricText(e.End.Display, "%")
-		if !p.sanitized {
-			second = "Odometer: " + metricText(e.End.Distance, " km") + "     /     " + second
-		}
+		second = ""
 	}
 	p.y += 2
 	for _, s := range []string{first, second} {
-		p.y++
-		p.text("", 10, 5.5, s)
+		if s != "" {
+			p.y++
+			p.text("", 10, 5.5, s)
+		}
+	}
+}
+
+func (p *page) conditions(c battery.Conditions) {
+	lines := make([]string, 0, len(c.Rows)+len(c.Notes))
+	for _, r := range c.Rows {
+		lines = append(lines, r.Label+": "+r.Text+" ("+r.Origin+")")
+	}
+	lines = append(lines, c.Notes...)
+	total := 0
+	for _, s := range lines {
+		total += len(p.lines("", 9, width, s))
+	}
+	p.heading("Test conditions", statLead*float64(total))
+	for _, s := range lines {
+		p.text("", 9, statLead, s)
 	}
 }
 
@@ -134,6 +149,7 @@ func PDF(e store.Entry, sanitized bool) ([]byte, error) {
 	}
 	p.header(e)
 	p.summary(e)
+	p.conditions(e.Conditions(sanitized))
 	c, t := e.End.Cells, e.End.Temps
 	p.grid(e.End.CellSpread(), title{"Cell groups", "cell-group", c.Count,
 		fmt.Sprintf("%.3f to %.3f V    /    %.0f mV spread", c.Min, c.Max, 1000*c.Span())})

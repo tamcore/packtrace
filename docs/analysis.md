@@ -14,6 +14,32 @@ These reports do not certify battery health, clear faults, establish a fleet ben
 
 Every HTML report and every PDF list the same **Validation and limits**: the [stored profile](profiles.md#profile-stored-with-a-report) and its origin, the energy window, the charge channels at both ends, the integrated cross-check, recharge losses and the benchmark or its absence. Follow the [measurement protocol](protocol.md) for results that you want to compare.
 
+## Test conditions
+
+The block **Test conditions** near the top of the page and the PDF shows under which conditions the readings were taken. It lists only what the export contains. A missing value has no row and is never shown as zero. A report with a start and an end shows both, and says "not available" if one of them has no value.
+
+| Row | Meaning |
+| --- | --- |
+| Capture time | The date and time in a TXT snapshot, exactly as written. The time zone is unknown, so Packtrace does not convert it. It is separate from the import time. A CSV recording states no date and has no such row |
+| Displayed, BMS and normalized charge | Each charge channel under its own name, also when they disagree. If the displayed charge is missing, the report says so and shows the others. No calculation uses them in its place |
+| Temperature range | The lowest and highest sensor and the number of sensors with a reading |
+| Pack current | The current at the reading with the sign of the export. Its direction, charging or discharging, appears only if it is [verified](profiles.md#verified-current-direction). This is not the case for the shipped mapping. The report rounds a current to 0.01 A. A rounded value of 0 A is "at rest" at that moment. It does not prove a rest before it |
+| Second current channel | A second channel of the export. Its sign is not verified, so its direction is unknown |
+| Highest and lowest cell voltage | The two limits that the vehicle reports, beside the limits that Packtrace calculates from the cell-group readings. A snapshot also states the difference. A recording does not, because its group readings can be minutes older than the limits of the vehicle and the report does not store the sample times |
+| Odometer | As reported by the vehicle |
+
+Each row says who states the value: **reported by the vehicle**, **calculated by Packtrace** or, for the capture time, the export.
+
+The report shows the value with the sign of the export and "direction unknown" in these cases:
+
+- No recording has verified the direction for this version of the signal mapping. This applies to `skoda-enyaq-en@1` and therefore to every report today, also if a user confirmed or selected the profile.
+- The vehicle was imported as [unknown](import.md#unknown-vehicle), because evidence from another vehicle does not cover it.
+- The current flows against the energy or Ah counters of the same recording interval. See the [cross-check](#integrated-cross-check). Agreement with the counters does not verify the direction.
+
+In a recording, a current sample older than 5 s at the start or end of an interval counts as not available, because the load changes quickly. The other rows can hold older samples, because CSV channels are polled at different times.
+
+Reports from before this block show the values they have and a note. They did not store the capture time, the currents and the cell limits of the vehicle. The stored analysis stays unchanged. **Recalculate** shows all rows if the original files are still stored.
+
 ## Cell-group and temperature spread
 
 Above each map, HTML and PDF name the lowest and the highest channel, the average and both deviations. All tied channels are named. More than five are counted first and listed as ranges, for example "12 groups at 3.780 V, 8 mV below the average: 1–7, 9, 11–14". The average covers only channels with a reading, inside the declared count of the profile. A missing channel never counts as zero, and the report states how many positions have no reading. If the profile declares no count, the report states only the number of channels in the export.
@@ -55,7 +81,7 @@ An interval of a recording gets the status **unresolved** when the last values o
 
 ## Integrated cross-check
 
-For a recording with `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current`, Packtrace integrates pack power P = V × I with the trapezoid rule. Positive current leaves the pack. It joins two power samples only if they are at most 60 s apart and voltage and current are each at most 5 s old. Output (P > 0) and input (P < 0) are integrated and compared separately with the discharge and charge counters, so regeneration never hides a difference. A step whose power changes sign is split at the zero crossing. Each part goes to its own direction, and the two parts share the step's sampling and quantization bounds by time. A ramp from +40 to −40 kW over 60 s therefore counts 0.1667 kWh output and 0.1667 kWh input. An interval boundary inside a step splits it the same way. The power at the boundary is interpolated linearly, and each part goes to its own interval. Time that two power samples do not bracket, for example before the first sample of a recording, counts as a gap and lowers the coverage. Coverage is never clipped, so no interval can hold more time or energy than its own span. Snapshot pairs and reports saved before this check have no cross-check.
+For a recording with `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current`, Packtrace integrates pack power P = V × I with the trapezoid rule. The signal mapping declares that positive current leaves the pack. It joins two power samples only if they are at most 60 s apart and voltage and current are each at most 5 s old. Output (P > 0) and input (P < 0) are integrated and compared separately with the discharge and charge counters, so regeneration never hides a difference. A step whose power changes sign is split at the zero crossing. Each part goes to its own direction, and the two parts share the step's sampling and quantization bounds by time. A ramp from +40 to −40 kW over 60 s therefore counts 0.1667 kWh output and 0.1667 kWh input. An interval boundary inside a step splits it the same way. The power at the boundary is interpolated linearly, and each part goes to its own interval. Time that two power samples do not bracket, for example before the first sample of a recording, counts as a gap and lowers the coverage. Coverage is never clipped, so no interval can hold more time or energy than its own span. Snapshot pairs and reports saved before this check have no cross-check.
 
 Each comparison has a bound, the sum of:
 

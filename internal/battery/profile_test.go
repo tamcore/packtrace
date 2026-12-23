@@ -100,7 +100,7 @@ func figures(r Report) string {
 
 func TestOppositeSignsGiveSameResults(t *testing.T) {
 	p := resolved(t, opposite(), variant(otherVariant, opposite()))
-	for _, names := range [][]string{{"constant.csv"}, {"gaps.csv"}, {"regen.csv"}, {midtrip}, {"reset.csv"},
+	for _, names := range [][]string{{constantFile}, {"gaps.csv"}, {"regen.csv"}, {midtrip}, {"reset.csv"},
 		{"async.csv"}, {"edges.csv"}, {"drive.csv"}, {"start.txt", "end.txt"}} {
 		var raw, other []string
 		for _, n := range names {
@@ -179,7 +179,7 @@ func TestMissingChannelsStayMissing(t *testing.T) {
 	if r, err := analyze(pair, p); err == nil {
 		t.Fatalf("missing charge counter became a value: %+v", r)
 	}
-	src := translate(sample(t, "constant.csv"))
+	src := translate(sample(t, constantFile))
 	r := analyzed(t, p, strings.ReplaceAll(src, "Strom", "unmapped"))
 	if r.Check.Status != Unavailable || r.Energy != constantEnergy {
 		t.Fatalf("%+v", r.Check)
@@ -188,7 +188,7 @@ func TestMissingChannelsStayMissing(t *testing.T) {
 
 func TestAliasesInOneExportRejected(t *testing.T) {
 	p := resolved(t, opposite(), variant(otherVariant, opposite()))
-	src := translate(sample(t, "constant.csv"))
+	src := translate(sample(t, constantFile))
 	if r := analyzed(t, p, strings.ReplaceAll(src, localDisplay, aliasDisplay)); r.Energy != constantEnergy {
 		t.Fatalf("%+v", r)
 	}
@@ -207,6 +207,6 @@ func TestCounterResolutionFollowsUnit(t *testing.T) {
 	m.Sources[5].Units = []string{unitWh}
 	p := resolved(t, m, variant(otherVariant, m))
 	src := regexp.MustCompile(`Entladen;(\d+)\.(\d\d);kWh`).
-		ReplaceAllString(translate(sample(t, "constant.csv")), "Entladen;${1}${2}0;Wh")
+		ReplaceAllString(translate(sample(t, constantFile)), "Entladen;${1}${2}0;Wh")
 	near(t, "quantization", analyzed(t, p, src).Check.Output.Quantization, 0.045+0.001)
 }

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/store"
@@ -148,7 +149,7 @@ func TestChooseBeforeUpload(t *testing.T) {
 func TestUnknownProfileShowsReadingsOnly(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
-	id := asked(t, h, c, fixture(t, "rounded.txt")+group108)
+	id := asked(t, h, c, fixture(t, "rounded.txt")+group108+"\n[8C.BMS] DC Battery Current: 12.5 A")
 	path := check(t, h, answer(c, id, saveAction, unknownMapping), 303).Header().Get("Location")
 	e, _ := entry(t, db, path)
 	if e.Profile.Capacity != nil || e.Profile.Variant != (battery.Ref{}) || len(e.End.Cells.Values) != 108 {
@@ -156,8 +157,9 @@ func TestUnknownProfileShowsReadingsOnly(t *testing.T) {
 	}
 	for _, p := range []string{path, path + "/latest"} {
 		body := page(t, h, c, p)
-		contains(t, body, "Imported without a vehicle profile", "<em>97</em>", "3.70")
-		for _, wrong := range []string{"of 96", "of 24", "77 kWh", "of 108", "Škoda"} {
+		contains(t, body, "Imported without a vehicle profile", "<em>97</em>", "3.70",
+			"12.5 A in the export, direction unknown")
+		for _, wrong := range []string{"of 96", "of 24", "77 kWh", "of 108", "Škoda", "charging"} {
 			if strings.Contains(body, wrong) {
 				t.Errorf("%s assumes %q", p, wrong)
 			}
@@ -166,6 +168,39 @@ func TestUnknownProfileShowsReadingsOnly(t *testing.T) {
 	}
 	for _, files := range [][]string{{fixture(t, startFile), fixture(t, "end.txt")}, {fixture(t, "drive.csv")}} {
 		contains(t, check(t, h, uploadAs(t, c, "unknown", files...), 422).Body.String(), "one parked snapshot only")
+	}
+}
+
+func TestOlderReportKeepsItsValues(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	raw := fixture(t, "snapshot.txt")
+	r, err := battery.Analyze([]string{raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.End.Context = nil
+	p, err := battery.Shipped.Apply(battery.Shipped.Default, battery.ByDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := store.VehicleFor(testVIN)
+	id, err := db.Save(t.Context(), v, time.Now(), r, p, []string{raw}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const later, note = "2000-01-01 12:00:00", "An older version of Packtrace saved this report"
+	path := "/reports/" + id
+	for _, url := range []string{path, path + "/latest", path} {
+		body, recalculated := page(t, h, c, url), url != path
+		contains(t, body, "<dt>BMS charge</dt><dd>11.0%")
+		if strings.Contains(body, later) != recalculated || strings.Contains(body, note) == recalculated {
+			t.Errorf("%s: wrong conditions", url)
+		}
+		check(t, h, visit(url+"/pdf", c), 200)
+	}
+	if e, _ := entry(t, db, path); e.End.Context != nil {
+		t.Error("stored report changed")
 	}
 }
 

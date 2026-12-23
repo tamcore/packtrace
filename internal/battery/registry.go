@@ -87,7 +87,9 @@ type rule struct {
 // profile is a variant with its mapping, ready to decode readings.
 type profile struct {
 	rules        map[string]rule
+	signs        map[Signal]Sign // as declared, for normalization
 	cells, temps *int
+	directions   []Signal // currents whose sign a recording confirmed for this mapping
 }
 
 // span is a numbered signal with the count that the variant declares.
@@ -133,7 +135,7 @@ func resolve(ms []Mapping, vs []Variant, want Ref) (*profile, error) {
 	v := vs[i]
 	m, _ := mappingFor(ms, v)
 	rules, err := m.compile()
-	return &profile{rules: rules, cells: v.CellGroups, temps: v.TempSensors}, err
+	return &profile{rules: rules, signs: m.signs(), cells: v.CellGroups, temps: v.TempSensors}, err
 }
 
 // Name describes the variant for people.
@@ -222,6 +224,14 @@ func (m Mapping) compile() (map[string]rule, error) {
 		}
 	}
 	return rules, nil
+}
+
+func (m Mapping) signs() map[Signal]Sign {
+	out := map[Signal]Sign{}
+	for _, s := range m.Sources {
+		out[s.Signal] = s.Sign
+	}
+	return out
 }
 
 // expand yields every label of a source with its rule.

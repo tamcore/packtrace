@@ -23,7 +23,7 @@ func has(t *testing.T, text string, parts ...string) {
 }
 
 func TestNoBenchmark(t *testing.T) {
-	for _, in := range [][]string{{sample(t, "rounded.txt")}, {sample(t, "snapshot.txt")}, {sample(t, "constant.csv")}} {
+	for _, in := range [][]string{{sample(t, "rounded.txt")}, {sample(t, "snapshot.txt")}, {sample(t, constantFile)}} {
 		r, err := Analyze(in)
 		if err != nil {
 			t.Fatal(err)
@@ -46,7 +46,7 @@ func TestRoundedCellsFlagged(t *testing.T) {
 }
 
 func TestWindowAndCrossCheckLines(t *testing.T) {
-	r, _ := Analyze([]string{sample(t, "constant.csv")})
+	r, _ := Analyze([]string{sample(t, constantFile)})
 	has(t, lines(r.Validation()), "100.0 → 10.0%", "Hidden reserves", "V·I 72.00 kWh ± 1.495 kWh", "Consistent",
 		"Charger and wall losses")
 }
