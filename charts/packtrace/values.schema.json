@@ -96,6 +96,7 @@
         "annotations": { "type": "object" }
       }
     },
+    "secureCookies": { "type": "boolean" },
     "tmp": {
       "type": "object",
       "additionalProperties": false,

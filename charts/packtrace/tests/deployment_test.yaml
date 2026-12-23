@@ -62,3 +62,10 @@ tests:
       imagePullSecrets: [{name: ghcr-pull}]
     asserts:
       - equal: {path: spec.template.spec.imagePullSecrets, value: [{name: ghcr-pull}]}
+  - it: sets Secure cookies when enabled
+    set: {secureCookies: true}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --secure-cookies}
+  - it: leaves Secure cookies off by default
+    asserts:
+      - notContains: {path: "spec.template.spec.containers[0].args", content: --secure-cookies}

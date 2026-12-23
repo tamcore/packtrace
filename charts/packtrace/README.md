@@ -26,6 +26,7 @@ For private GHCR packages, run `helm registry login ghcr.io` before the install,
 | `persistence.storageClassName`, `size` | cluster default, `1Gi` | Avoid network filesystems for SQLite. Use encrypted storage. |
 | `resources` | 50m/64Mi requests, 256Mi limit | |
 | `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | |
+| `secureCookies` | `false` | Pass `--secure-cookies`. Enable when TLS terminates at the ingress or gateway. |
 | `ingress.enabled` | `false` | See below. |
 | `httpRoute.enabled` | `false` | Gateway API route. Needs `httpRoute.parentRefs`. See below. |
 
@@ -77,7 +78,7 @@ httpRoute:
 
 The Gateway listener must allow routes from the release namespace. If it attaches only the HTTPS listener, plain HTTP never reaches the app.
 
-Keep the original Host header. ingress-nginx does this by default. The app sets the Secure cookie attribute only when it terminates TLS itself, so add it at the proxy or keep the endpoint HTTPS-only.
+Keep the original Host header. ingress-nginx does this by default. Behind TLS at the ingress or gateway, set `secureCookies: true` so that the browser sends the session cookie over HTTPS only.
 
 ## Backup and restore
 

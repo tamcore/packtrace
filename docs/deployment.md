@@ -1,8 +1,8 @@
 # Storage and deployment
 
-Run one replica with a dedicated writable local volume. The process opens `packtrace.db` in WAL mode with file permissions 0600. The database holds a digest of the uppercased VIN, session information, exact ordered source blobs, analysis JSON and build version. VIN hashing is not encryption. **Original inputs can contain coordinates, identifiers and timestamps.** No raw file download route exists. Use encrypted storage and protect backups. A new import creates a new entry. Data remains until the operator removes it.
+Run one replica with a dedicated writable local volume. The process opens `packtrace.db` in WAL mode with file permissions 0600. The database holds a digest of the uppercased VIN, the last four VIN characters in plain text for display, session digests, password hashes, setup code digests, exact ordered source blobs, analysis JSON and build version. VIN hashing is not encryption. **Original inputs can contain coordinates, identifiers and timestamps.** No raw file download route exists. Use encrypted storage and protect backups. A new import creates a new entry. Data remains until the operator removes it.
 
-Stop the process before copying the whole data directory, including any WAL files. Restore with the process stopped and restrict access to the operating system user. The app declines newer schema versions. Avoid network filesystems for SQLite. Health endpoints are `/healthz` and `/readyz`. Preserve the original Host through proxies. Serve HTTPS and set the Secure attribute on the session cookie at the TLS terminator.
+Stop the process before copying the whole data directory, including any WAL files. Restore with the process stopped and restrict access to the operating system user. Backups contain the password hashes and active sessions. A restore brings back the passwords that were valid at backup time, so issue setup codes to affected owners if needed. The app upgrades older schemas forward in place at startup and declines newer schema versions. Back up before you upgrade, because a downgrade to a release without passwords cannot open the upgraded database. Avoid network filesystems for SQLite. Health endpoints are `/healthz` and `/readyz`. Preserve the original Host through proxies. Serve HTTPS and pass `--secure-cookies` as described in [Vehicle passwords](passwords.md).
 
 The server writes JSON logs to stdout: one `request` line per request with method, route pattern, status, bytes, duration, protocol, request content length and the client IP from the connection. The headers `X-Forwarded-For`, `X-Real-IP`, `Host`, `User-Agent` and `Referer` are logged raw when present and omitted when empty; browsers usually send no `Referer` because the app sets `Referrer-Policy: no-referrer`. Raw paths, queries, bodies, cookies, file names and tokens are never logged. `POST /open` adds the entered `vin`, and requests within a session add `vehicle`, the first 12 hex characters of the vehicle digest. Health probes are not logged. Client IPs, user agents and VINs are personal data, so treat logs as personal data.
 
@@ -16,6 +16,8 @@ docker build --platform "linux/$arch" -t packtrace:local .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
   -p 127.0.0.1:8080:8080 -v packtrace-data:/data packtrace:local
 ```
+
+Behind a TLS proxy, append `serve --listen :8080 --data /data --secure-cookies` to `docker run`. To issue a setup code, run `docker run --rm -v packtrace-data:/data packtrace:local setup-code --data /data --vin <VIN>`.
 
 Use a volume writable by UID/GID 65532. The Dockerfile only packages a prebuilt binary. For a local bind mount, set ownership on a dedicated empty directory first.
 

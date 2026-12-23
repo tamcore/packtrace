@@ -2,7 +2,7 @@
 
 Self-hosted battery reports for the 77 kWh Škoda Enyaq. Import Car Scanner exports, inspect cell groups and temperature sensors, and download an A4 PDF. Reopen the history with the same VIN. Recalculate an old report from the archived input without overwriting the original analysis.
 
-**Keep the service private.** Anyone who knows a VIN and can reach this instance can read that vehicle's reports and add new ones. The app does not verify ownership. Put it behind an authenticated TLS reverse proxy for shared use. VIN passwords are [planned](https://github.com/tamcore/packtrace/issues/1).
+**Keep the service private.** Without a vehicle password, anyone who knows a VIN and can reach this instance can read that vehicle's reports and add new ones. A VIN is public and does not prove ownership. The operator can let an owner set a [vehicle password](docs/passwords.md). For shared use, serve the app over TLS.
 
 ## Run locally
 
@@ -26,6 +26,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 
 - [Capture a drive](docs/capture.md): recording steps and supported input formats
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
+- [Vehicle passwords](docs/passwords.md): enrollment, recovery, threat model and TLS boundary
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
 - [Development](docs/development.md): checks, releases and conventions
 - [Themes](docs/ui.md): light, dark and automatic theme selection

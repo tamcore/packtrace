@@ -18,12 +18,16 @@ import (
 )
 
 type appServer struct {
-	db   *store.Store
-	page *template.Template
+	db     *store.Store
+	page   *template.Template
+	limit  *throttle
+	secure bool
+	argon  chan struct{}
 }
 
-func New(db *store.Store) http.Handler {
-	a := appServer{db, ui.New()}
+// New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
+func New(db *store.Store, secure bool) http.Handler {
+	a := appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots)}
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", a.home)
 	m.HandleFunc("GET /static/app.css", ui.CSS)
@@ -35,6 +39,8 @@ func New(db *store.Store) http.Handler {
 	m.HandleFunc("GET /reports/{id}/latest/pdf", a.show)
 	m.HandleFunc("POST /open", a.open)
 	m.HandleFunc("POST /close", a.close)
+	m.HandleFunc("POST /enroll", a.enroll)
+	m.HandleFunc("POST /password", a.password)
 	for _, p := range []string{"GET /healthz", "GET /readyz"} {
 		m.HandleFunc(p, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	}
@@ -52,15 +58,25 @@ func New(db *store.Store) http.Handler {
 func (a appServer) home(w http.ResponseWriter, r *http.Request) {
 	v, ok := a.vehicle(r)
 	if !ok {
-		ui.Render(w, a.page, ui.View{}, 200)
+		a.intro(w, "", 200)
 		return
 	}
+	a.history(w, r, v, "", 200)
+}
+
+func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehicle, msg string, status int) {
 	list, err := a.db.List(r.Context(), v)
 	if err != nil {
 		http.Error(w, "History unavailable", 500)
 		return
 	}
-	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list}, 200)
+	hash, err := a.db.Credential(r.Context(), v)
+	if err != nil {
+		http.Error(w, "History unavailable", 500)
+		return
+	}
+	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list, Error: msg,
+		Protected: hash != ""}, status)
 }
 
 const limit = 16 << 20
@@ -115,8 +131,7 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := battery.Analyze(files)
 	if err != nil {
-		ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: err.Error()},
-			http.StatusUnprocessableEntity)
+		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	id, err := a.db.Save(r.Context(), v, time.Now(), result, files)

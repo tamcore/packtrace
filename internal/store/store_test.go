@@ -71,7 +71,7 @@ func TestSession(t *testing.T) {
 	ctx := context.Background()
 	a, _ := VehicleFor("TEST0000000000001")
 	now := time.Now()
-	token, err := db.Unlock(ctx, a, now)
+	token, err := db.Unlock(ctx, a, "", now)
 	if err != nil {
 		t.Fatal(err)
 	}
