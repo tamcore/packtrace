@@ -11,6 +11,8 @@ Keep main packages thin. Put domain logic under internal/battery, SQLite and for
 
 ## Mandatory AI attribution
 
+End every AI-assisted GitHub comment and pull request description with a dedicated final line naming the AI tools that contributed to that text. This includes issue comments, PR conversations, reviews, inline comments and replies. Keep attribution last after edits. For example, end a Codex comment with `AI attribution: Codex`. Credit only the tools that contributed.
+
 Every AI-assisted commit must credit each contributing AI with a separate Git `Co-authored-by:` trailer. This includes documentation, fixes, amendments and squash merges. Use the applicable identities below or the contributing tool's own model-specific attribution.
 
 ```text
