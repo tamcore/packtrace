@@ -1,6 +1,6 @@
 # Packtrace Helm chart
 
-Runs one Packtrace pod with a read-only root filesystem and a persistent SQLite volume.
+Runs one Packtrace pod with a read-only root filesystem and a persistent SQLite volume, or with an existing PostgreSQL server.
 
 **VIN lookup is no access control.** Anyone who can reach the service and knows a VIN can read that vehicle's reports, add new ones, and change or delete entered battery tests. The chart creates a ClusterIP Service only. Ingress and the Gateway API HTTPRoute are disabled by default. Expose the app only behind an endpoint that authenticates every request and terminates TLS.
 
@@ -18,12 +18,13 @@ For private GHCR packages, run `helm registry login ghcr.io` before the install,
 
 | Value | Default | Notes |
 | --- | --- | --- |
-| `replicaCount` | `1` | SQLite allows one writer. The schema refuses other values. It cannot stop `kubectl scale` or an autoscaler. Do not scale the Deployment. |
+| `replicaCount` | `1` | Uploads that wait for a decision and rate limits exist once per process, and SQLite allows one writer. The schema refuses other values, also with PostgreSQL. It cannot stop `kubectl scale` or an autoscaler. Do not scale the Deployment. |
 | `image.tag`, `image.digest` | appVersion, empty | A digest takes precedence over the tag. |
 | `imagePullSecrets` | `[]` | List of `{name: ...}`. |
 | `persistence.existingClaim` | empty | Reuse a claim. When empty, the chart creates a 1Gi claim. Never share a claim between releases. |
 | `persistence.accessModes` | `[ReadWriteOnce]` | Only `ReadWriteOnce` and `ReadWriteOncePod` are allowed. `ReadWriteOncePod` also blocks a second pod on the same node, if the storage driver supports it. |
 | `persistence.storageClassName`, `size` | cluster default, `1Gi` | Avoid network filesystems for SQLite. Use encrypted storage. |
+| `postgresql.existingSecret`, `key` | empty, `url` | Secret with a PostgreSQL connection string. See [PostgreSQL](#postgresql). |
 | `resources` | 50m/64Mi requests, 256Mi limit | |
 | `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | `/readyz` returns 503 when a save would fail, for example on a full volume. Kubernetes then stops routing traffic but does not restart the pod. `/healthz` only shows that the process responds. |
 | `secureCookies` | `false` | Pass `--secure-cookies`. Enable when TLS terminates at the ingress or gateway. |
@@ -83,7 +84,75 @@ Allow request bodies of at least 17 MiB. Packtrace accepts uploads up to 16 MiB,
 
 Keep the original Host header. ingress-nginx does this by default. Behind TLS at the ingress or gateway, set `secureCookies: true` so that the browser sends the session cookie over HTTPS only.
 
+## PostgreSQL
+
+The chart installs no database. It takes the connection string from an existing Secret, never from the values. Read [PostgreSQL](../../docs/postgresql.md) for the encryption modes and the limits.
+
+```sh
+kubectl -n packtrace create secret generic packtrace-db --from-file=url=./url --from-file=ca.crt=./ca.crt
+helm upgrade packtrace oci://ghcr.io/tamcore/charts/packtrace --version X.Y.Z --reuse-values \
+  --set postgresql.existingSecret=packtrace-db
+```
+
+The file `url` contains one line:
+
+```text
+postgres://packtrace:PASSWORD@db.example.test/packtrace?sslmode=verify-full&sslrootcert=/etc/packtrace/postgresql/ca.crt
+```
+
+The chart mounts all keys of the Secret read-only in `/etc/packtrace/postgresql`. `postgresql.key` selects the key with the connection string. The pod then has no data volume and the chart creates no claim. `persistence` has no effect. Helm keeps a claim that an earlier release created. The app reads the Secret only at the start, so restart the Deployment after a change.
+
+To move an existing history, scale the Deployment to 0, make a backup as described below and run this pod before `helm upgrade`. It does a dry run. Read its log, delete the pod, add `--yes` to `args` and run it again. Then upgrade the release.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: packtrace-copy
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: copy
+      image: ghcr.io/tamcore/packtrace:vX.Y.Z
+      args: [copy-to-postgres, --data, /data/packtrace]
+      env:
+        - name: PACKTRACE_DATABASE_URL_FILE
+          value: /etc/packtrace/postgresql/url
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - {name: data, mountPath: /data}
+        - {name: tmp, mountPath: /tmp}
+        - {name: postgresql, mountPath: /etc/packtrace/postgresql, readOnly: true}
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: packtrace
+    - name: tmp
+      emptyDir: {}
+    - name: postgresql
+      secret:
+        secretName: packtrace-db
+        defaultMode: 0440
+```
+
+To go back, remove `postgresql.existingSecret`. The pod uses the claim again, without the changes made in PostgreSQL.
+
 ## Backup and restore
+
+This section applies to SQLite. For PostgreSQL see [Backup and restore](../../docs/postgresql.md#backup-and-restore).
+
 
 The database runs in WAL mode. Committed data can be in `packtrace.db-wal` and not yet in `packtrace.db`. Stop the app and copy the whole `/data/packtrace` directory. Never copy only `packtrace.db` from a running pod. The examples use the release name `packtrace`.
 
