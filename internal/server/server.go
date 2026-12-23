@@ -1,0 +1,166 @@
+// Package server provides the single-owner HTTP application.
+package server
+
+import (
+	"database/sql"
+	"errors"
+	"html/template"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/report"
+	"github.com/tamcore/packtrace/internal/store"
+	"github.com/tamcore/packtrace/internal/ui"
+	"github.com/tamcore/packtrace/internal/version"
+)
+
+type appServer struct {
+	db   *store.Store
+	page *template.Template
+}
+
+func New(db *store.Store) http.Handler {
+	a := appServer{db, ui.New()}
+	m := http.NewServeMux()
+	m.HandleFunc("GET /{$}", a.home)
+	m.HandleFunc("GET /static/app.css", ui.CSS)
+	m.HandleFunc("POST /reports", a.create)
+	m.HandleFunc("GET /reports/{id}", a.show)
+	m.HandleFunc("GET /reports/{id}/pdf", a.show)
+	m.HandleFunc("GET /reports/{id}/latest", a.show)
+	m.HandleFunc("GET /reports/{id}/latest/pdf", a.show)
+	m.HandleFunc("POST /open", a.open)
+	m.HandleFunc("POST /close", a.close)
+	for _, p := range []string{"GET /healthz", "GET /readyz"} {
+		m.HandleFunc(p, func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
+	}
+	handler := http.NewCrossOriginProtection().Handler(m)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Content-Security-Policy",
+			"default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'")
+		handler.ServeHTTP(w, r)
+	})
+}
+
+func (a appServer) home(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.vehicle(r)
+	if !ok {
+		ui.Render(w, a.page, ui.View{}, 200)
+		return
+	}
+	list, err := a.db.List(r.Context(), v)
+	if err != nil {
+		http.Error(w, "History unavailable", 500)
+		return
+	}
+	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list}, 200)
+}
+
+const limit = 16 << 20
+
+func readFiles(r *http.Request) ([]string, error) {
+	var files []string
+	for _, field := range []string{"start", "end"} {
+		items := r.MultipartForm.File[field]
+		if field == "end" && len(items) == 0 {
+			break
+		}
+		if len(items) != 1 {
+			return nil, errors.New("expected one file per input")
+		}
+		f, err := items[0].Open()
+		if err != nil {
+			return nil, err
+		}
+		b, err := io.ReadAll(f)
+		_ = f.Close()
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, string(b))
+	}
+	return files, nil
+}
+
+func (a appServer) create(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.vehicle(r)
+	if !ok {
+		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	if err := r.ParseMultipartForm(limit); err != nil {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			http.Error(w, "Upload exceeds 16 MiB", http.StatusRequestEntityTooLarge)
+			return
+		}
+		http.Error(w, "Invalid multipart upload", 400)
+		return
+	}
+	if r.PostForm.Get("binding") != binding(r) {
+		http.Error(w, "Vehicle changed. Refresh first.", http.StatusConflict)
+		return
+	}
+	files, err := readFiles(r)
+	if err != nil {
+		http.Error(w, "Select one export per input.", 400)
+		return
+	}
+	result, err := battery.Analyze(files)
+	if err != nil {
+		ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: err.Error()},
+			http.StatusUnprocessableEntity)
+		return
+	}
+	id, err := a.db.Save(r.Context(), v, time.Now(), result, files)
+	if err != nil {
+		http.Error(w, "Could not save report", 500)
+		return
+	}
+	http.Redirect(w, r, "/reports/"+id, http.StatusSeeOther)
+}
+
+func (a appServer) show(w http.ResponseWriter, r *http.Request) {
+	v, ok := a.vehicle(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	latest := strings.Contains(r.URL.Path, "/latest")
+	e, raw, err := a.db.Get(r.Context(), v, r.PathValue("id"), latest)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Could not open report", 500)
+		return
+	}
+	if latest {
+		e.Report, err = battery.Analyze(raw)
+		if err != nil {
+			http.Error(w, "Recalculation failed. Original report preserved.", http.StatusUnprocessableEntity)
+			return
+		}
+		e.Engine = version.Version + "@" + version.Commit
+		e.Alias += " (recalculated)"
+	}
+	if !strings.HasSuffix(r.URL.Path, "/pdf") {
+		ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest}, 200)
+		return
+	}
+	data, err := report.PDF(e)
+	if err != nil {
+		http.Error(w, "Could not generate PDF", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `attachment; filename="packtrace-`+e.ID+`.pdf"`)
+	_, _ = w.Write(data)
+}
