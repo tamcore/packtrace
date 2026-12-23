@@ -130,3 +130,29 @@ func TestErrors(t *testing.T) {
 	stale.AddCookie(login(t, h, "TEST0000000010001"))
 	check(t, h, stale, 409)
 }
+
+func TestTheme(t *testing.T) {
+	h, _ := app(t)
+	page := check(t, h, httptest.NewRequest("GET", "/", nil), 200)
+	want := "default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'"
+	if got := page.Header().Get("Content-Security-Policy"); got != want {
+		t.Fatalf("CSP %q", got)
+	}
+	for _, s := range []string{`<meta name="color-scheme" content="light dark">`,
+		`<script src="/static/theme.js"></script>`, `<select id="theme"`, `value="dark"`} {
+		if !strings.Contains(page.Body.String(), s) {
+			t.Fatalf("page lacks %s", s)
+		}
+	}
+	for path, ctype := range map[string]string{
+		"/static/theme.js": "text/javascript; charset=utf-8", "/static/app.css": "text/css; charset=utf-8"} {
+		w := check(t, h, httptest.NewRequest("GET", path, nil), 200)
+		if w.Header().Get("Content-Type") != ctype || w.Body.Len() == 0 {
+			t.Fatalf("%s: %q", path, w.Header().Get("Content-Type"))
+		}
+	}
+	css := check(t, h, httptest.NewRequest("GET", "/static/app.css", nil), 200).Body.String()
+	if !strings.Contains(css, "color-scheme:light dark") || !strings.Contains(css, "[data-theme=dark]") {
+		t.Fatal("css lacks theme rules")
+	}
+}

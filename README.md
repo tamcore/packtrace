@@ -28,3 +28,4 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
 - [Development](docs/development.md): checks, releases and conventions
+- [Themes](docs/ui.md): light, dark and automatic theme selection
