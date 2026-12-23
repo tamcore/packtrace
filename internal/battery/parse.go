@@ -128,7 +128,7 @@ func snapshot(src string) (readings, error) {
 		s.values[key] = v
 	}
 	if len(s.values) == 0 {
-		return s, errors.New("no supported Enyaq battery readings found")
+		return s, errors.New("no supported battery readings found. Check the profile and use English sensor labels")
 	}
 	return s, nil
 }
