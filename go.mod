@@ -1,6 +1,6 @@
 module github.com/tamcore/packtrace
 
-go 1.27
+go 1.27.5
 
 require (
 	github.com/go-pdf/fpdf v0.9.0
