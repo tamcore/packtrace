@@ -236,7 +236,7 @@ func ready(t *testing.T, prepare func(*testing.T, http.Handler, *store.Store) *h
 	t.Cleanup(func() { _ = db.Close() })
 	h := New(db, false)
 	neighbour := login(t, h, siblingVIN)
-	imported(t, h, neighbour, fixture(t, startFile))
+	check(t, h, uploadNamed(t, neighbour, neighbourName, fixture(t, startFile)), 303)
 	entered(t, h, neighbour, minimal())
 	return h, db, dir, prepare(t, h, db)
 }

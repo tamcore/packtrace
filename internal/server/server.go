@@ -67,7 +67,7 @@ func (a appServer) routes() http.Handler {
 	a.testRoutes(m)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	m.HandleFunc("GET /readyz", a.ready)
-	handler := http.NewCrossOriginProtection().Handler(m)
+	handler := a.gated(http.NewCrossOriginProtection().Handler(m))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")

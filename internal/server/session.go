@@ -33,6 +33,7 @@ func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 	if err != nil {
 		return store.Vehicle{}, false
 	}
+	a.uses(r, c.Value)
 	if v.VIN != "" {
 		annotate(r, slog.String("vin", v.VIN))
 	}
@@ -89,6 +90,7 @@ func (a appServer) grant(w http.ResponseWriter, r *http.Request, token string) {
 
 // startSession hands the session to the browser and removes an upload that waited there for a vehicle.
 func (a appServer) startSession(w http.ResponseWriter, r *http.Request, token string) {
+	a.uses(r, token)
 	a.unpark(w, r)
 	a.setCookie(w, r, cookieName, token, int(store.TTL.Seconds()))
 }
