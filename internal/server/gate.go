@@ -1,0 +1,74 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/tamcore/packtrace/internal/store"
+)
+
+type gateKey struct{}
+
+// sessionGate checks the session of an answer again before its first byte. An ended session never becomes live again.
+// If it is live now, it was also live while the handler read the data of the vehicle, so one lookup covers all reads.
+type sessionGate struct {
+	http.ResponseWriter
+	check         func() error // nil while the request uses no session
+	started, shut bool
+}
+
+func (g *sessionGate) WriteHeader(status int) {
+	if g.started {
+		if !g.shut {
+			g.ResponseWriter.WriteHeader(status)
+		}
+		return
+	}
+	g.started = true
+	// A redirect carries no data and follows a write that can end the session itself, such as a password change.
+	if g.check == nil || status/100 == 3 {
+		g.ResponseWriter.WriteHeader(status)
+		return
+	}
+	err := g.check()
+	if err == nil {
+		g.ResponseWriter.WriteHeader(status)
+		return
+	}
+	g.shut = true
+	g.Header().Del("Content-Disposition")
+	if errors.Is(err, sql.ErrNoRows) {
+		err = store.ErrDenied
+	}
+	writeFailed(g.ResponseWriter, err, "Could not check the session")
+}
+
+func (g *sessionGate) Write(b []byte) (int, error) {
+	if !g.started {
+		g.WriteHeader(http.StatusOK)
+	}
+	if g.shut {
+		return len(b), nil
+	}
+	return g.ResponseWriter.Write(b)
+}
+
+func (a appServer) gated(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		g := &sessionGate{ResponseWriter: w}
+		next.ServeHTTP(g, r.WithContext(context.WithValue(r.Context(), gateKey{}, g)))
+	})
+}
+
+// uses ties the answer of r to a session.
+func (a appServer) uses(r *http.Request, token string) {
+	if g, ok := r.Context().Value(gateKey{}).(*sessionGate); ok {
+		g.check = func() error {
+			_, err := a.db.SessionEnd(r.Context(), token, time.Now())
+			return err
+		}
+	}
+}
