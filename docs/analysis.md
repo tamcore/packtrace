@@ -16,9 +16,19 @@ Every HTML report and every PDF list the same **Validation and limits**: the [st
 
 ## Conflicting charge channels
 
-Two snapshots whose displayed charge and BMS or normalized charge differ by more than 10 points no longer fail. The report measures both counters and shows **Unresolved** for the charge window, with no projection. Packtrace never picks the channel that gives a convenient result. All channel values stay visible at both ends.
+Two snapshots whose displayed charge and BMS or normalized charge differ by more than 10 points do not fail. The report measures both counters and shows **Unresolved** for the charge window, with no projection. Packtrace never picks the channel that gives a convenient result. All channel values stay visible at both ends.
 
-Enter the charge that the dashboard showed at the start and the end in **Dashboard readings**. The readings pass the same charge and projection checks as a vehicle channel. Readings that fail are rejected with the reason. Accepted readings are stored beside the report, never in the original analysis, and apply to the original and the recalculated view of the same figures. For a recording, they belong to one interval and its algorithm version, like a confirmation. The report shows the vehicle result and the dashboard result side by side. A CSV interval with conflicting channels stays excluded. Use snapshots at both ends instead.
+Enter the charge that the dashboard showed at the start and the end in **Dashboard readings**. The readings pass the same charge and projection checks as a vehicle channel. Readings that fail are rejected with the reason. Accepted readings are stored beside the report, never in the original analysis, and apply to the original and the recalculated view of the same figures. For a recording, they belong to one interval with its boundaries and algorithm version, like a confirmation. If these differ from a fresh calculation, Packtrace rejects the form and you must reload the report. The report shows the vehicle result and the dashboard result side by side.
+
+### Intervals of a recording
+
+An interval of a recording gets the status **unresolved** when the last values of these channels differ by more than 10 points at its start or its end. Select it in the interval table to see its counters, all channel values and the cross-check, and to enter dashboard readings for exactly this interval. The other intervals do not change, and the report never opens on an unresolved interval by itself.
+
+- The counters still need to pass their checks. A counter reset, a pause, a partial end or more than 95 kWh net stays excluded.
+- A parked interval with less than 1 kWh net stays excluded as too small to measure.
+- An interval that is also doubtful, for example because of conflicting duplicates, is ambiguous. Confirm it first, then enter the readings.
+
+**Change in `segments/4`.** Up to `segments/3`, such an interval was excluded, and a recording without another usable interval was rejected. Interval boundaries and all other figures are the same. A saved report keeps its result, algorithm version, confirmations and dashboard readings. **Recalculate** shows the new status. Confirmations and readings belong to one algorithm version. If you need them in the recalculated view of an older recording, enter them there again.
 
 ## Integrated cross-check
 
@@ -32,6 +42,16 @@ Each comparison has a bound, the sum of:
 - **Calibration:** 2 % of the integrated energy as an allowance for current sensor gain. This is an assumption, not a datasheet value.
 
 The result is `consistent` when the counter is within the bound, `inconsistent` otherwise. It is `withheld` when samples cover less than 50 % of the interval or when the current sign is opposite to the counters. Packtrace does not flip the sign. It is `unavailable` without voltage and current. Both measure at the pack terminals. Charger and wall losses stay outside every figure.
+
+## Charge cross-check
+
+If the [signal mapping](profiles.md) has pack current and both Ah counters, Packtrace also integrates the current I × t and compares it with the changes of these counters in Ah. Output and input are separate again. The splits at zero crossings and interval boundaries, the coverage rule, the four parts of the bound and the results are the same as for kWh. Only new current samples count, never a held value. Voltage is not necessary. Ah never converts to kWh or back, and neither check changes a figure of the report.
+
+- **Sampling** also includes the time from an Ah counter sample to the interval boundary, multiplied by the largest sampled current of the recording. Example: 25 s at 100 A add 25 ÷ 3600 × 100 = 0.694 Ah.
+- The result is `withheld` if an Ah counter resets or reverses, or if its last sample is more than 30 s older than an interval boundary. The interval itself stays usable, because its kWh counters are independent.
+- The result is `unavailable` if the recording has no reading of an Ah counter at an interval boundary, or no current.
+
+Without these signals in the mapping, reports do not mention this check. No shipped mapping has Ah counters, so no current report shows it. Only synthetic data with a synthetic mapping has verified it. There is no field evidence.
 
 ## Worked example
 
@@ -53,4 +73,5 @@ Variants:
 - 10 mV voltage steps (400.00 V) lower the quantization to (½ × 0.01 × 100 + ½ × 0.1 × 400) × 1.8 h + 0.01 = 0.0469 kWh.
 - [reversed.csv](../testdata/reversed.csv) reports −100.0 A. The cross-check is withheld.
 - [conflict-start.txt](../testdata/conflict-start.txt) and [conflict-end.txt](../testdata/conflict-end.txt) give 64.00 kWh net and an unresolved window. Dashboard readings 100 → 12 % give 64 ÷ 0.88 = 72.7 kWh.
+- [conflict.csv](../testdata/conflict.csv) has a drive of 7.00 kWh, a parked stretch and an unresolved drive of 55.67 kWh. Dashboard readings 90 → 12 % for the last interval give 55.67 ÷ 0.78 = 71.4 kWh.
 - [rounded.txt](../testdata/rounded.txt) has cell voltages in 10 mV steps and a gateway maximum of 73.00 kWh. The report shows a rounding warning and no benchmark.

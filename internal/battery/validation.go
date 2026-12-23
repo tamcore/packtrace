@@ -17,9 +17,12 @@ func (r Report) Validation() []Line {
 	ls := []Line{{"Energy window", r.windowText()}}
 	if r.Start != nil {
 		ls = append(ls, Line{"Charge channels", channelText(*r.Start, r.End)},
-			Line{"Integrated cross-check", checkText(r.Check)},
-			Line{"Recharge losses", "Counters and V·I both measure at the pack terminals. " +
-				"Charger and wall losses are not measured and are not part of any figure."})
+			Line{"Integrated cross-check", checkText(r.Check, "V·I", unitKWh)})
+		if r.ChargeCheck != nil {
+			ls = append(ls, Line{"Charge cross-check", checkText(r.ChargeCheck, "I·t", unitAh)})
+		}
+		ls = append(ls, Line{"Recharge losses", "Counters and V·I both measure at the pack terminals. " +
+			"Charger and wall losses are not measured and are not part of any figure."})
 	}
 	return append(ls, Line{"Relative to reference", NoBenchmark})
 }
@@ -63,7 +66,7 @@ func channelText(start, end Point) string {
 	return "Start: " + f(start) + ". End: " + f(end) + ". Packtrace never picks one of these channels for you."
 }
 
-func checkText(c *CrossCheck) string {
+func checkText(c *CrossCheck, integral, unit string) string {
 	if c == nil {
 		return "Needs a continuous recording with pack voltage and current. Snapshot pairs and older reports have none."
 	}
@@ -72,10 +75,12 @@ func checkText(c *CrossCheck) string {
 		return strings.Join(append([]string{head}, c.Reasons...), " ")
 	}
 	o, i := c.Output, c.Input
-	text := fmt.Sprintf("%s Output: counter %.2f kWh, V·I %.2f kWh ± %.3f kWh "+
-		"(quantization %.3f, sampling %.3f, gaps %.3f, calibration %.3f). "+
-		"Input: counter %.2f kWh, V·I %.2f kWh ± %.3f kWh. Coverage %.0f%%.",
-		head, o.Counter, o.Integrated, o.Bound(), o.Quantization, o.Sampling, o.Extrapolation, o.Calibration,
-		i.Counter, i.Integrated, i.Bound(), c.Coverage)
+	flow := func(c Comparison) string {
+		return fmt.Sprintf("counter %.2f %s, %s %.2f %s ± %.3f %s", c.Counter, unit, integral, c.Integrated, unit,
+			c.Bound(), unit)
+	}
+	text := fmt.Sprintf("%s Output: %s (quantization %.3f, sampling %.3f, gaps %.3f, calibration %.3f). "+
+		"Input: %s. Coverage %.0f%%.", head, flow(o), o.Quantization, o.Sampling, o.Extrapolation, o.Calibration,
+		flow(i), c.Coverage)
 	return strings.Join(append([]string{text}, c.Reasons...), " ")
 }

@@ -6,13 +6,14 @@ import (
 	"math"
 )
 
-// Algorithm versions the segmentation rules. Change it whenever boundaries can move.
-const Algorithm = "segments/3"
+// Algorithm versions the segmentation rules. Change it whenever boundaries or statuses can change.
+const Algorithm = "segments/4"
 
 const (
 	hysteresis = 3.0   // percentage points of sustained displayed change
 	briefInput = 1.0   // kWh of stationary input that cannot pass as regeneration
 	idleSplit  = 600.0 // s of stationary recording that forms its own interval
+	parkedLoad = 1.0   // kWh that make a parked interval with conflicting charge channels measurable
 	minCover   = 50.0  // % of an interval within freshLimit of a key sample
 )
 
@@ -26,6 +27,8 @@ const (
 	Accepted  = "accepted"
 	Ambiguous = "ambiguous"
 	Excluded  = "excluded"
+	// Unresolved intervals have measured counters but contradictory charge channels.
+	Unresolved = "unresolved"
 )
 
 type mode uint8
@@ -70,7 +73,8 @@ type run struct {
 	rebound, slump float64
 	moved          bool
 	flags          flags
-	tally          tally
+	tally          tally // kWh of pack power
+	charge         tally // Ah of pack current
 }
 
 func (u *run) extend(m mark, d delta, f flags) {
@@ -90,7 +94,7 @@ func (u run) join(b run) run {
 	u.end, u.to = b.end, b.to
 	u.covered += b.covered
 	u.flags |= b.flags
-	u.tally = u.tally.add(b.tally)
+	u.tally, u.charge = u.tally.add(b.tally), u.charge.add(b.charge)
 	u.moved = u.moved || b.moved
 	return u
 }
@@ -159,7 +163,7 @@ func clock(s float64) string {
 func (iv Interval) Span() string { return clock(iv.From) + " – " + clock(iv.To) }
 
 func (iv Interval) Selectable() bool {
-	return iv.Result != nil && (iv.Status == Accepted || iv.Confirmed)
+	return iv.Result != nil && (iv.Status == Accepted || iv.Status == Unresolved || iv.Confirmed)
 }
 
 func direction(net float64) string {
@@ -172,7 +176,7 @@ func direction(net float64) string {
 	return "Idle"
 }
 
-func (u run) interval(q steps) Interval {
+func (u run) interval(g gauges) Interval {
 	iv := Interval{From: u.from, To: u.to, Drawn: -u.change(DischargedEnergy), Returned: u.change(ChargedEnergy),
 		SOCFrom: u.start.values[SoCDisplay], SOCTo: u.end.values[SoCDisplay], Coverage: 100 * u.covered / (u.to - u.from),
 		Status: Excluded}
@@ -192,8 +196,8 @@ func (u run) interval(q steps) Interval {
 		return iv
 	}
 	iv.Direction = direction(iv.Net())
-	res, err := interval(u.start, u.end)
-	if u.mode == modeIdle && err != nil {
+	res, err := between(u.start, u.end)
+	if u.mode == modeIdle && (err != nil || res.Unresolved && math.Abs(iv.Net()) < parkedLoad) {
 		iv.Reasons = []string{"Parked. The change is too small to measure."}
 		return iv
 	}
@@ -201,9 +205,15 @@ func (u run) interval(q steps) Interval {
 		iv.Reasons = []string{"Failed checks: " + err.Error() + "."}
 		return iv
 	}
-	res.Check = u.check(res.Drawn, res.Returned, q)
+	res.Check = u.tally.check(u.to-u.from, res.Drawn, res.Returned, 0, g.energy, powerSource)
+	res.ChargeCheck = u.chargeCheck(g)
 	iv.Result, iv.Direction, iv.Status = &res, res.Kind, Accepted
 	iv.Reasons = u.reasons(res.Kind, iv.Coverage)
+	if res.Unresolved {
+		iv.Status = Unresolved
+		iv.Reasons = append(iv.Reasons, "The charge channels disagree at an end of this interval. "+
+			"Select it and enter dashboard readings to compute a charge window.")
+	}
 	if u.doubtful(res.Kind) || iv.Coverage < minCover {
 		iv.Status = Ambiguous
 	}
@@ -235,13 +245,13 @@ func (u run) reasons(kind string, coverage float64) []string {
 	return out
 }
 
-func summarize(runs []run, q steps) (Report, error) {
+func summarize(runs []run, g gauges) (Report, error) {
 	runs = settle(runs)
 	ivs := make([]Interval, len(runs))
-	best, ambiguous := -1, false
+	best, usable := -1, false
 	for i, u := range runs {
-		ivs[i] = u.interval(q)
-		ambiguous = ambiguous || ivs[i].Status == Ambiguous
+		ivs[i] = u.interval(g)
+		usable = usable || ivs[i].Result != nil
 		if ivs[i].Status == Accepted && (best < 0 || swing(ivs[i]) > swing(ivs[best])) {
 			best = i
 		}
@@ -251,7 +261,7 @@ func summarize(runs []run, q steps) (Report, error) {
 	if best >= 0 {
 		return r.Select(best)
 	}
-	if !ambiguous {
+	if !usable {
 		return Report{}, failure(ivs)
 	}
 	return r, nil

@@ -20,7 +20,7 @@ const (
 	Unavailable  = "unavailable"
 )
 
-// flow accumulates one direction of integrated pack power in kWh.
+// flow accumulates one direction of integrated pack power in kWh or pack current in Ah.
 type flow struct{ energy, spread, quant float64 }
 
 func (f flow) plus(g flow) flow {
@@ -34,22 +34,29 @@ type tally struct {
 
 func (t tally) add(o tally) tally { return tally{t.out.plus(o.out), t.in.plus(o.in), t.time + o.time} }
 
-// meter holds the last power sample and the energy integrated since the last epoch.
-// Positive current leaves the pack.
+// meter integrates one signal. It holds the last sample, the sum since the last epoch and the epochs inside an
+// open step. Positive values leave the pack.
 type meter struct {
-	at, power, rate float64
+	at, value, rate float64
 	valid           bool
 	acc             tally
+	cuts            []cut
 }
 
-// cut marks an epoch inside an open step. Energy before it belongs to run; -1 drops it.
+// account selects the tally of a run that a meter fills.
+type account func(*run) *tally
+
+func energyOf(u *run) *tally { return &u.tally }
+func chargeOf(u *run) *tally { return &u.charge }
+
+// cut marks an epoch inside an open step. The part before it belongs to run; -1 drops it.
 type cut struct {
 	at  float64
 	run int
 }
 
-// integrate returns one linear step of dt seconds from p0 to p1 kW. spread and rate are the step's sampling
-// and quantization bounds in kW. A sign change splits the step at zero, each side taking its share by time.
+// integrate returns one linear step of dt seconds from p0 to p1 kW or A. spread and rate are its sampling and
+// quantization bounds in the same unit. A sign change splits it at zero, each side taking its share by time.
 func integrate(dt, p0, p1, spread, rate float64) tally {
 	h := dt / 3600
 	t := tally{time: dt}
@@ -73,41 +80,49 @@ func integrate(dt, p0, p1, spread, rate float64) tally {
 	return t
 }
 
-// sample joins a power sample to the previous one. Epochs inside the step split it by linear interpolation,
+// sample joins a sample to the previous one. Epochs inside the step split it by linear interpolation,
 // and each part goes to the run of its epoch. The rest waits for the next epoch.
-func (r *recorder) sample(t, power, rate float64) {
-	m := &r.meter
+func (m *meter) sample(runs []run, of account, t, value, rate float64) {
 	if m.valid && t > m.at && t-m.at <= stepLimit {
-		spread, q := math.Abs(power-m.power)/2, (rate+m.rate)/2
-		from, p0 := m.at, m.power
-		for _, c := range r.cuts {
-			pc := m.power + (power-m.power)*(c.at-m.at)/(t-m.at)
+		spread, q := math.Abs(value-m.value)/2, (rate+m.rate)/2
+		from, p0 := m.at, m.value
+		for _, c := range m.cuts {
+			pc := m.value + (value-m.value)*(c.at-m.at)/(t-m.at)
 			if part := integrate(c.at-from, p0, pc, spread, q); c.run >= 0 {
-				r.runs[c.run].tally = r.runs[c.run].tally.add(part)
+				sum := of(&runs[c.run])
+				*sum = sum.add(part)
 			}
 			from, p0 = c.at, pc
 		}
-		m.acc = m.acc.add(integrate(t-from, p0, power, spread, q))
+		m.acc = m.acc.add(integrate(t-from, p0, value, spread, q))
 	}
-	r.cuts = r.cuts[:0]
-	m.at, m.power, m.rate, m.valid = t, power, rate, true
+	m.cuts = m.cuts[:0]
+	m.at, m.value, m.rate, m.valid = t, value, rate, true
 }
 
-// attribute gives the energy integrated up to an epoch to its run (-1 drops it). A step still open at the
+// attribute gives the integral up to an epoch to its run (-1 drops it). A step still open at the
 // epoch is split when its closing sample arrives. Cuts of one run merge, so at most one is kept per run.
-func (r *recorder) attribute(at float64, run int) {
+func (m *meter) attribute(runs []run, of account, at float64, run int) {
 	if run >= 0 {
-		r.runs[run].tally = r.runs[run].tally.add(r.meter.acc)
+		sum := of(&runs[run])
+		*sum = sum.add(m.acc)
 	}
-	r.meter.acc = tally{}
-	if m := r.meter; !m.valid || at <= m.at || at-m.at > stepLimit {
+	m.acc = tally{}
+	if !m.valid || at <= m.at || at-m.at > stepLimit {
 		return
 	}
-	if n := len(r.cuts); n > 0 && r.cuts[n-1].run == run {
-		r.cuts[n-1].at = at
+	if n := len(m.cuts); n > 0 && m.cuts[n-1].run == run {
+		m.cuts[n-1].at = at
 		return
 	}
-	r.cuts = append(r.cuts, cut{at, run})
+	m.cuts = append(m.cuts, cut{at, run})
+}
+
+func (r *recorder) sample(t, power, rate float64) { r.meter.sample(r.runs, energyOf, t, power, rate) }
+
+func (r *recorder) attribute(at float64, run int) {
+	r.meter.attribute(r.runs, energyOf, at, run)
+	r.amps.attribute(r.runs, chargeOf, at, run)
 }
 
 // resolution infers the reporting step of a decimal value from its written places.
@@ -120,10 +135,23 @@ func resolution(s string) float64 {
 	return math.Pow10(-len(frac))
 }
 
-// steps holds the counter resolutions in kWh.
+// steps holds the resolutions of one pair of counters.
 type steps struct{ charge, discharge float64 }
 
-// Comparison sets one counter against integrated V·I. All values are kWh.
+// gauges describes the counters of a recording. counts is false when the mapping cannot compare Ah.
+type gauges struct {
+	energy, charge steps
+	peak           float64 // A, the largest current sampled
+	counts         bool
+}
+
+func (r *recorder) gauges() gauges {
+	return gauges{energy: steps{r.lsb[ChargedEnergy], r.lsb[DischargedEnergy]},
+		charge: steps{r.lsb[ChargedCharge], r.lsb[DischargedCharge]}, peak: r.peak,
+		counts: r.cur.reads(PackCurrent, ChargedCharge, DischargedCharge)}
+}
+
+// Comparison sets one counter against integrated V·I in kWh or integrated current in Ah.
 type Comparison struct {
 	Counter, Integrated                                float64
 	Quantization, Sampling, Extrapolation, Calibration float64
@@ -135,10 +163,10 @@ func (c Comparison) Bound() float64 {
 
 func (c Comparison) Agrees() bool { return math.Abs(c.Integrated-c.Counter) <= c.Bound()+1e-9 }
 
-func compare(f flow, counter, step, scale float64) Comparison {
+func compare(f flow, counter, step, scale, skew float64) Comparison {
 	integrated := f.energy * scale
 	return Comparison{Counter: counter, Integrated: integrated, Quantization: f.quant*scale + step,
-		Sampling: f.spread * scale, Extrapolation: integrated - f.energy, Calibration: calibration * integrated}
+		Sampling: f.spread*scale + skew, Extrapolation: integrated - f.energy, Calibration: calibration * integrated}
 }
 
 // CrossCheck compares output and input separately, so regeneration and charging never offset each other.
@@ -149,23 +177,56 @@ type CrossCheck struct {
 	Reasons       []string `json:",omitempty"`
 }
 
-func (u run) check(drawn, returned float64, q steps) *CrossCheck {
-	span := u.to - u.from
-	if u.tally.time == 0 || span <= 0 {
+// source names the sampled signals of a check in its messages.
+type source struct{ name, covers, mean string }
+
+var (
+	powerSource   = source{"voltage and current", "Voltage and current cover", "power"}
+	currentSource = source{"current", "Current covers", "current"}
+)
+
+// check compares counter changes with a tally. skew bounds the flow between a counter sample and its epoch.
+func (t tally) check(span, drawn, returned, skew float64, q steps, src source) *CrossCheck {
+	if t.time == 0 || span <= 0 {
 		return &CrossCheck{Status: Unavailable,
-			Reasons: []string{"No pack voltage and current samples within 60 s of each other."}}
+			Reasons: []string{"No pack " + src.name + " samples within 60 s of each other."}}
 	}
-	c := &CrossCheck{Coverage: 100 * u.tally.time / span}
-	scale := span / u.tally.time
-	c.Output = compare(u.tally.out, drawn, q.discharge, scale)
-	c.Input = compare(u.tally.in, returned, q.charge, scale)
-	c.Status, c.Reasons = c.verdict()
+	c := &CrossCheck{Coverage: 100 * t.time / span}
+	scale := span / t.time
+	c.Output = compare(t.out, drawn, q.discharge, scale, skew)
+	c.Input = compare(t.in, returned, q.charge, scale, skew)
+	c.Status, c.Reasons = c.verdict(src)
 	return c
 }
 
-func (c CrossCheck) verdict() (string, []string) {
+// chargeCheck compares the Ah counters with the integrated current. It never converts Ah to kWh.
+func (u run) chargeCheck(g gauges) *CrossCheck {
+	if !g.counts {
+		return nil
+	}
+	for _, end := range []readings{u.start, u.end} {
+		_, in := end.values[ChargedCharge]
+		_, out := end.values[DischargedCharge]
+		if !in || !out {
+			return &CrossCheck{Status: Unavailable,
+				Reasons: []string{"An Ah counter has no reading at an end of this interval."}}
+		}
+	}
+	lag := max(u.start.lag, u.end.lag)
+	switch {
+	case u.flags&flagChargeReset != 0:
+		return &CrossCheck{Status: Withheld, Reasons: []string{"An Ah counter reset or reversed in this interval."}}
+	case lag > keySpread:
+		return &CrossCheck{Status: Withheld, Reasons: []string{
+			fmt.Sprintf("An Ah counter was sampled more than %.0f s before an end of this interval.", keySpread)}}
+	}
+	return u.charge.check(u.to-u.from, -u.change(DischargedCharge), u.change(ChargedCharge), lag/3600*g.peak,
+		g.charge, currentSource)
+}
+
+func (c CrossCheck) verdict(src source) (string, []string) {
 	if c.Coverage < minCoverage {
-		return Withheld, []string{fmt.Sprintf("Voltage and current cover only %.0f%% of the interval.", c.Coverage)}
+		return Withheld, []string{fmt.Sprintf("%s only %.0f%% of the interval.", src.covers, c.Coverage)}
 	}
 	counter := c.Output.Counter - c.Input.Counter
 	integrated := c.Output.Integrated - c.Input.Integrated
@@ -175,7 +236,7 @@ func (c CrossCheck) verdict() (string, []string) {
 	}
 	var why []string
 	if c.Coverage < 100 {
-		why = append(why, fmt.Sprintf("%.0f%% of the interval is extrapolated from the mean power.", 100-c.Coverage))
+		why = append(why, fmt.Sprintf("%.0f%% of the interval is extrapolated from the mean %s.", 100-c.Coverage, src.mean))
 	}
 	status := Consistent
 	if !c.Output.Agrees() {

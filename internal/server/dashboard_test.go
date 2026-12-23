@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/store"
@@ -106,6 +107,85 @@ func TestDashboardOnInterval(t *testing.T) {
 	contains(t, check(t, h, visit(loc, c), 200).Body.String(), "81.8 kWh", "80.0 kWh")
 	form.Set("interval", "7")
 	check(t, h, confirmForm(c, path+"/dashboard", form), 422)
+}
+
+// conflictForm fills the dashboard form of one interval of conflict.csv.
+func conflictForm(t *testing.T, n int, end string) url.Values {
+	t.Helper()
+	r, err := battery.Analyze([]string{fixture(t, "conflict.csv")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := dashboardForm("90", end)
+	form.Set("interval", strconv.Itoa(n))
+	form.Set("algorithm", r.Algorithm)
+	form.Set("from", strconv.FormatFloat(r.Intervals[n].From, 'g', -1, 64))
+	form.Set("to", strconv.FormatFloat(r.Intervals[n].To, 'g', -1, 64))
+	return form
+}
+
+func TestDashboardOnConflictingInterval(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	src := fixture(t, "conflict.csv")
+	path := check(t, h, upload(t, c, src), 303).Header().Get("Location")
+	contains(t, check(t, h, visit(path, c), 200).Body.String(), "7.00 kWh", "<b>unresolved</b>", `href="?interval=2"`)
+	form := conflictForm(t, 2, "12")
+	body := check(t, h, visit(path+"?interval=2", c), 200).Body.String()
+	contains(t, body, "<strong>Unresolved</strong>", "55.67 kWh", "display 90.0%, BMS 87.0%", "display 10.0%, BMS 24.0%",
+		`name="algorithm" value="segments/4"`, `name="from" value="`+form.Get("from")+`"`)
+	rejectStale := func(field, old string) {
+		stale := conflictForm(t, 2, "12")
+		stale.Set(field, old)
+		check(t, h, confirmForm(c, path+"/dashboard", stale), 409)
+	}
+	rejectStale("algorithm", "segments/3")
+	rejectStale("from", "1")
+	rejectStale("to", "1")
+	check(t, h, confirmForm(c, path+"/dashboard", conflictForm(t, 1, "12")), 422)
+	check(t, h, confirmForm(c, path+"/dashboard", conflictForm(t, 2, "89.5")), 422)
+	check(t, h, confirmReq(c, path+"/intervals", "2", "false"), 400)
+	loc := check(t, h, confirmForm(c, path+"/dashboard", form), 303).Header().Get("Location")
+	for _, p := range []string{loc, path + "/latest?interval=2"} {
+		contains(t, check(t, h, visit(p, c), 200).Body.String(), "71.4 kWh", "entered by the user", "BMS 24.0%",
+			"<strong>Unresolved</strong>")
+	}
+	if strings.Contains(check(t, h, visit(path, c), 200).Body.String(), "entered by the user") {
+		t.Fatal("readings leaked into another interval")
+	}
+	check(t, h, visit(path+"/pdf?interval=2", c), 200)
+}
+
+// A report from before segments/4 keeps its confirmation and readings. The recalculated view asks again.
+func TestOlderAlgorithmKeepsUserInput(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	src := fixture(t, "duplicates.csv")
+	r, err := battery.Analyze([]string{src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Algorithm = "segments/3"
+	p, err := battery.Shipped.Apply(battery.Shipped.Default, battery.ByDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _ := store.VehicleFor(testVIN)
+	id, err := db.Save(t.Context(), v, time.Now(), r, p, []string{src}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := store.Bounds{Algorithm: r.Algorithm, From: r.Intervals[0].From, To: r.Intervals[0].To}
+	if err = db.Confirm(t.Context(), v, id, old, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.SetDashboard(t.Context(), v, id, old, battery.Dashboard{Start: 80, End: 64.5}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	contains(t, check(t, h, visit("/reports/"+id+"?interval=0", c), 200).Body.String(), "Confirmed by the user",
+		"80.0 → 64.5%")
+	check(t, h, visit("/reports/"+id+"/latest?interval=0", c), 422)
+	contains(t, check(t, h, visit("/reports/"+id+"/latest", c), 200).Body.String(), "Confirm and select")
 }
 
 // Two vehicles whose gateway estimates both look plausible for a 77 kWh pack get neither a percentage nor a reserve.
