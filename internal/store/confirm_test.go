@@ -19,7 +19,7 @@ func TestConfirm(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, _ := VehicleFor("TEST0000000000001")
 	b, _ := VehicleFor("TEST0000000010001")
-	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, []string{"raw"})
+	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, []string{"raw"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,11 +56,7 @@ func seedSchema(t *testing.T, dir string, version int, a Vehicle) string {
 			t.Fatal(err)
 		}
 	}
-	old := &Store{raw}
-	id, err := old.Save(t.Context(), a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, []string{"start", "end"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	id := seedReport(t, raw, a, "start", []byte("end"))
 	if version >= 2 {
 		hash := HashPassword("synthetic passphrase 1")
 		if _, err = raw.Exec("INSERT INTO credentials VALUES(?,?)", a.Key, hash); err != nil {
@@ -84,8 +80,20 @@ func assertLegacySession(t *testing.T, db *Store, a Vehicle) {
 	}
 }
 
+// seedReport inserts with the original columns, so it works on every schema version.
+func seedReport(t *testing.T, raw *sql.DB, a Vehicle, first string, second []byte) string {
+	t.Helper()
+	const q = "INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export) VALUES(?,?,?,?,?,?,?)"
+	id := randomID()
+	result := `{"Kind":"` + kindRecording + `"}`
+	if _, err := raw.Exec(q, id, a.Key, int64(42e9), []byte(result), "test", []byte(first), second); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func TestUpgradePreservesData(t *testing.T) {
-	for _, from := range []int{1, 2, 3} {
+	for _, from := range []int{1, 2, 3, 4} {
 		t.Run(fmt.Sprintf("schema%d", from), func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()
 			a, _ := VehicleFor("TEST0000000000001")
@@ -99,6 +107,7 @@ func TestUpgradePreservesData(t *testing.T) {
 				t.Fatal("originals lost", src, err)
 			}
 			assertLegacySession(t, db, a)
+			nameAfterUpgrade(t, db, a, id)
 			_, err := db.Unlock(ctx, a, "", time.Now())
 			if protected := errors.Is(err, ErrDenied); protected != (from >= 2) {
 				t.Fatal("protection changed by upgrade", from, err)

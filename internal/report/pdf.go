@@ -38,11 +38,11 @@ func (p page) header(e store.Entry) {
 	p.SetTextColor(10, 55, 61)
 	p.title(14, 15, 10, "PACKTRACE    /    BATTERY REPORT")
 	p.label(140, 15, 9, e.Date())
-	size := 21.0
-	for p.GetStringWidth(e.Kind+"   /   "+e.Alias)*size/9 > 182 {
+	heading, size := latin1(e.Label()+"   /   "+e.Alias), 21.0
+	for p.GetStringWidth(heading)*size/9 > 182 {
 		size--
 	}
-	p.title(14, 28, size, e.Kind+"   /   "+e.Alias)
+	p.title(14, 28, size, heading)
 	p.label(14, 35, 9, "Owner report  /  Import time shown  /  No independent certification or verified state of health")
 	p.SetFillColor(16, 65, 68)
 	p.Rect(14, 40, 182, 24, "F")

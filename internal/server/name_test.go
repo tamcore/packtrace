@@ -1,0 +1,85 @@
+package server
+
+import (
+	"bytes"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/tamcore/packtrace/internal/store"
+)
+
+const tripName = "Road trip 21.12.26"
+
+func rename(c *http.Cookie, path, name string) *http.Request {
+	return confirmForm(c, path+"/name", url.Values{"name": {name}})
+}
+
+func TestNamedImport(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	snapshot := fixture(t, "snapshot.txt")
+	named := check(t, h, uploadNamed(t, c, "  "+tripName+" ", snapshot), 303).Header().Get("Location")
+	check(t, h, upload(t, c, snapshot), 303)
+	check(t, h, uploadNamed(t, c, strings.Repeat("x", 81), snapshot), 422)
+	home := check(t, h, visit("/", c), 200).Body.String()
+	if !strings.Contains(home, "<b>"+tripName+"</b>") || !strings.Contains(home, "<b>Snapshot</b>") ||
+		!strings.Contains(home, "Saved reports <em>2</em>") {
+		t.Fatal(home)
+	}
+	for _, p := range []string{named, named + "/latest"} {
+		if b := check(t, h, visit(p, c), 200).Body.String(); !strings.Contains(b, "<h1>"+tripName+"</h1>") {
+			t.Fatal(p, b)
+		}
+		check(t, h, visit(p+"/pdf", c), 200)
+	}
+}
+
+func TestRenameReport(t *testing.T) {
+	var logs bytes.Buffer
+	h, db := app(t)
+	h = AccessLog(slog.New(slog.NewJSONHandler(&logs, nil)), h)
+	c := login(t, h, testVIN)
+	input := fixture(t, "snapshot.txt")
+	path := check(t, h, upload(t, c, input), 303).Header().Get("Location")
+	if loc := check(t, h, rename(c, path, "Trip <x> & co"), 303).Header().Get("Location"); loc != path {
+		t.Fatal(loc)
+	}
+	for _, p := range []string{"/", path} {
+		b := check(t, h, visit(p, c), 200).Body.String()
+		if !strings.Contains(b, "Trip &lt;x&gt; &amp; co") || strings.Contains(b, "<x>") {
+			t.Fatal(p, b)
+		}
+	}
+	other := login(t, h, "TEST0000000010001")
+	check(t, h, rename(other, path, "Stolen"), 404)
+	stale := rename(c, path, "Stolen")
+	stale.Header.Del("Cookie")
+	stale.AddCookie(other)
+	check(t, h, stale, 409)
+	check(t, h, httptest.NewRequest("POST", path+"/name", nil), 401)
+	check(t, h, rename(c, path, strings.Repeat("x", 81)), 422)
+	check(t, h, rename(c, path, "東京"), 422)
+	check(t, h, rename(c, "/reports/missing", tripName), 404)
+	check(t, h, rename(c, path, tripName), 303)
+	if b := check(t, h, visit(path+"/latest", c), 200).Body.String(); !strings.Contains(b, "<h1>"+tripName+"</h1>") {
+		t.Fatal("recalculated view lost the name", b)
+	}
+	check(t, h, rename(c, path, "   "), 303)
+	if b := check(t, h, visit(path, c), 200).Body.String(); !strings.Contains(b, "<h1>Snapshot</h1>") {
+		t.Fatal("cleared name did not fall back", b)
+	}
+	v, _ := store.VehicleFor(testVIN)
+	if _, files, err := db.Get(t.Context(), v, strings.TrimPrefix(path, "/reports/"), true); err != nil ||
+		files[0] != input {
+		t.Fatal("rename changed the archived input", err)
+	}
+	for _, leak := range []string{"Trip", "Road trip", "Stolen"} {
+		if strings.Contains(logs.String(), leak) {
+			t.Fatalf("log leaks the name %q", leak)
+		}
+	}
+}

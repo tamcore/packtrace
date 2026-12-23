@@ -31,13 +31,23 @@ var (
 	confirmations string
 	//go:embed 004.sql
 	sessionVIN string
-	migrations = []string{original, credentials, confirmations, sessionVIN}
+	//go:embed 005.sql
+	names      string
+	migrations = []string{original, credentials, confirmations, sessionVIN, names}
 )
 
 type Entry struct {
-	ID, Alias, Engine string
-	Created           time.Time
+	ID, Alias, Engine, Name string
+	Created                 time.Time
 	battery.Report
+}
+
+// Label is the owner's name for the report, or the generic report kind when unnamed.
+func (e Entry) Label() string {
+	if e.Name != "" {
+		return e.Name
+	}
+	return e.Kind
 }
 
 func (e Entry) Date() string { return e.Created.UTC().Format("02 Jan 2006 15:04 UTC") }
@@ -152,8 +162,9 @@ func (s *Store) Lock(ctx context.Context, token string) error {
 	return err
 }
 
-// Save writes the analysis and ordered source blobs in one atomic statement.
-func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, raw []string) (string, error) {
+// Save writes the analysis, ordered source blobs and optional name in one atomic statement.
+func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, raw []string,
+	name string) (string, error) {
 	if v.Key == "" || len(raw) < 1 || len(raw) > 2 {
 		return "", errors.New("missing vehicle or invalid source count")
 	}
@@ -166,9 +177,10 @@ func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Re
 	if len(raw) == 2 {
 		second = []byte(raw[1])
 	}
-	const query = "INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export) VALUES(?,?,?,?,?,?,?)"
+	const query = `INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export,name)
+VALUES(?,?,?,?,?,?,?,?)`
 	build := version.Version + "@" + version.Commit
-	_, err = s.db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build, []byte(raw[0]), second)
+	_, err = s.db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build, []byte(raw[0]), second, nullable(name))
 	return id, err
 }
 
@@ -178,11 +190,13 @@ func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
 	var e Entry
 	var created int64
 	var data []byte
-	dest := make([]any, 0, 4+len(more))
-	dest = append(dest, &e.ID, &created, &data, &e.Engine)
+	var name sql.NullString
+	dest := make([]any, 0, 5+len(more))
+	dest = append(dest, &e.ID, &created, &data, &e.Engine, &name)
 	if err := row.Scan(append(dest, more...)...); err != nil {
 		return e, err
 	}
+	e.Name = name.String
 	e.Created = time.Unix(0, created).UTC()
 	e.Alias = "VIN ending " + v.Suffix
 	err := json.Unmarshal(data, &e.Report)
@@ -191,7 +205,7 @@ func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
 
 // Get avoids loading large input blobs unless the user requests recalculation.
 func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry, []string, error) {
-	const fields = "SELECT id,created,result,engine"
+	const fields = "SELECT id,created,result,engine,name"
 	const where = " FROM reports WHERE vehicle=? AND id=?"
 	if !raw {
 		e, err := entry(s.db.QueryRowContext(ctx, fields+where, v.Key, id), v)
@@ -207,7 +221,7 @@ func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry,
 }
 
 func (s *Store) List(ctx context.Context, v Vehicle) ([]Entry, error) {
-	const q = "SELECT id,created,result,engine FROM reports WHERE vehicle=? ORDER BY created DESC"
+	const q = "SELECT id,created,result,engine,name FROM reports WHERE vehicle=? ORDER BY created DESC"
 	rows, err := s.db.QueryContext(ctx, q, v.Key)
 	if err != nil {
 		return nil, err
