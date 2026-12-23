@@ -202,3 +202,33 @@ func TestSimultaneousFirstDropsSaveOnce(t *testing.T) {
 		t.Fatal("saved more than once", paths)
 	}
 }
+
+func TestDropShowsBatteryTestsOfItsVehicleOnly(t *testing.T) {
+	h, db := app(t)
+	const other = "Other Battery Test"
+	own := entered(t, h, login(t, h, testVIN), matchingForm())
+	form := minimal()
+	form.Set(fieldProvider, other)
+	foreign := entered(t, h, login(t, h, siblingVIN), form)
+
+	path, c := saved(t, h, dropped(t, native(t).BRC()))
+	history := page(t, h, c, "/")
+	contains(t, history, `href="`+own+`"`, testCompany, "Independent battery tests <em>1</em>", path)
+	if strings.Contains(history, foreign) || strings.Contains(history, other) {
+		t.Error("shows a battery test of another vehicle")
+	}
+	check(t, h, visit(foreign, c), http.StatusNotFound)
+	contains(t, page(t, h, c, own), path)
+
+	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, http.StatusSeeOther)
+	browser, _ := parked(t, h, native(t).BRC())
+	question := page(t, h, browser, dropPath)
+	for _, private := range []string{own, testCompany, "Independent battery tests", foreign, other} {
+		if strings.Contains(question, private) {
+			t.Errorf("discloses %q before the password", private)
+		}
+	}
+	if len(storedTests(t, db)) != 1 {
+		t.Error("a drop changed the entered tests")
+	}
+}

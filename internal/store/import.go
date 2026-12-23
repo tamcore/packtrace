@@ -14,29 +14,21 @@ import (
 // recording returns the report that already exists.
 func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Time, r battery.Report,
 	p battery.Profile, raw []string, name string) (string, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	id := ""
+	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		if r.Native != nil {
+			var err error
+			if id, err = imported(ctx, tx, v, p, raw, name); !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+		id = randomID()
+		return insert(ctx, tx, id, v, now, r, p, raw, name)
+	})
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = tx.Rollback() }()
-	var live bool
-	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE digest=? AND vehicle=? AND expires>?)",
-		digest(token), v.Key, now.Unix()).Scan(&live); err != nil {
-		return "", err
-	}
-	if !live {
-		return "", ErrDenied
-	}
-	if r.Native != nil {
-		if id, err := imported(ctx, tx, v, p, raw, name); !errors.Is(err, sql.ErrNoRows) {
-			return id, err
-		}
-	}
-	id := randomID()
-	if err = insert(ctx, tx, id, v, now, r, p, raw, name); err != nil {
-		return "", err
-	}
-	return id, tx.Commit()
+	return id, nil
 }
 
 // imported finds the report of v that holds the same native recording with the same profile, or returns

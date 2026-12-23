@@ -206,11 +206,7 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 
 func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, result battery.Report,
 	profile battery.Profile) {
-	session := ""
-	if c, err := r.Cookie(cookieName); err == nil {
-		session = c.Value
-	}
-	id, err := a.db.Import(r.Context(), session, v, time.Now(), result, profile, p.files, p.name)
+	id, err := a.db.Import(r.Context(), session(r), v, time.Now(), result, profile, p.files, p.name)
 	if errors.Is(err, store.ErrDenied) {
 		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
 		return
