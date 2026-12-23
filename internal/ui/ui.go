@@ -25,12 +25,22 @@ var stylesheet string
 //go:embed theme.js
 var script string
 
+// Choice is the profile for the next import. Known is false when this build does not contain it.
+type Choice struct {
+	battery.Ref
+	Variant           battery.Variant
+	Remembered, Known bool
+}
+
 type View struct {
 	Entry                  *store.Entry
 	History                []store.Entry
 	Suffix, Error, Binding string
 	Latest, Protected      bool
-	Limits                 []battery.Line
+	// Fixed marks a report whose profile this build cannot recalculate.
+	Fixed  bool
+	Next   Choice
+	Limits []battery.Line
 }
 
 type tile struct {

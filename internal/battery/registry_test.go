@@ -23,8 +23,17 @@ func TestShippedRegistry(t *testing.T) {
 	if len(variants) != 1 || len(mappings) != 1 || v.Ref != defaultVariant || v.Years != nil {
 		t.Fatalf("%+v", variants)
 	}
-	if c := v.Capacities; len(c) != 1 || c[0].Value != 77 || c[0].Unit != unitKWh || c[0].Kind != Undocumented {
+	if len(v.Capacities) != 2 {
 		t.Fatalf("%+v", v.Capacities)
+	}
+	for i, want := range []Capacity{{82, unitKWh, Gross, ""}, {77, unitKWh, Net, ""}} {
+		got := v.Capacities[i]
+		if !strings.Contains(got.Source, "https://") {
+			t.Error("no published source", got)
+		}
+		if got.Source = ""; got != want {
+			t.Errorf("%+v", got)
+		}
 	}
 }
 
@@ -94,7 +103,8 @@ func TestValidateVariants(t *testing.T) {
 	for name, change := range map[string]func(*Variant){
 		"unknown optionals": func(*Variant) {},
 		"distinct kinds": func(v *Variant) {
-			v.Capacities = []Capacity{usable, {55, unitKWh, Gross, synthetic}, {150, unitAh, Nominal, synthetic}}
+			v.Capacities = []Capacity{usable, {55, unitKWh, Gross, synthetic}, {150, unitAh, Nominal, synthetic},
+				{52, unitKWh, Net, synthetic}}
 		},
 		"ID: id":                       func(v *Variant) { v.ID = "" },
 		"make: no make":                func(v *Variant) { v.Make = "" },

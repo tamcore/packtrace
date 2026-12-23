@@ -199,3 +199,24 @@ func TestPDFLargerPackWarning(t *testing.T) {
 		t.Error("extra channel shown as a reading")
 	}
 }
+
+func TestPDFShowsStoredProfile(t *testing.T) {
+	p, err := battery.Shipped.Apply(battery.Shipped.Default, battery.ByDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for want, profile := range map[string]battery.Profile{
+		"neither detected from the export":    p,
+		"The vehicle model and pack are unkn": {Provenance: battery.Legacy},
+	} {
+		for _, sanitized := range []bool{false, true} {
+			b, err := PDF(store.Entry{Report: analyze(t, "snapshot.txt"), Profile: profile}, sanitized)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if text := pdfText(t, b); !strings.Contains(text, want) || strings.Contains(text, "77 kWh") {
+				t.Errorf("sanitized=%v: missing %q or shows a capacity", sanitized, want)
+			}
+		}
+	}
+}

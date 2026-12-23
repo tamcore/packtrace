@@ -31,7 +31,7 @@ func snapshot(t *testing.T) (battery.Report, []string) {
 func seed(t *testing.T, db *Store, v Vehicle, at time.Time) string {
 	t.Helper()
 	r, raw := snapshot(t)
-	id, err := db.Save(t.Context(), v, at, r, raw, "")
+	id, err := db.Save(t.Context(), v, at, r, assumed(t), raw, "")
 	if err != nil {
 		t.Fatal(err)
 	}

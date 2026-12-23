@@ -117,7 +117,7 @@ func TestNoBenchmarkShown(t *testing.T) {
 		path := check(t, h, upload(t, c, src), 303).Header().Get("Location")
 		for _, p := range []string{path, path + "/latest"} {
 			body := check(t, h, visit(p, c), 200).Body.String()
-			contains(t, body, "No benchmark", "No new-pack reference is stored for this vehicle",
+			contains(t, body, "No benchmark", "does not compare reports with a new-pack capacity",
 				"not a certified state of health")
 			for _, bad := range []string{"77 kWh", "94.8%", "64.9%", "reserves of", "dashboard\""} {
 				if strings.Contains(body, bad) {

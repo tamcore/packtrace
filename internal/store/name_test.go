@@ -43,7 +43,7 @@ func TestRename(t *testing.T) {
 	a, _ := VehicleFor("TEST0000000000001")
 	b, _ := VehicleFor("TEST0000000010001")
 	src := rawPair()
-	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, src, tripName)
+	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, assumed(t), src, tripName)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -136,6 +136,9 @@ func summary(s store.Summary) string {
 	if s.Changed > 0 {
 		text += fmt.Sprintf(", %d from another version analyzed differently", s.Changed)
 	}
+	if s.Unknown > 0 {
+		text += fmt.Sprintf(", %d with a profile unknown to this version", s.Unknown)
+	}
 	return text
 }
 

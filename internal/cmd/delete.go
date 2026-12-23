@@ -12,7 +12,12 @@ import (
 	"github.com/tamcore/packtrace/internal/store"
 )
 
-const deleteUsage = "delete --vin VIN [--report ID [--scope report|sources] [--yes]] [--data DIR]"
+const (
+	deleteUsage = "delete --vin VIN [--report ID [--scope report|sources] [--yes] | --scope preference [--yes]]" +
+		" [--data DIR]"
+	// scopePreference belongs to the vehicle, not to a report.
+	scopePreference = "preference"
+)
 
 func remove(args []string, out, errw io.Writer) int {
 	var vin, id, scope string
@@ -20,11 +25,16 @@ func remove(args []string, out, errw io.Writer) int {
 	dir, ok := parse("delete", args, errw, func(fs *flag.FlagSet) {
 		fs.StringVar(&vin, "vin", "", "vehicle identification number")
 		fs.StringVar(&id, "report", "", "report ID; omit to list the vehicle's reports")
-		fs.StringVar(&scope, "scope", string(store.ScopeReport), "report or sources")
+		fs.StringVar(&scope, "scope", string(store.ScopeReport), "report, sources or preference")
 		fs.BoolVar(&yes, "yes", false, "delete instead of a dry run")
 	})
 	v, valid := store.VehicleFor(vin)
 	sc := store.Scope(scope)
+	if ok && valid && scope == scopePreference && id == "" {
+		return withStore(dir, errw, func(ctx context.Context, db *store.Store) int {
+			return forget(ctx, db, v, yes, out, errw)
+		})
+	}
 	if !ok || !valid || (sc != store.ScopeReport && sc != store.ScopeSources) {
 		return usageError(errw, deleteUsage)
 	}
@@ -46,11 +56,32 @@ func remove(args []string, out, errw io.Writer) int {
 			_, _ = fmt.Fprintf(out, "Removed the original inputs of report %s (%d bytes). "+
 				"The report stays. Recalculation is disabled.\n", id, size)
 		default:
-			_, _ = fmt.Fprintf(out, "Deleted report %s with its inputs, confirmations and dashboard readings"+
-				" (%d input bytes).\n", id, size)
+			_, _ = fmt.Fprintf(out, "Deleted report %s with its inputs, profile, confirmations and dashboard "+
+				"readings (%d input bytes). A remembered profile goes with the last report.\n", id, size)
 		}
 		return 0
 	})
+}
+
+func forget(ctx context.Context, db *store.Store, v store.Vehicle, yes bool, out, errw io.Writer) int {
+	ref, err := db.Preference(ctx, v)
+	if err != nil {
+		return fail(errw, "cannot read the remembered profile", err)
+	}
+	if ref == nil {
+		_, _ = fmt.Fprintln(errw, "this vehicle has no remembered profile")
+		return 1
+	}
+	if !yes {
+		_, _ = fmt.Fprintf(out, "Dry run: would forget the remembered profile %s. Reports stay. "+
+			"Repeat with --yes to apply.\n", ref)
+		return 0
+	}
+	if _, err = db.Forget(ctx, v); err != nil {
+		return fail(errw, "cannot forget the remembered profile", err)
+	}
+	_, _ = fmt.Fprintf(out, "Forgot the remembered profile %s. Reports stay.\n", ref)
+	return 0
 }
 
 func list(ctx context.Context, db *store.Store, v store.Vehicle, out, errw io.Writer) int {

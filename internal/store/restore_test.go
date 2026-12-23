@@ -8,6 +8,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/tamcore/packtrace/internal/battery"
 )
 
 func edit(t *testing.T, file string, statements ...string) {
@@ -44,6 +46,9 @@ func live(t *testing.T) (*Store, func()) {
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	id := seed(t, db, a, time.Now())
+	if err := db.Remember(ctx, a, assumed(t).Variant, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Rename(ctx, a, id, tripName); err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +64,8 @@ func live(t *testing.T) (*Store, func()) {
 	_, want := snapshot(t)
 	return db, func() {
 		t.Helper()
+		wantProfile(t, db, a, id, assumed(t))
+		wantPreference(t, db, a, &battery.Shipped.Default)
 		if got, err := db.Credential(ctx, a); err != nil || got != hash {
 			t.Error("password lost", err)
 		}
@@ -83,6 +90,10 @@ func TestRestoreRejectsBeforeReplacing(t *testing.T) {
 		"wrong version":        editedBackup(t, "PRAGMA user_version=3"),
 		"broken result":        editedBackup(t, "UPDATE reports SET result=X'7B'"),
 		"broken older result":  editedBackup(t, "UPDATE reports SET engine='v0.0.1@old',result=X'5B5D'"),
+		"broken profile":       editedBackup(t, `UPDATE reports SET profile='{"Provenance":"default"}'`),
+		"gross reference":      editedBackup(t, `UPDATE reports SET profile=replace(profile,'"net"','"gross"')`),
+		"usable reference":     editedBackup(t, `UPDATE reports SET profile=replace(profile,'"net"','"usable"')`),
+		"Ah reference":         editedBackup(t, `UPDATE reports SET profile=replace(profile,'"kWh"','"Ah"')`),
 		"broken unsampled row": editedBackup(t, "UPDATE reports SET result=X'7B',first_export=X''"),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -118,5 +129,6 @@ func TestRestoreUpgradesOlderBackup(t *testing.T) {
 		if _, raw, err := db.Get(ctx, a, id, true); err != nil || !slices.Equal(raw, rawPair()) {
 			t.Fatal(version, raw, err)
 		}
+		profileAfterUpgrade(t, db, a, id)
 	}
 }

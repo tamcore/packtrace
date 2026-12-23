@@ -20,8 +20,15 @@ const (
 	tempPrefix = bms + "HV Battery temp point "
 )
 
-// defaultVariant applies to every import until a profile can be selected (#34).
+// defaultVariant applies to imports of vehicles without a remembered profile.
 var defaultVariant = Ref{"skoda-enyaq-77", 1}
+
+// legacyVariant holds the only rules that existed before reports recorded a profile. Never change it.
+var legacyVariant = Ref{"skoda-enyaq-77", 1}
+
+const enyaqSheet = "Škoda Auto, Technical specifications ENYAQ iV, 28 March 2022, ENYAQ iV 80 and 80x: " +
+	"battery capacity brutto (netto) 82 (77) kWh. " +
+	"https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf"
 
 // The channel limits exceed the pack of the default variant, so that a larger pack causes a warning.
 var mappings = []Mapping{{Ref: Ref{"skoda-enyaq-en", 1}, Sources: []Source{
@@ -48,6 +55,6 @@ var mappings = []Mapping{{Ref: Ref{"skoda-enyaq-en", 1}, Sources: []Source{
 var variants = []Variant{{
 	Ref: defaultVariant, Make: "Škoda", Model: "Enyaq", Pack: "77 kWh", Mapping: Ref{"skoda-enyaq-en", 1},
 	CellGroups: new(96), TempSensors: new(24),
-	Capacities: []Capacity{{Value: 77, Unit: unitKWh, Kind: Undocumented,
-		Source: "Field testing note in docs/capture.md. No manufacturer source is recorded."}},
+	Capacities: []Capacity{{Value: 82, Unit: unitKWh, Kind: Gross, Source: enyaqSheet},
+		{Value: 77, Unit: unitKWh, Kind: Net, Source: enyaqSheet}},
 }}

@@ -38,7 +38,9 @@ var (
 	expiry string
 	//go:embed 007.sql
 	dashboards string
-	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards}
+	//go:embed 008.sql
+	profiles   string
+	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards, profiles}
 )
 
 type Entry struct {
@@ -46,6 +48,8 @@ type Entry struct {
 	Created                 time.Time
 	// Expired marks a report whose original inputs were removed, so it cannot be recalculated.
 	Expired bool
+	// Profile is the snapshot from the import. It is independent of the current preference and registry.
+	Profile battery.Profile
 	battery.Report
 }
 
@@ -55,6 +59,11 @@ func (e Entry) Label() string {
 		return e.Name
 	}
 	return e.Kind
+}
+
+// Validation adds the stored profile to the limits of the analysis.
+func (e Entry) Validation() []battery.Line {
+	return append([]battery.Line{e.Profile.Line()}, e.Report.Validation()...)
 }
 
 func (e Entry) Date() string { return e.Created.UTC().Format("02 Jan 2006 15:04 UTC") }
@@ -171,13 +180,17 @@ func (s *Store) Lock(ctx context.Context, token string) error {
 	return err
 }
 
-// Save writes the analysis, ordered source blobs and optional name in one atomic statement.
-func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, raw []string,
-	name string) (string, error) {
+// Save writes the analysis, its profile, ordered source blobs and optional name in one atomic statement.
+func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
+	raw []string, name string) (string, error) {
 	if v.Key == "" || len(raw) < 1 || len(raw) > 2 {
 		return "", errors.New("missing vehicle or invalid source count")
 	}
 	data, err := json.Marshal(r)
+	if err != nil {
+		return "", err
+	}
+	profile, err := encodeProfile(p)
 	if err != nil {
 		return "", err
 	}
@@ -186,33 +199,36 @@ func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Re
 	if len(raw) == 2 {
 		second = []byte(raw[1])
 	}
-	const query = `INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export,name)
-VALUES(?,?,?,?,?,?,?,?)`
-	_, err = s.db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second, nullable(name))
+	const query = `INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export,name,profile)
+VALUES(?,?,?,?,?,?,?,?,?)`
+	_, err = s.db.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second,
+		nullable(name), profile)
 	return id, err
 }
 
 func build() string { return version.Version + "@" + version.Commit }
 
-const entryFields = "id,created,result,engine,name,inputs_expired IS NOT NULL"
+const entryFields = "id,created,result,engine,name,inputs_expired IS NOT NULL,profile"
 
 type scanner interface{ Scan(...any) error }
 
 func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
 	var e Entry
 	var created int64
-	var data []byte
+	var data, profile []byte
 	var name sql.NullString
-	dest := make([]any, 0, 6+len(more))
-	dest = append(dest, &e.ID, &created, &data, &e.Engine, &name, &e.Expired)
+	dest := make([]any, 0, 7+len(more))
+	dest = append(dest, &e.ID, &created, &data, &e.Engine, &name, &e.Expired, &profile)
 	if err := row.Scan(append(dest, more...)...); err != nil {
 		return e, err
 	}
 	e.Name = name.String
 	e.Created = time.Unix(0, created).UTC()
 	e.Alias = "VIN ending " + v.Suffix
-	err := json.Unmarshal(data, &e.Report)
-	return e, err
+	if err := json.Unmarshal(profile, &e.Profile); err != nil {
+		return e, err
+	}
+	return e, json.Unmarshal(data, &e.Report)
 }
 
 // Get avoids loading large input blobs unless the user requests recalculation.
