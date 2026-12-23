@@ -128,3 +128,19 @@ func TestNoBenchmarkShown(t *testing.T) {
 		check(t, h, visit(path+"/pdf", c), 200)
 	}
 }
+
+func TestLargerPackWarning(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	src := fixture(t, "rounded.txt") + "\n[8C.BMS] HV Battery cell voltage #108: 4.90 V" +
+		"\n[8C.BMS] HV Battery temp point 1: 20 ℃\n[8C.BMS] HV Battery temp point 25: 90 ℃"
+	path := check(t, h, upload(t, c, src), 303).Header().Get("Location")
+	for _, p := range []string{path, path + "/latest"} {
+		body := check(t, h, visit(p, c), 200).Body.String()
+		contains(t, body, "expects 96 cell groups. The export has 1 more, up to number 108",
+			"expects 24 temperature sensors. The export has 1 more, up to number 25")
+		if strings.Contains(body, "4.900") || strings.Contains(body, "90.00") {
+			t.Fatal("extra channel shown as a reading")
+		}
+	}
+}

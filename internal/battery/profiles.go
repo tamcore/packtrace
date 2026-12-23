@@ -23,6 +23,7 @@ const (
 // defaultVariant applies to every import until a profile can be selected (#34).
 var defaultVariant = Ref{"skoda-enyaq-77", 1}
 
+// The channel limits exceed the pack of the default variant, so that a larger pack causes a warning.
 var mappings = []Mapping{{Ref: Ref{"skoda-enyaq-en", 1}, Sources: []Source{
 	{Signal: SoCDisplay, Labels: []string{display}, Units: []string{unitPercent}, Max: 100},
 	{Signal: SoCBMS, Labels: []string{soc}, Units: []string{unitPercent}, Max: 100},
@@ -39,8 +40,9 @@ var mappings = []Mapping{{Ref: Ref{"skoda-enyaq-en", 1}, Sources: []Source{
 	{Signal: CellHigh, Labels: []string{high}, Units: []string{unitV}, Min: 1.5, Max: 5},
 	{Signal: CellLow, Labels: []string{low}, Units: []string{unitV}, Min: 1.5, Max: 5},
 	{Signal: CellVoltage, Labels: []string{cellPrefix}, Units: []string{unitV}, Min: 1.5, Max: 5,
-		Channels: 96, Digits: 3},
-	{Signal: Temperature, Labels: []string{tempPrefix}, Units: []string{unitC}, Min: -60, Max: 100, Channels: 24},
+		Channels: maxChannels, Digits: 3},
+	{Signal: Temperature, Labels: []string{tempPrefix}, Units: []string{unitC}, Min: -60, Max: 100,
+		Channels: maxChannels},
 }}}
 
 var variants = []Variant{{

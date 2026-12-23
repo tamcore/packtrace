@@ -1,6 +1,7 @@
 package battery
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -104,5 +105,55 @@ func TestExcessSurvivesSelection(t *testing.T) {
 	other, err := r.Select(1)
 	if err != nil || len(r.Excess) != 1 || len(other.Excess) != 1 {
 		t.Fatalf("%v %q %q", err, r.Excess, other.Excess)
+	}
+}
+
+// channelRows writes numbered channels with one default label as TXT lines or CSV rows.
+func channelRows(format string, from, last int, value string) string {
+	var b strings.Builder
+	for i := from; i <= last; i++ {
+		fmt.Fprintf(&b, format, i, value)
+	}
+	return b.String()
+}
+
+func TestDefaultProfileFlagsLargerPack(t *testing.T) {
+	const cellTXT, sensorTXT = cellPrefix + "%03d: %s V\n", tempPrefix + "%d: %s ℃\n"
+	const cellCSV, sensorCSV = "0;" + cellPrefix + "%03d;%s;V\n", "0;" + tempPrefix + "%d;%s;℃\n"
+	start, end := sample(t, "start.txt"), sample(t, "end.txt")
+	header, rows, _ := strings.Cut(sample(t, "constant.csv"), "\n")
+	txt := "\n" + channelRows(cellTXT, 1, 96, "3.801") + channelRows(sensorTXT, 1, 24, "20")
+	csv := header + "\n" + channelRows(cellCSV, 1, 96, "3.801") + channelRows(sensorCSV, 1, 24, "20")
+	const cells, sensors = "expects 96 cell groups. The export has 12 more, up to number 108",
+		"expects 24 temperature sensors. The export has 1 more, up to number 25"
+	moreCells, moreSensors := channelRows(cellTXT, 97, 108, "4.9"), channelRows(sensorTXT, 25, 25, "90")
+	for name, c := range map[string]struct {
+		clean, larger []string
+		want          string
+	}{
+		"snapshot cells":   {[]string{start + txt}, []string{start + txt + moreCells}, cells},
+		"snapshot sensors": {[]string{start + txt}, []string{start + txt + moreSensors}, sensors},
+		"pair cells":       {[]string{start + txt, end}, []string{start + txt + moreCells, end}, cells},
+		"pair sensors":     {[]string{start, end + txt}, []string{start, end + txt + moreSensors}, sensors},
+		"csv cells":        {[]string{csv + rows}, []string{csv + channelRows(cellCSV, 97, 108, "4.9") + rows}, cells},
+		"csv sensors":      {[]string{csv + rows}, []string{csv + channelRows(sensorCSV, 25, 25, "90") + rows}, sensors},
+	} {
+		want, err := Analyze(c.clean)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		got, err := Analyze(c.larger)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if len(got.Excess) != 1 || !strings.Contains(strings.Join(got.Warnings(), " "), c.want) || want.Excess != nil {
+			t.Errorf("%s: %q %q", name, got.Excess, want.Excess)
+		}
+		got.Excess = nil
+		a, errA := json.Marshal(got)
+		b, errB := json.Marshal(want)
+		if errA != nil || errB != nil || string(a) != string(b) {
+			t.Errorf("%s: extra channels changed the figures", name)
+		}
 	}
 }
