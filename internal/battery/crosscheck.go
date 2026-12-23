@@ -199,6 +199,23 @@ func (t tally) check(span, drawn, returned, skew float64, q steps, src source) *
 	return c
 }
 
+// crossChecks needs a verified mapping. An agreement by chance must not look like evidence.
+func (u run) crossChecks(r Report, g gauges) (energy, charge *CrossCheck) {
+	energy = u.tally.check(u.to-u.from, r.Drawn, r.Returned, 0, g.energy, powerSource)
+	charge = u.chargeCheck(g)
+	if !u.start.unknown {
+		return energy, charge
+	}
+	withheld := func(c *CrossCheck) *CrossCheck {
+		if c == nil || c.Status == Unavailable {
+			return c
+		}
+		return &CrossCheck{Status: Withheld,
+			Reasons: []string{"Nobody verified the sign of the pack current for this vehicle."}}
+	}
+	return withheld(energy), withheld(charge)
+}
+
 // chargeCheck compares the Ah counters with the integrated current. It never converts Ah to kWh.
 func (u run) chargeCheck(g gauges) *CrossCheck {
 	if !g.counts {

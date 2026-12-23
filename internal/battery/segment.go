@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // Algorithm versions the segmentation rules. Change it whenever boundaries or statuses can change.
@@ -21,6 +22,10 @@ const (
 	kindDischarge = "Discharge"
 	kindRecharge  = "Recharge"
 	partial       = "Partial"
+	kindRecording = "Recording"
+	kindIdle      = "Idle"
+	kindReset     = "Reset"
+	kindGap       = "Gap"
 )
 
 const (
@@ -155,6 +160,19 @@ type Interval struct {
 
 func (iv Interval) Net() float64 { return iv.Drawn - iv.Returned }
 
+// Shown returns the direction and the net kWh for the interval table. The counters of an unknown vehicle count only
+// in an interval that passed the checks.
+func (iv Interval) Shown(p Profile) Line {
+	unproven := p.unknown() && iv.Result == nil
+	switch {
+	case unproven && slices.Contains([]string{kindDischarge, kindRecharge, kindIdle}, iv.Direction):
+		return Line{"Unknown", "—"}
+	case unproven || iv.Direction == kindReset:
+		return Line{iv.Direction, "—"}
+	}
+	return Line{iv.Direction, fmt.Sprintf("%.2f", iv.Net())}
+}
+
 func clock(s float64) string {
 	t := int(math.Round(s))
 	return fmt.Sprintf("%d:%02d:%02d", t/3600, t/60%60, t%60)
@@ -173,7 +191,7 @@ func direction(net float64) string {
 	case net < 0:
 		return kindRecharge
 	}
-	return "Idle"
+	return kindIdle
 }
 
 func (u run) interval(g gauges) Interval {
@@ -182,7 +200,7 @@ func (u run) interval(g gauges) Interval {
 		Status: Excluded}
 	switch u.mode {
 	case modeGap:
-		iv.Direction = "Gap"
+		iv.Direction = kindGap
 		iv.Reasons = []string{fmt.Sprintf("Recording paused for %.0f min without motion.", (u.to-u.from)/60)}
 		return iv
 	case modeEdge:
@@ -191,7 +209,7 @@ func (u run) interval(g gauges) Interval {
 			u.reasons(partial, iv.Coverage)...)
 		return iv
 	case modeReset:
-		iv.Direction = "Reset"
+		iv.Direction = kindReset
 		iv.Reasons = []string{"A cumulative counter reset or reversed."}
 		return iv
 	}
@@ -205,8 +223,7 @@ func (u run) interval(g gauges) Interval {
 		iv.Reasons = []string{"Failed checks: " + err.Error() + "."}
 		return iv
 	}
-	res.Check = u.tally.check(u.to-u.from, res.Drawn, res.Returned, 0, g.energy, powerSource)
-	res.ChargeCheck = u.chargeCheck(g)
+	res.Check, res.ChargeCheck = u.crossChecks(res, g)
 	iv.Result, iv.Direction, iv.Status = &res, res.Kind, Accepted
 	iv.Reasons = u.reasons(res.Kind, iv.Coverage)
 	if res.Unresolved {
@@ -256,13 +273,13 @@ func summarize(runs []run, g gauges) (Report, error) {
 			best = i
 		}
 	}
-	r := Report{Kind: "Recording", End: runs[len(runs)-1].end.point(), CSV: true, Algorithm: Algorithm,
+	r := Report{Kind: kindRecording, End: runs[len(runs)-1].end.point(), CSV: true, Algorithm: Algorithm,
 		Intervals: ivs, Selected: -1}
 	if best >= 0 {
 		return r.Select(best)
 	}
 	if !usable {
-		return Report{}, failure(ivs)
+		return r, failure(ivs)
 	}
 	return r, nil
 }

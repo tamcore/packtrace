@@ -24,6 +24,8 @@ var keySignals = [...]Signal{SoCDisplay, ChargedEnergy, DischargedEnergy}
 var (
 	errOrder     = errors.New("expected increasing elapsed seconds")
 	errMalformed = errors.New("malformed CSV row")
+	errKeyValue  = errors.New("invalid charge or counter reading")
+	errEndpoints = errors.New("missing or stale endpoint readings. Record all three signals together")
 )
 
 const allKeys = 1<<len(keySignals) - 1
@@ -66,15 +68,26 @@ type recorder struct {
 	amps      meter   // pack current
 	peak      float64 // A
 	lsb       map[Signal]float64
+	refused   bool // a key reading of an unknown vehicle was invalid
 }
 
 func recording(src string, p *profile) (Report, error) {
 	rec, err := record(src, p)
-	if err != nil {
+	incomplete := p.unknown && errors.Is(err, errEndpoints) && len(rec.cur.values) > 0
+	if err != nil && !incomplete {
 		return Report{}, err
+	}
+	if rec.refused {
+		err = errKeyValue
+	}
+	if err != nil {
+		return rec.readingsOnly(err), nil
 	}
 	report, err := summarize(rec.runs, rec.gauges())
 	report.Excess = excess(rec.cur)
+	if err != nil && p.unknown {
+		report.Unmeasured, err = sentence(err), nil
+	}
 	return report, err
 }
 
@@ -99,10 +112,8 @@ func record(src string, p *profile) (*recorder, error) {
 			return nil, err
 		}
 	}
-	if _, err = rec.finish(); err != nil {
-		return nil, err
-	}
-	return rec, nil
+	_, err = rec.finish()
+	return rec, err
 }
 
 // ingest drops channels beyond the declared count before it reads their time, so they never move the clock.
@@ -130,9 +141,11 @@ func (r *recorder) ingest(e entry, parse func(string) (float64, error)) error {
 	}
 	v, valid := e.rule.decode(e.value, e.unit)
 	if !valid {
-		if slices.Contains(keySignals[:], key) {
-			return errors.New("invalid charge or counter reading")
+		isKey := slices.Contains(keySignals[:], key)
+		if isKey && !r.cur.unknown {
+			return errKeyValue
 		}
+		r.refused = r.refused || isKey
 		r.cur.bad = true
 		return nil
 	}
@@ -314,7 +327,7 @@ func (r *recorder) finish() ([]run, error) {
 		return nil, err
 	}
 	if len(r.runs) == 0 {
-		return nil, errors.New("missing or stale endpoint readings. Record all three signals together")
+		return nil, errEndpoints
 	}
 	r.runs[len(r.runs)-1].end = r.snapshot()
 	r.edges()

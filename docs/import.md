@@ -54,9 +54,9 @@ If the selected profile cannot analyze the files, the upload stays and you can s
 
 ## Unknown vehicle
 
-**Unknown** is for a vehicle without a profile. It works for one parked snapshot. The report shows the readings that a mapping accepts and stores that mapping, no variant and no capacity. It counts the channels in the export and names no expected number. The PDF continues a large map on the next page.
+**Unknown** is for a vehicle without a profile. It works for one snapshot, two snapshots and a recording. The report shows the readings that a mapping accepts and stores that mapping, no variant and no capacity. It counts the channels in the export and names no expected number. The PDF continues a large map on the next page.
 
-Matching labels do not prove that a value has the same meaning in another vehicle. Two snapshots and recordings give energy figures, and their signs and checks need a known vehicle. Packtrace refuses them with an unknown vehicle until [#35](https://github.com/tamcore/packtrace/issues/35) defines which figures are safe.
+Matching labels do not prove that a value has the same meaning in another vehicle. Two snapshots and recordings therefore show at most the changes of the counters, without a projection, a percentage or a cross-check. If the readings do not support even that, the report shows the readings and the reason. See [partial reports](analysis.md#partial-reports).
 
 ## Errors
 

@@ -21,15 +21,15 @@
 <ul id="why-{{$i}}">{{range .For}}<li>{{.}}</li>{{end}}{{range .Against}}<li><b>But:</b> {{.}}</li>{{end}}</ul></div>
 </div>
 {{end}}
-{{if .Review.Snapshot}}{{range $i, $ref := .Review.Mappings}}
+{{range $i, $ref := .Review.Mappings}}
 <div class="option">
 <input type="radio" name="profile" id="unknown-{{$i}}" value="unknown:{{.}}" required aria-describedby="unknown-why-{{$i}}">
 <div><label for="unknown-{{$i}}">Unknown vehicle{{if gt (len $.Review.Mappings) 1}}, read with {{.}}{{end}}</label>
-<ul id="unknown-why-{{$i}}"><li>Shows the readings only. The report assumes no model, pack size or number of channels.</li></ul></div>
+<ul id="unknown-why-{{$i}}"><li>Shows the readings and, if the values support it, the changes of the counters. The report assumes no model, pack size or number of channels. It has no projection.</li></ul></div>
 </div>
-{{end}}{{end}}
+{{end}}
 </fieldset>
-<p class="hint">{{if not .Review.Snapshot}}An import with an unknown vehicle is possible only for one parked snapshot. {{end}}These reasons are no proof. Your choice applies to this report only.</p>
+<p class="hint">These reasons are no proof. Your choice applies to this report only.</p>
 <button name="action" value="save">Save report <span>→</span></button>
 <button class="secondary" name="action" value="cancel" formnovalidate>Cancel and remove upload</button>
 </form>

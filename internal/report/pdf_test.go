@@ -67,7 +67,8 @@ func checkSanitizedFooters(t *testing.T, pdf []byte, kind string) {
 }
 
 func TestSanitizedPDF(t *testing.T) {
-	manual, err := pair(t, "conflict-start.txt", "conflict-end.txt").WithDashboard(battery.Dashboard{Start: 100, End: 12})
+	manual, err := pair(t, "conflict-start.txt", "conflict-end.txt").WithDashboard(battery.Dashboard{Start: 100, End: 12},
+		battery.Profile{Provenance: battery.Legacy})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +183,8 @@ func TestPDFValidation(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	r, err := pair(t, "conflict-start.txt", "conflict-end.txt").WithDashboard(battery.Dashboard{Start: 100, End: 12})
+	r, err := pair(t, "conflict-start.txt", "conflict-end.txt").WithDashboard(battery.Dashboard{Start: 100, End: 12},
+		battery.Profile{Provenance: battery.Legacy})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,6 +56,8 @@ type Point struct {
 	SoC                                                            Channels
 	// Context is nil in reports from before Packtrace stored it.
 	Context *Context `json:",omitempty"`
+	// Health is the state of health in % as the vehicle states it.
+	Health string `json:",omitempty"`
 }
 
 func (s readings) point() Point {
@@ -66,7 +68,7 @@ func (s readings) point() Point {
 		Distance: s.field(Odometer, "%.0f"), Charge: s.field(ChargedEnergy, "%.2f"),
 		Discharge: s.field(DischargedEnergy, "%.2f"), Bad: s.bad, Conflict: s.conflict(),
 		SoC:     Channels{s.field(SoCDisplay, "%.1f"), s.field(SoCBMS, "%.1f"), s.field(SoCNormalized, "%.1f")},
-		Context: s.context(),
+		Context: s.context(), Health: s.field(HealthBMS, "%.1f"),
 	}
 	if p.Conflict {
 		p.Display = ""
@@ -98,6 +100,7 @@ type Report struct {
 	ChargeCheck       *CrossCheck `json:",omitempty"` // Ah counters, nil when the mapping has none
 	Manual            *Manual     `json:",omitempty"`
 	Excess            []string    `json:",omitempty"`
+	Unmeasured        string      `json:",omitempty"` // why a partial report has no energy figures
 }
 
 func (r Report) Warnings() []string {
@@ -121,9 +124,6 @@ func (r Report) Warnings() []string {
 	}
 	if r.CSV {
 		w = append(w, "CSV channels are polled at different times. The final readings may be asynchronous.")
-	}
-	if r.Kind == kindDischarge && r.Projected == "" && !r.Unresolved {
-		w = append(w, "Projection requires a discharge of at least 70 percentage points.")
 	}
 	return append(append(w, r.manualWarnings()...), r.intervalWarnings()...)
 }
@@ -151,6 +151,8 @@ func (r Report) intervalWarnings() []string {
 var (
 	errCount  = errors.New("select one export or two ordered snapshots")
 	errOneCSV = errors.New("upload one CSV at a time")
+	// errSequence marks files that do not belong together in this order, for any vehicle.
+	errSequence = errors.New("chronological order")
 )
 
 func clean(src string) string { return strings.TrimPrefix(strings.TrimSpace(src), "\ufeff") }
@@ -191,6 +193,9 @@ func analyze(files []string, p *profile) (Report, error) {
 		return Report{}, err
 	}
 	r, err := between(first, last)
+	if err != nil && p.unknown && !errors.Is(err, errSequence) {
+		r, err = readingsOnly(first, last, err), nil
+	}
 	r.Excess = excess(first, last)
 	return r, err
 }
@@ -227,7 +232,12 @@ func between(a, b readings) (Report, error) {
 
 func ordered(a, b readings, keys ...Signal) error {
 	if !a.stamp.IsZero() && !b.stamp.IsZero() && !a.stamp.Before(b.stamp) {
-		return errors.New("choose start and end snapshots in chronological order")
+		return fmt.Errorf("choose start and end snapshots in %w", errSequence)
+	}
+	da, x := a.values[Odometer]
+	db, y := b.values[Odometer]
+	if x && y && da > db {
+		return fmt.Errorf("odometer moved backwards. Choose the snapshots in %w", errSequence)
 	}
 	for _, key := range keys {
 		_, start := a.values[key]
@@ -235,11 +245,6 @@ func ordered(a, b readings, keys ...Signal) error {
 		if !start || !end {
 			return errors.New("both endpoints need displayed charge and both signed kWh counters")
 		}
-	}
-	da, x := a.values[Odometer]
-	db, y := b.values[Odometer]
-	if x && y && da > db {
-		return errors.New("odometer moved backwards")
 	}
 	return nil
 }
@@ -252,7 +257,7 @@ func interval(a, b readings) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	r.Kind, r.Projected, err = window(r.Drawn, r.Returned, a.values[SoCDisplay]-b.values[SoCDisplay])
+	r.Kind, r.Projected, err = window(r.Drawn, r.Returned, a.values[SoCDisplay]-b.values[SoCDisplay], a.size)
 	if err != nil {
 		return Report{}, err
 	}
@@ -271,21 +276,29 @@ func measured(a, b readings) (Report, error) {
 	return r, nil
 }
 
-// window applies the charge and projection checks to one pair of charge readings.
-func window(drawn, returned, drop float64) (string, string, error) {
+// limitsPack is the net kWh of the pack for which the plausibility limits were chosen. They scale with the pack.
+const limitsPack = 77.0
+
+// excessive reports more net energy than a pack of the given size holds. An unknown size has no limit.
+func excessive(net, size float64) bool { return size > 0 && math.Abs(net) > 95*size/limitsPack }
+
+// window applies the charge and projection checks to one pair of charge readings. A pack of unknown size gets no
+// projection, because nothing can show that the result is plausible.
+func window(drawn, returned, drop, size float64) (string, string, error) {
 	net := drawn - returned
-	if math.Abs(drop) < 1 || net*drop <= 0 || math.Abs(net) > 95 || math.Abs(net) > 1.1*math.Abs(drop)+3 {
+	if math.Abs(drop) < 1 || net*drop <= 0 || excessive(net, size) ||
+		size > 0 && math.Abs(net) > (1.1*math.Abs(drop)+3)*size/limitsPack {
 		return "", "", errors.New("inconsistent energy or charge change. Use one uninterrupted session")
 	}
 	kind := kindDischarge
 	if drop < 0 {
 		kind = kindRecharge
 	}
-	if math.Abs(drop) < 70 {
+	if math.Abs(drop) < 70 || size <= 0 {
 		return kind, "", nil
 	}
 	v := 100 * net / drop
-	if v < 15 || v > 90 {
+	if v < 15*size/limitsPack || v > 90*size/limitsPack {
 		return "", "", errors.New("implausible projection for this pack. Verify counters")
 	}
 	if drop < 0 {

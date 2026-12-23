@@ -18,8 +18,14 @@ type Manual struct {
 	Kind, Projected, Reason string
 }
 
-// unresolved measures counters for a pair whose charge channels disagree. It picks no charge channel.
+// unresolved measures counters for a pair whose charge channels disagree. It picks no charge channel. The counters
+// of an unknown vehicle still need a displayed charge that moves with them, as in interval.
 func unresolved(a, b readings) (Report, error) {
+	if a.unknown {
+		if _, err := interval(a, b); err != nil {
+			return Report{}, err
+		}
+	}
 	if err := ordered(a, b, ChargedEnergy, DischargedEnergy); err != nil {
 		return Report{}, err
 	}
@@ -28,7 +34,7 @@ func unresolved(a, b readings) (Report, error) {
 		return Report{}, err
 	}
 	net := r.Drawn - r.Returned
-	if net == 0 || math.Abs(net) > 95 {
+	if net == 0 || excessive(net, a.size) {
 		return Report{}, errors.New("inconsistent energy change. Use one uninterrupted session")
 	}
 	r.Kind, r.Unresolved, r.Energy = direction(net), true, fmt.Sprintf("%.2f", math.Abs(net))
@@ -36,9 +42,10 @@ func unresolved(a, b readings) (Report, error) {
 }
 
 // WithDashboard applies manual readings to the measured counters. A failed charge check becomes Manual.Reason.
-func (r Report) WithDashboard(d Dashboard) (Report, error) {
-	if r.Start == nil {
-		return Report{}, errors.New("dashboard readings need a start and an end")
+// The stored profile p sets the limits.
+func (r Report) WithDashboard(d Dashboard, p Profile) (Report, error) {
+	if r.Start == nil || r.Energy == "" {
+		return Report{}, errors.New("dashboard readings need measured energy between a start and an end")
 	}
 	for _, v := range []float64{d.Start, d.End} {
 		if !(v >= 0 && v <= 100) {
@@ -47,7 +54,7 @@ func (r Report) WithDashboard(d Dashboard) (Report, error) {
 	}
 	m := Manual{Dashboard: d}
 	var err error
-	if m.Kind, m.Projected, err = window(r.Drawn, r.Returned, d.Start-d.End); err != nil {
+	if m.Kind, m.Projected, err = window(r.Drawn, r.Returned, d.Start-d.End, p.size()); err != nil {
 		m.Reason = err.Error()
 	}
 	r.Manual = &m

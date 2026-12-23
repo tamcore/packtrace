@@ -37,7 +37,8 @@ func TestDrive(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Kind != kindDischarge || r.Energy != "64.00" || r.Projected != "71.1" || math.Abs(r.Returned-5) > 0.001 {
+		if r.Kind != kindDischarge || r.Energy != driveEnergy || r.Projected != driveProjection ||
+			math.Abs(r.Returned-5) > 0.001 {
 			t.Fatalf("%+v", r)
 		}
 	}

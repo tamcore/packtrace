@@ -15,7 +15,7 @@ import (
 // prepare applies the interval selection and any stored dashboard readings of that selection.
 func (a appServer) prepare(r *http.Request, v store.Vehicle, e store.Entry, q string) (store.Entry, error) {
 	e, err := a.choose(r, v, e, q)
-	if err != nil || e.Start == nil {
+	if err != nil || e.Start == nil || e.Energy == "" {
 		return e, err
 	}
 	d, err := a.db.Dashboard(r.Context(), v, e.ID, selection(e))
@@ -23,7 +23,7 @@ func (a appServer) prepare(r *http.Request, v store.Vehicle, e store.Entry, q st
 		return e, errors.New("could not load dashboard readings")
 	}
 	if d != nil {
-		e.Report, err = e.WithDashboard(*d)
+		e.Report, err = e.WithDashboard(*d, e.Profile)
 	}
 	return e, err
 }
@@ -40,7 +40,7 @@ func selection(e store.Entry) store.Bounds {
 func (a appServer) view(r *http.Request, v store.Vehicle, e store.Entry, latest bool) ui.View {
 	_, err := a.profiles.Reusable(e.Profile)
 	return ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest,
-		Limits: e.Validation(), Fixed: err != nil}
+		Fixed: err != nil}
 }
 
 func readings(form url.Values) (battery.Dashboard, error) {
@@ -72,7 +72,7 @@ func (a appServer) dashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d, err := readings(r.PostForm)
-	res, applyErr := e.WithDashboard(d)
+	res, applyErr := e.WithDashboard(d, e.Profile)
 	if err != nil || applyErr != nil {
 		http.Error(w, "Enter both dashboard readings between 0 and 100 %.", 400)
 		return

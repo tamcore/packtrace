@@ -50,7 +50,6 @@ type View struct {
 	// Fixed marks a report whose profile this build cannot recalculate.
 	Fixed  bool
 	Next   Choice
-	Limits []battery.Line
 	Review *Review
 	// Waits marks an upload that still needs a decision.
 	Waits    bool

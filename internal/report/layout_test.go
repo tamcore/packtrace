@@ -197,17 +197,21 @@ func TestPDFLayout(t *testing.T) {
 		e              store.Entry
 		fewest, atMost int
 	}{
-		"snapshot":  {entry(analyze(t, "snapshot.txt")), 2, 2},
-		"pair":      {entry(pair(t, "start.txt", "end.txt")), 1, 2},
-		"recording": {entry(analyze(t, "constant.csv")), 1, 1},
-		"legacy":    {legacyEntry(t), 1, 2},
-		"empty":     {store.Entry{}, 1, 1},
-		"long":      {longEntry(t), 4, 12},
-		"large":     {largeEntry(t), 2, 3},
-		"unknown":   {unknownEntry(t), 3, 5},
-		"all":       {fullEntry(t), 2, 2},
-		"conflict":  {entry(pair(t, "conflict-start.txt", "conflict-end.txt")), 1, 1},
-		"gaps":      {pack(slices.Repeat([]float64{3.7, 0, 3.78, 3.78}, 27)...), 1, 2},
+		"snapshot":          {entry(analyze(t, "snapshot.txt")), 2, 2},
+		"pair":              {entry(pair(t, "start.txt", "end.txt")), 1, 2},
+		"recording":         {entry(analyze(t, "constant.csv")), 1, 1},
+		"legacy":            {legacyEntry(t), 1, 2},
+		"empty":             {store.Entry{}, 1, 1},
+		"long":              {longEntry(t), 4, 12},
+		"large":             {largeEntry(t), 2, 3},
+		"unknown":           {unknownEntry(t), 3, 5},
+		"all":               {fullEntry(t), 2, 2},
+		"conflict":          {entry(pair(t, "conflict-start.txt", "conflict-end.txt")), 1, 1},
+		unknownPair:         {unidentified(t, fixtures(t, "start.txt", "end.txt")...), 1, 1},
+		"unknown recording": {unidentified(t, fixtures(t, "constant.csv")...), 1, 1},
+		"readings only":     {noCounters(t), 1, 1},
+		"few signals":       {fewSignals(t), 1, 1},
+		"gaps":              {pack(slices.Repeat([]float64{3.7, 0, 3.78, 3.78}, 27)...), 1, 2},
 	} {
 		for _, sanitized := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/sanitized=%v", name, sanitized), func(t *testing.T) {

@@ -8,27 +8,40 @@ import (
 // Line is one labelled statement shared by the HTML page and the PDF.
 type Line struct{ Label, Text string }
 
-// NoBenchmark explains why no relative figure is shown. Relative figures are planned in #35.
-const NoBenchmark = "No benchmark. Packtrace does not compare reports with a new-pack capacity. " +
-	"This is not a certified state of health."
-
-// Validation explains the energy window, channel provenance, cross-check, losses and benchmark.
-func (r Report) Validation() []Line {
-	ls := []Line{{"Energy window", r.windowText()}}
+// Validation explains the energy window, channel provenance, cross-check, losses, omitted figures and benchmark.
+// The stored profile p decides which statements the report may make.
+func (r Report) Validation(p Profile) []Line {
+	ls := []Line{{"Energy window", r.windowText(p)}}
 	if r.Start != nil {
 		ls = append(ls, Line{"Charge channels", channelText(*r.Start, r.End)},
 			Line{"Integrated cross-check", checkText(r.Check, "V·I", unitKWh)})
 		if r.ChargeCheck != nil {
 			ls = append(ls, Line{"Charge cross-check", checkText(r.ChargeCheck, "I·t", unitAh)})
 		}
-		ls = append(ls, Line{"Recharge losses", "Counters and V·I both measure at the pack terminals. " +
+		where := "Counters and V·I both measure at the pack terminals. "
+		if p.unknown() {
+			where = "Where the counters of this vehicle measure is unknown. "
+		}
+		ls = append(ls, Line{"Recharge losses", where +
 			"Charger and wall losses are not measured and are not part of any figure."})
+		if r.Projected == "" {
+			ls = append(ls, Line{fullPack, r.noProjection(p)})
+		}
 	}
-	return append(ls, Line{"Relative to reference", NoBenchmark})
+	if s := r.ends(func(p Point) string { return percent(p.Health) }); s != "" {
+		ls = append(ls, Line{"State of health reported by the vehicle", s + ". How the vehicle calculates it is " +
+			"unknown. Packtrace did not calculate or check it and uses it for no other figure."})
+	}
+	return append(ls, Line{relative, r.benchmarkText(p)})
 }
 
-func (r Report) windowText() string {
-	if r.Start == nil {
+func (r Report) windowText(p Profile) string {
+	switch {
+	case r.Unmeasured != "":
+		return "Not measured. " + r.Unmeasured
+	case r.Start == nil && r.End.Maximum == "":
+		return "This report measures no energy."
+	case r.Start == nil:
 		return "The gateway maximum is a vehicle estimate. Whether it covers net, usable or gross energy is undocumented."
 	}
 	var b strings.Builder
@@ -45,6 +58,11 @@ func (r Report) windowText() string {
 		fmt.Fprintf(&b, "Dashboard readings entered by the user: %.1f → %.1f%%, projection with this window: %s. ",
 			m.Start, m.End, result)
 	}
+	if p.unknown() {
+		b.WriteString("The counter changes are differences of values that the vehicle states. " +
+			"Nobody verified their meaning for this vehicle.")
+		return b.String()
+	}
 	b.WriteString("Counters measure energy at the pack terminals. " +
 		"A projection scales it linearly to the displayed 0–100% window.")
 	b.WriteString(" Hidden reserves outside the displayed window are not measured.")
@@ -60,7 +78,7 @@ func dash(s string) string {
 
 func channelText(start, end Point) string {
 	f := func(p Point) string {
-		return fmt.Sprintf("display %s, BMS %s, normalized %s", dash(p.SoC.Display), dash(p.SoC.BMS),
+		return fmt.Sprintf("display %s, BMS %s, normalized %s", dash(p.displayed()), dash(p.SoC.BMS),
 			dash(p.SoC.Normalized))
 	}
 	return "Start: " + f(start) + ". End: " + f(end) + ". Packtrace never picks one of these channels for you."

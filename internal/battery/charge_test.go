@@ -117,9 +117,9 @@ func TestChargeCheckOffsetStart(t *testing.T) {
 	near(t, "gaps", c.Output.Extrapolation, 0)
 	near(t, "calibration", c.Output.Calibration, 0.02*100*570/3600)
 	near(t, "input", c.Input.Integrated, 0)
-	has(t, lines(r.Validation()), "Charge cross-check: Consistent. Output: counter 15.83 Ah, I·t 15.83 Ah ±")
+	has(t, lines(r.Validation(Profile{})), "Charge cross-check: Consistent. Output: counter 15.83 Ah, I·t 15.83 Ah ±")
 	plain := analyzeShape(t, src)
-	if plain.ChargeCheck != nil || strings.Contains(lines(plain.Validation()), "Ah") {
+	if plain.ChargeCheck != nil || strings.Contains(lines(plain.Validation(Profile{})), "Ah") {
 		t.Fatal("a mapping without Ah counters must not mention them")
 	}
 	if r.ChargeCheck = nil; figures(r) != figures(plain) {
@@ -309,7 +309,7 @@ func TestChargeCheckNeedsBothCounters(t *testing.T) {
 	m.Sources = m.Sources[:len(m.Sources)-1]
 	at := epochsFrom(0, 600)
 	r := analyzed(t, resolved(t, m, variant(counterID, m)), ride(hundred, at, at))
-	if r.ChargeCheck != nil || strings.Contains(lines(r.Validation()), "Ah") {
+	if r.ChargeCheck != nil || strings.Contains(lines(r.Validation(Profile{})), "Ah") {
 		t.Fatalf("%+v", r.ChargeCheck)
 	}
 }
