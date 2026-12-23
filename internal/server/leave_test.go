@@ -26,6 +26,15 @@ func atRest(t *testing.T, minute int) string {
 	return rec.BRC()
 }
 
+// withoutBattery is an intact recording that contains only other signals.
+func withoutBattery(t *testing.T, minute int) string {
+	t.Helper()
+	rec := brctest.FromLong("0;Vehicle speed;30;km/h\n5;Vehicle speed;31;km/h\n",
+		recorded.Add(time.Duration(minute)*time.Minute))
+	rec.VIN = testVIN
+	return rec.BRC()
+}
+
 // restReason is the text of the analysis, which the pages must show as it is.
 func restReason(t *testing.T) string {
 	t.Helper()
@@ -55,9 +64,10 @@ func asksBatch(t *testing.T, h http.Handler, src string) (*http.Cookie, string, 
 
 func TestBadRecordingNeedsConfirmation(t *testing.T) {
 	h, db := app(t)
-	src := zipped(tripAt(t, testVIN, 0).BRC(), "canary", tripAt(t, testVIN, 1).BRC(), atRest(t, 2))
+	src := zipped(tripAt(t, testVIN, 0).BRC(), withoutBattery(t, 7), tripAt(t, testVIN, 1).BRC(), atRest(t, 2))
 	c, id, body := asksBatch(t, h, src)
-	contains(t, body, "Recording 2 of 4", "header is damaged", "Recording 4 of 4, started 2026-02-03 10:02:00",
+	contains(t, body, "Recording 2 of 4, started 2026-02-03 10:07:00", "no supported battery readings",
+		"Recording 4 of 4, started 2026-02-03 10:02:00",
 		restReason(t), "Import the other 2 recordings", `name="without" value="2.4"`, "Nothing is saved yet")
 	if strings.Contains(body, `type="radio"`) {
 		t.Error("asks for a profile without a reason")
@@ -82,9 +92,18 @@ func TestBadRecordingNeedsConfirmation(t *testing.T) {
 	}
 }
 
+// A recording that ended before the first value is intact. It proves its vehicle.
+func TestEmptyRecordingCanBeLeftOut(t *testing.T) {
+	h, _ := app(t)
+	empty := brctest.Recording{Start: recorded, VIN: testVIN, Model: brctest.Model}.BRC()
+	c, id, body := asksBatch(t, h, zipped(native(t).BRC(), empty))
+	contains(t, body, "no complete sample", "Import the other recording and leave out recording 2")
+	tags(t, page(t, h, c, listed(t, h, leave(c, id, "", "2"))), 1, 0)
+}
+
 func TestArchiveWithoutUsableRecording(t *testing.T) {
 	h, db := app(t)
-	body := check(t, h, dropped(t, zipped(atRest(t, 0), "canary", atRest(t, 1))),
+	body := check(t, h, dropped(t, zipped(atRest(t, 0), withoutBattery(t, 7), atRest(t, 1))),
 		http.StatusUnprocessableEntity).Body.String()
 	contains(t, body, "none of the 3 recordings", "Nothing was saved", "Recordings 1 and 3", restReason(t), "Recording 2:")
 	single := check(t, h, dropped(t, zipped(atRest(t, 0))), http.StatusUnprocessableEntity).Body.String()

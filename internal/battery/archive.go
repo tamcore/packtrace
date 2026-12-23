@@ -2,7 +2,7 @@ package battery
 
 import (
 	"archive/zip"
-	"encoding/binary"
+	"compress/flate"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -19,17 +19,6 @@ const (
 	maxEntries  = 100      // files and folders
 	maxUnpacked = 16 << 20 // bytes after unpacking, for one entry and for all entries together
 	maxPath     = 1024     // bytes of the path of an entry
-)
-
-const (
-	localHeader     = "PK\x03\x04"
-	directoryHeader = "PK\x01\x02"
-	directoryEnd    = "PK\x05\x06"
-	archiveExtra    = "PK\x06\x08"
-
-	localSize = 30 // bytes of a local header before the name
-	endSize   = 22 // bytes of the end record before the comment
-	encrypted = 1  // flag of an entry
 )
 
 var (
@@ -103,22 +92,20 @@ func Unpack(src string) (Archive, error) {
 	if err = inspect(z.File); err != nil {
 		return a, err
 	}
-	if !complete(src, z) {
+	packed, ok := payloads(src, z)
+	if !ok {
 		return a, errBroken
 	}
-	left := int64(maxUnpacked)
+	left := uint64(maxUnpacked)
 	for _, f := range z.File {
-		if strings.HasSuffix(f.Name, "/") {
-			continue
-		}
-		data, err := unpack(f, left)
-		if err == nil {
+		data, err := unpack(f, packed[f], left)
+		if err == nil && !strings.HasSuffix(f.Name, "/") {
 			err = a.add(f.Name, data)
 		}
 		if err != nil {
 			return Archive{}, err
 		}
-		left -= int64(len(data))
+		left -= uint64(len(data))
 	}
 	if a.Total == 0 {
 		reason := "it contains no native Car Scanner recording (.brc). " + strings.Join(a.Notes(), " ")
@@ -127,19 +114,23 @@ func Unpack(src string) (Archive, error) {
 	return a, nil
 }
 
-func unpack(f *zip.File, left int64) (string, error) {
-	r, err := f.Open()
-	if err != nil {
-		return "", errBroken
+// unpack reads at most one byte more than allowed. All packed bytes must belong to the data, also in a folder.
+func unpack(f *zip.File, packed string, left uint64) (string, error) {
+	src := strings.NewReader(packed)
+	r := io.Reader(src)
+	if f.Method == zip.Deflate {
+		r = flate.NewReader(src)
 	}
-	defer func() { _ = r.Close() }()
 	var b strings.Builder
 	sum := crc32.NewIEEE()
-	n, err := io.Copy(io.MultiWriter(&b, sum), io.LimitReader(r, left+1))
-	switch {
-	case n > left:
+	most := min(left, f.UncompressedSize64)
+	n, err := io.Copy(io.MultiWriter(&b, sum), io.LimitReader(r, int64(most)+1))
+	switch size := uint64(n); {
+	case err != nil:
+		return "", errBroken
+	case size > left:
 		return "", errLarge
-	case err != nil || sum.Sum32() != f.CRC32:
+	case size != f.UncompressedSize64 || sum.Sum32() != f.CRC32 || src.Len() != 0:
 		return "", errBroken
 	}
 	return b.String(), nil
@@ -194,7 +185,7 @@ func inspect(files []*zip.File) error {
 		switch {
 		case !safe(name):
 			return archiveError("an entry has an unsafe path")
-		case f.Flags&encrypted != 0:
+		case f.Flags&flagEncrypted != 0:
 			return archiveError("it is encrypted. Make an archive without a password")
 		case f.Method != zip.Store && f.Method != zip.Deflate:
 			return archiveError("it uses an unsupported compression")
@@ -227,54 +218,6 @@ func clashes(folders map[string]bool) error {
 func safe(name string) bool {
 	return name != "" && len(name) <= maxPath && !strings.ContainsAny(name, "\\\x00") && name[0] != '/' &&
 		(len(name) < 2 || name[1] != ':') && !slices.Contains(strings.Split(name, "/"), "..")
-}
-
-// complete walks over the archive from the first byte. Every entry must be in the directory with the same name and
-// place, so that no recording is hidden and all programs see the same entries.
-func complete(src string, z *zip.Reader) bool {
-	if strings.LastIndex(src, directoryEnd)+endSize+len(z.Comment) != len(src) {
-		return false
-	}
-	listed := make(map[int]*zip.File, len(z.File))
-	for _, f := range z.File {
-		at, err := f.DataOffset()
-		if err != nil {
-			return false
-		}
-		listed[int(at)] = f
-	}
-	if len(listed) != len(z.File) {
-		return false
-	}
-	pos := 0
-	for len(src)-pos >= localSize && strings.HasPrefix(src[pos:], localHeader) {
-		lengths := []byte(src[pos+localSize-4 : pos+localSize])
-		name := pos + localSize
-		data := name + int(binary.LittleEndian.Uint16(lengths))
-		end := data + int(binary.LittleEndian.Uint16(lengths[2:]))
-		f := listed[end]
-		if f == nil || end > len(src) || src[name:data] != f.Name || f.CompressedSize64 > uint64(len(src)-end) {
-			return false
-		}
-		delete(listed, end)
-		pos = following(src, end+int(f.CompressedSize64))
-	}
-	return len(listed) == 0
-}
-
-// following skips the optional record with sizes and checksum behind an entry, which has one of four lengths.
-func following(src string, end int) int {
-	for _, n := range []int{0, 12, 16, 20, 24} {
-		if n > len(src)-end {
-			break
-		}
-		for _, magic := range []string{localHeader, directoryHeader, directoryEnd, archiveExtra} {
-			if strings.HasPrefix(src[end+n:], magic) {
-				return end + n
-			}
-		}
-	}
-	return len(src)
 }
 
 // Join compares several recordings of one vehicle, so that one answer can serve all of them.

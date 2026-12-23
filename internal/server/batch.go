@@ -22,6 +22,8 @@ const (
 	aloneZIP      = "upload a ZIP archive without a second file"
 	mixedVehicles = "the recordings in this archive belong to different vehicles. Nothing was saved. Import the " +
 		"recordings of each vehicle separately, for example one .brc file at a time"
+	unprovenPart = "recording %d of %d does not prove which vehicle it belongs to. Nothing was saved. Import the " +
+		"recordings separately, one .brc file at a time. Reason: %w"
 	namelessPart = "recording %d of %d has no valid VIN. Nothing was saved. Drop this .brc file on its own and enter " +
 		"the VIN there. Then import the others without it"
 	leaveFirst = "Some recordings cannot be imported. Confirm that Packtrace leaves them out, or cancel."
@@ -58,6 +60,9 @@ func (a appServer) load(files []string) (pending, error) {
 			t.files = []string{rec.Data}
 			t.match, err = a.profiles.Match(t.files)
 		}
+		if errors.Is(err, battery.ErrDamaged) && len(z.Recordings) > 1 {
+			return pending{}, fmt.Errorf(unprovenPart, t.place, p.total, err)
+		}
 		if err != nil {
 			t.fault = err.Error()
 		}
@@ -72,13 +77,11 @@ type identity struct {
 	known, native bool
 }
 
-// identify needs the same full VIN in every recording of a batch. It never derives a VIN from another recording.
+// identify needs the same full VIN in every recording of a batch, also in one that gives no report. It never derives a
+// VIN from another recording.
 func (p pending) identify() (identity, error) {
 	var id identity
 	for _, t := range p.parts {
-		if len(t.files) == 0 {
-			continue
-		}
 		vin, native, err := battery.EmbeddedVIN(t.files[0])
 		if err != nil || !native {
 			return identity{}, err
@@ -90,7 +93,7 @@ func (p pending) identify() (identity, error) {
 			return identity{}, errors.New(mixedVehicles)
 		case known:
 			id.owner, id.known = v, true
-		case t.fault == "" && len(p.parts) > 1:
+		case len(p.parts) > 1:
 			return identity{}, fmt.Errorf(namelessPart, t.place, p.total)
 		}
 	}
@@ -181,11 +184,7 @@ func (p pending) faults() []ui.Fault {
 		if t.fault == "" {
 			continue
 		}
-		f := ui.Fault{Place: t.place, Total: p.total, Reason: t.fault}
-		if len(t.files) > 0 {
-			f.Started = battery.StartOf(t.files[0])
-		}
-		out = append(out, f)
+		out = append(out, ui.Fault{Place: t.place, Total: p.total, Reason: t.fault, Started: battery.StartOf(t.files[0])})
 	}
 	return out
 }

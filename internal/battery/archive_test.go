@@ -246,6 +246,11 @@ func FuzzUnpack(f *testing.F) {
 	f.Add([]byte(hidden(whole)))
 	f.Add([]byte(brctest.ZIP(unpacked("a.brc", smallBRC(0)))))
 	f.Add([]byte(bomb(f, 1000, 5)))
+	for _, wide := range []bool{true, false} {
+		src := brctest.Entries(streamed("a.brc", brctest.Tail(!wide, wide)), brctest.Entry{Name: folderName})
+		f.Add([]byte(src))
+		f.Add([]byte(wideEnding(src, wide)))
+	}
 	f.Fuzz(func(t *testing.T, in []byte) {
 		a, err := Unpack(string(in))
 		if err != nil {

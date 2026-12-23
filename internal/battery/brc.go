@@ -38,11 +38,18 @@ var brcUnits = map[int32]string{3: unitKm, 10: unitV, 14: unitPercent, 15: unitC
 
 const otherUnit = "other"
 
-var errShort = errors.New("the bytes end inside a field")
+var (
+	errShort = errors.New("the bytes end inside a field")
+	// errEmpty is no damage. The recording ended before the first value.
+	errEmpty = errors.New(brcError("it has no complete sample").Error())
+)
+
+// ErrDamaged marks a file that is no intact recording of a supported version, so not even its VIN is certain.
+var ErrDamaged = errors.New("this Car Scanner recording (.brc) cannot be imported")
 
 func brcError(reason string) error {
-	return fmt.Errorf("this Car Scanner recording (.brc) cannot be imported: %s. Export the recording as CSV in "+
-		"Car Scanner, open the vehicle and upload the CSV there", reason)
+	return fmt.Errorf("%w: %s. Export the recording as CSV in Car Scanner, open the vehicle and upload the CSV there",
+		ErrDamaged, reason)
 }
 
 // Native marks a report from a native recording. Cut says that the file ended inside a record.
@@ -89,6 +96,13 @@ func (c *cursor) take(n int) string {
 	}
 	c.pos += n
 	return c.src[c.pos-n : c.pos]
+}
+
+func (c *cursor) u16() uint16 {
+	if b := c.take(2); b != "" {
+		return binary.LittleEndian.Uint16([]byte(b))
+	}
+	return 0
 }
 
 func (c *cursor) u32() uint32 {
@@ -152,7 +166,7 @@ func openBRC(src string) (*brcReader, error) {
 		return nil, err
 	}
 	if b.samples == 0 {
-		return nil, brcError("it has no complete sample")
+		return nil, errEmpty
 	}
 	cut := b.native
 	b, err = brcHeader(src)

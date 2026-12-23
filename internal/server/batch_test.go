@@ -168,13 +168,11 @@ func TestArchiveForProtectedVehicleAsksOnce(t *testing.T) {
 func TestArchiveNeedsOneVehicle(t *testing.T) {
 	h, db := app(t)
 	a, b, none := tripAt(t, testVIN, 0).BRC(), tripAt(t, siblingVIN, 1).BRC(), tripAt(t, "", 2).BRC()
-	damaged := func(src string) string { return src[:300] + src[310:] }
 	for want, files := range map[string][]string{
-		"different vehicles":              {a, b},
-		"different vehicles.":             {a, tripAt(t, testVIN, 3).BRC(), damaged(b)},
-		"recording 2 of 2 has no valid":   {a, none},
-		"recording 1 of 2 has no valid":   {none, tripAt(t, "", 3).BRC()},
-		"recording 3 of 3 has no valid V": {a, "canary", none},
+		"different vehicles":            {a, b},
+		"different vehicles.":           {a, tripAt(t, testVIN, 3).BRC(), b},
+		"recording 2 of 2 has no valid": {a, none},
+		"recording 1 of 2 has no valid": {none, tripAt(t, "", 3).BRC()},
 	} {
 		w := check(t, h, dropped(t, zipped(files...)), http.StatusUnprocessableEntity)
 		contains(t, w.Body.String(), want, "Nothing was saved")
