@@ -1,0 +1,2 @@
+ALTER TABLE sessions ADD COLUMN vin TEXT NOT NULL DEFAULT '';
+PRAGMA user_version=4;

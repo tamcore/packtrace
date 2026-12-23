@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/store"
@@ -34,7 +33,9 @@ func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 	if err != nil {
 		return store.Vehicle{}, false
 	}
-	annotate(r, slog.String("vehicle", v.Key[:12]))
+	if v.VIN != "" {
+		annotate(r, slog.String("vin", v.VIN))
+	}
 	return v, true
 }
 
@@ -53,7 +54,7 @@ func (a appServer) open(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, badVIN, 400)
 		return
 	}
-	annotate(r, slog.String("vin", strings.ToUpper(strings.TrimSpace(r.PostForm.Get("vin")))))
+	annotate(r, slog.String("vin", v.VIN))
 	hash, err := a.db.Credential(r.Context(), v)
 	if err != nil {
 		http.Error(w, "Cannot open vehicle", 500)

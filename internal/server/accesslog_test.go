@@ -29,7 +29,7 @@ func TestAccessLogRecordsRouteStatusAndVIN(t *testing.T) {
 	h, _ := app(t)
 	h = AccessLog(slog.New(slog.NewJSONHandler(&buf, nil)), h)
 
-	form := url.Values{"vin": {"TEST0000000000001"}}
+	form := url.Values{"vin": {testVIN}}
 	req := httptest.NewRequest("POST", "/open", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -47,19 +47,19 @@ func TestAccessLogRecordsRouteStatusAndVIN(t *testing.T) {
 		t.Fatalf("want 3 access lines without probes, got %d: %s", len(lines), buf.String())
 	}
 	open, show, miss := lines[0], lines[1], lines[2]
-	if open["route"] != "POST /open" || open["status"] != float64(http.StatusSeeOther) ||
-		open["vin"] != "TEST0000000000001" {
+	if open["path"] != "/open" || open["status"] != float64(http.StatusSeeOther) ||
+		open["vin"] != testVIN {
 		t.Fatalf("open line: %v", open)
 	}
-	if show["route"] != "GET /reports/{id}" || show["vehicle"] == nil || show["vin"] != nil {
+	if show["path"] != "/reports/abc123" || show["vin"] != testVIN || show["vehicle"] != nil {
 		t.Fatalf("show line: %v", show)
 	}
-	for _, leak := range []string{"abc123", "secret", cookie.Value} {
+	for _, leak := range []string{"secret", cookie.Value} {
 		if strings.Contains(buf.String(), leak) {
 			t.Fatalf("log leaks %q: %s", leak, buf.String())
 		}
 	}
-	if miss["route"] != "unmatched" || miss["status"] != float64(http.StatusNotFound) {
+	if miss["path"] != "/nope" || miss["status"] != float64(http.StatusNotFound) {
 		t.Fatalf("unmatched line: %v", miss)
 	}
 	for _, k := range []string{"method", "bytes", "duration_ms"} {

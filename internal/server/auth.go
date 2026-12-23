@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"sync"
@@ -126,6 +127,7 @@ func (a appServer) enroll(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, badVIN, 400)
 		return
 	}
+	annotate(r, slog.String("vin", v.VIN))
 	pw, msg := newPassword(r.PostForm)
 	if msg != "" {
 		a.intro(w, msg, 400)

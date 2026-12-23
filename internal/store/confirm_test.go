@@ -62,13 +62,14 @@ func seedSchema(t *testing.T, dir string, version int, a Vehicle) string {
 		t.Fatal(err)
 	}
 	if version >= 2 {
-		code, err := old.IssueSetupCode(t.Context(), a, time.Now())
-		if err == nil {
-			_, err = old.Enroll(t.Context(), a, code, HashPassword("synthetic passphrase 1"), time.Now())
-		}
-		if err != nil {
+		hash := HashPassword("synthetic passphrase 1")
+		if _, err = raw.Exec("INSERT INTO credentials VALUES(?,?)", a.Key, hash); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err = raw.Exec("INSERT INTO sessions(digest,vehicle,suffix,expires) VALUES(?,?,?,?)",
+		digest("live"), a.Key, a.Suffix, time.Now().Add(TTL).Unix()); err != nil {
+		t.Fatal(err)
 	}
 	if err = raw.Close(); err != nil {
 		t.Fatal(err)
@@ -76,8 +77,15 @@ func seedSchema(t *testing.T, dir string, version int, a Vehicle) string {
 	return id
 }
 
+func assertLegacySession(t *testing.T, db *Store, a Vehicle) {
+	t.Helper()
+	if v, err := db.Lookup(t.Context(), "live", time.Now()); err != nil || v.Key != a.Key || v.VIN != "" {
+		t.Fatal("open session lost", v, err)
+	}
+}
+
 func TestUpgradePreservesData(t *testing.T) {
-	for _, from := range []int{1, 2} {
+	for _, from := range []int{1, 2, 3} {
 		t.Run(fmt.Sprintf("schema%d", from), func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()
 			a, _ := VehicleFor("TEST0000000000001")
@@ -90,6 +98,7 @@ func TestUpgradePreservesData(t *testing.T) {
 			if _, src, err := db.Get(ctx, a, id, true); err != nil || !slices.Equal(src, []string{"start", "end"}) {
 				t.Fatal("originals lost", src, err)
 			}
+			assertLegacySession(t, db, a)
 			_, err := db.Unlock(ctx, a, "", time.Now())
 			if protected := errors.Is(err, ErrDenied); protected != (from >= 2) {
 				t.Fatal("protection changed by upgrade", from, err)
