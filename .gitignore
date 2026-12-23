@@ -9,3 +9,8 @@
 !testdata/*.csv
 *.out
 .env
+/DEPENDENCY_LICENSES.txt
+*.db
+*.db-shm
+*.db-wal
+/linux/
