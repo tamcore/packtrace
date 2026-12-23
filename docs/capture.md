@@ -4,13 +4,15 @@
 
 Choose the connection profile for your vehicle in Car Scanner and use English sensor names. Packtrace currently reads one set of signal names, units and counter conventions, the default [signal mapping](profiles.md). Packtrace [selects or asks for the vehicle profile](import.md) at import. The VIN opens a vehicle’s history. It does not select a parser or battery size.
 
-**Field testing so far.** The only real-world export we’ve checked is a snapshot from a Škoda Enyaq with a 77 kWh pack. The repository uses synthetic examples to test drive and charging calculations. Other vehicles remain unverified, even if they share a platform.
+**Field testing so far.** We’ve checked real exports of one Škoda Enyaq with a 77 kWh pack: a snapshot, a recording of an external DC charge and a recording of a discharge while parked with active heating. No drive was checked. These files stay outside the repository, which uses synthetic examples only. Other vehicles remain unverified, even if they share a platform.
 
 | Capability | Field evidence |
 | --- | --- |
-| Labels and units of a snapshot, English names | One export of a Škoda Enyaq, 77 kWh |
-| Counters of a drive or charge, projection, direction of the current | None. Synthetic data only |
-| Cross-checks in kWh and Ah, both CSV layouts | None. Synthetic data only |
+| Labels and units, English names | Exports of a Škoda Enyaq, 77 kWh |
+| kWh and Ah counters, direction of both currents | One external DC charge and one discharge while parked, same vehicle |
+| Cross-check in Ah | The external DC charge, same vehicle: agreement within about one percent |
+| Both CSV layouts | Long and wide exports of the same two recordings give the same intervals and energy |
+| Drive with regeneration, projection | None. Synthetic data only |
 | Reports of an unknown vehicle, larger or sparse packs | None. Synthetic data only |
 | State of health reported by the vehicle | None. No shipped mapping has it |
 | Opel Corsa-e ([#13](https://github.com/tamcore/packtrace/issues/13)) and Nissan Leaf ([#14](https://github.com/tamcore/packtrace/issues/14)) | None. No export was checked. Only an import as [unknown vehicle](import.md#unknown-vehicle) is possible, if the signal names match |
@@ -28,7 +30,7 @@ Start with a short export and compare it with the [supported data](#supported-da
 3. Drive normally without plugging in. Stop with a comfortable reserve near a charger and repeat the export before charging. Measure a recharge in a separate pair.
 4. Alternatively record one continuous session with [Car Scanner data recording](https://www.carscanner.info/records/). Display the three required numeric channels. Disconnect to save, then on iOS swipe left on the recording and choose More → Share → CSV.
 
-For tests that you want to trend, follow the [measurement protocol](protocol.md). Add `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current` to a recording to enable the integrated cross-check.
+For tests that you want to trend, follow the [measurement protocol](protocol.md). Add `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current` to a recording to enable the integrated cross-check. Add `[8C.BMS] Total accumulated charge (Ah)` and `[8C.BMS] Total accumulated discharge (Ah)` for the [charge cross-check](analysis.md#charge-cross-check).
 
 ## Supported data
 
@@ -68,7 +70,7 @@ Both layouts accept a comma or a semicolon as separator, optional quotes, and LF
 - **Unknown columns** are ignored, like unknown signals in the long layout. This includes `LATITUDE`, `LONGITUDE` and the spelling `LONGTITUDE`. Locations never appear in results, logs or errors, but they stay in the stored original file.
 - **Limits:** a file can have up to 2048 columns, including an empty last column. Every row needs the same number of columns as the header.
 
-**The wide layout is an assumption for the Škoda Enyaq.** It follows the structure of public recordings of other cars, where a name that ends in a unit has that unit twice. No wide file of the verified car was available. Compare the first import with the values in Car Scanner.
+Real wide exports of a Škoda Enyaq match this layout: the time as `HH:MM:SS.mmm`, the unit after each name, also after a name that already ends in a unit, `()` for a missing unit, empty cells and an empty last column.
 
 ### Recordings that pass midnight
 

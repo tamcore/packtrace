@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	defaultProfile = "skoda-enyaq-77@1"
+	defaultProfile = "skoda-enyaq-77@2"
 	otherProfile   = "synthetic-b@1"
 	siblingVIN     = "TEST0000000010001"
 	unconfirmed    = "neither detected from the export nor confirmed"
@@ -26,8 +26,9 @@ const (
 // twoPacks adds a synthetic variant with a larger pack beside the shipped one.
 func twoPacks() battery.Registry {
 	g := battery.Shipped
+	v, _ := g.Find(defaultProfile)
 	g.Variants = append(slices.Clone(g.Variants), battery.Variant{ID: "synthetic-b", Version: 1,
-		Make: "Synthetic", Model: "B", Mapping: g.Variants[0].Mapping, CellGroups: new(108)})
+		Make: "Synthetic", Model: "B", Mapping: v.Mapping, CellGroups: new(108)})
 	return g
 }
 
@@ -68,7 +69,7 @@ func TestImportNeverRemembersProfile(t *testing.T) {
 	path := imported(t, h, c, fixture(t, "rounded.txt"))
 	contains(t, page(t, h, c, "/"), "automatic default", "Remember this profile")
 	for _, p := range []string{path, path + "/latest"} {
-		contains(t, page(t, h, c, p), defaultProfile, "skoda-enyaq-en@1", unconfirmed, "No benchmark")
+		contains(t, page(t, h, c, p), defaultProfile, "skoda-enyaq-en@2", unconfirmed, "No benchmark")
 	}
 	e, _ := entry(t, db, path)
 	if e.Profile.Provenance != battery.ByDefault || e.Profile.Capacity == nil || e.Profile.Capacity.Value != 77 {

@@ -127,23 +127,20 @@ func TestConditionsOfPair(t *testing.T) {
 	})
 }
 
-// Nobody recorded the shipped mapping during known charging and discharging, so no selection shows a direction.
-func TestShippedMappingShowsNoDirection(t *testing.T) {
+// Recordings confirmed the pack current of the shipped mapping, whoever selected the profile.
+func TestShippedMappingShowsDirection(t *testing.T) {
 	for _, how := range []Provenance{ByDefault, Detected, Confirmed, ByHand} {
 		p, err := Shipped.Apply(Shipped.Default, how)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for value, want := range map[string]string{"25.5": "25.5", "-25.5": "−25.5"} {
+		for value, want := range map[string]string{"25.5": "25.5 A, discharging", "-25.5": "25.5 A, charging"} {
 			r, err := Shipped.Analyze([]string{current + ": " + value + " A"}, p)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := lookup(r.Conditions(false), currentLabel); got != want+" A in the export, direction unknown"+vehicle {
+			if got := lookup(r.Conditions(false), currentLabel); got != want+vehicle {
 				t.Errorf("%s: %q", how, got)
-			}
-			if c := r.End.Context.Current; c.Sign != "" {
-				t.Errorf("%s: stored the unconfirmed sign %q", how, c.Sign)
 			}
 		}
 	}
@@ -157,7 +154,7 @@ func signed(sign Sign) Registry {
 }
 
 func TestVerifiedDirection(t *testing.T) {
-	for sign, words := range map[Sign][2]string{Same: {"discharging", "charging"}, Opposite: {"charging", "discharging"}} {
+	for sign, words := range map[Sign][2]string{Same: {outward, inward}, Opposite: {inward, outward}} {
 		g := signed(sign)
 		p := applied(t, g, packA, ByHand)
 		unknown, err := g.Unidentified(p.Mapping)
@@ -190,26 +187,13 @@ func TestVerifiedDirection(t *testing.T) {
 	}
 }
 
-// recorded analyzes a recording as if the shipped mapping had evidence for its current.
-func recorded(t *testing.T, src string) Report {
-	t.Helper()
-	g := Shipped
-	p := applied(t, g, g.Default.ID, ByDefault)
-	g.Directions = map[Ref][]Signal{p.Mapping: {PackCurrent}}
-	r, err := g.Analyze([]string{src}, p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r
-}
-
 func TestCurrentAgainstCountersHasNoDirection(t *testing.T) {
 	for name, want := range map[string]string{
 		constantFile: "Start 100 A, discharging; end 100 A, discharging" + vehicle,
 		"reversed.csv": "Start −100 A in the export, direction unknown; " +
 			"end −100 A in the export, direction unknown" + vehicle,
 	} {
-		if got := lookup(recorded(t, sample(t, name)).Conditions(false), currentLabel); got != want {
+		if got := lookup(released(t, enyaqTwo, sample(t, name)).Conditions(false), currentLabel); got != want {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
@@ -250,7 +234,7 @@ func TestStaleCurrentIsNotAvailable(t *testing.T) {
 		}
 	}
 	want := "Start 100 A, discharging; end not available" + vehicle
-	r := recorded(t, strings.Join(kept, "\n"))
+	r := released(t, enyaqTwo, strings.Join(kept, "\n"))
 	if got := lookup(r.Conditions(false), currentLabel); got != want {
 		t.Errorf("%q", got)
 	}

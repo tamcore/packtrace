@@ -1,6 +1,6 @@
 # Choose the vehicle profile at import
 
-Packtrace compares every export with its [profiles](profiles.md) before it saves a report. It uses only the export and the registry in the binary. It never looks up a VIN and sends nothing to another service.
+Packtrace compares every export with its [profiles](profiles.md) before it saves a report. It uses only the export and the registry in the binary, and only the [newest version](profiles.md#shipped-versions) of each profile. It never looks up a VIN and sends nothing to another service.
 
 ## What happens after an upload
 

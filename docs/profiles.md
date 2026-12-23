@@ -5,7 +5,7 @@ Packtrace keeps a small registry as Go data in `internal/battery/profiles.go`. I
 - A **signal mapping** says how to read one export layout: source labels, accepted units, sign and plausible range for each signal. Several vehicles can share it.
 - A **vehicle variant** says what the vehicle is: make, model, model years, pack, expected cell groups and temperature sensors, and capacity references. It points to one mapping.
 
-An import uses the [remembered profile](#remembered-profile), the variant that the export identifies, or the default variant `skoda-enyaq-77@1`. If the result is not clear, Packtrace asks. See [Choose the vehicle profile at import](import.md).
+An import uses the [remembered profile](#remembered-profile), the variant that the export identifies, or the default variant `skoda-enyaq-77@2`. If the result is not clear, Packtrace asks. See [Choose the vehicle profile at import](import.md).
 
 ## Canonical readings
 
@@ -17,7 +17,7 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 | `SoCBMS`, `SoCNormalized` | % | Charge of the battery controller and a normalized charge. Shown in reports and used only to detect a conflict |
 | `PackVoltage` | V | At the pack terminals |
 | `PackCurrent` | A | Positive leaves the pack |
-| `SecondCurrent` | A | A second current channel with its own sign. Shown in reports with "direction unknown". No calculation reads it |
+| `SecondCurrent` | A | A second current channel with its own sign. Shown in reports. No calculation reads it |
 | `ChargedEnergy`, `ChargedCharge` | kWh, Ah | Counts up from zero |
 | `DischargedEnergy`, `DischargedCharge` | kWh, Ah | Counts down from zero |
 | `CapacityCharge` | Ah | Full capacity reported by the vehicle |
@@ -27,7 +27,7 @@ Each value of a TXT or CSV file becomes a canonical reading before Packtrace com
 | `HealthBMS` | % | State of health reported by the vehicle. Shown under that name only. No calculation reads it, and no shipped mapping has it |
 | `Temperature` | °C | Numbered sensors |
 
-- **Units** set the scale. `Wh`, `mV` and `°F` convert to the canonical unit. Ah never converts to kWh, because that needs a validated voltage. Ah counters appear only in the [charge cross-check](analysis.md#charge-cross-check). No shipped mapping has them.
+- **Units** set the scale. `Wh`, `mV` and `°F` convert to the canonical unit. Ah never converts to kWh, because that needs a validated voltage. Ah counters appear only in the [charge cross-check](analysis.md#charge-cross-check).
 - **Sign** is `Same` or `Opposite` for each signal, never for a whole platform. `Unverified` is possible only for `SecondCurrent`. If the sign of another signal is unknown, leave the signal out. The declared sign serves normalization and the cross-check. It does not verify the [direction of the current](#verified-current-direction).
 - **SoC definition:** choose the signal by what the channel means, not by its label. If the meaning is unknown, leave the channel out.
 - **Missing signals** stay missing. Every signal is optional, and a signal without an entry or without a reading has no value. It never becomes zero.
@@ -47,7 +47,18 @@ The default mapping reads channel numbers up to 999, the limit of the registry. 
 
 A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Net`, `Usable`, `Nominal` or `Undocumented`. `Net` is the net capacity as stated by the manufacturer. `Usable` is reserved for a value whose source defines the usable window, for example from displayed 100 % to 0 %. Never record a net value as usable, or the reverse. See [energy terms](protocol.md#energy-terms). Reports store the net reference in kWh. It sets the [plausibility limits](analysis.md#what-the-numbers-mean) of energy figures. No percentage uses it yet. An `Undocumented` value must never become the basis of a percentage.
 
-The only shipped variant is the Škoda Enyaq with a 77 kWh pack, 96 cell groups and 24 temperature sensors. Škoda states both capacities in its [technical specifications of the Enyaq iV](https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf) of 28 March 2022: "Battery capacity brutto (netto)" is 82 (77) kWh for the Enyaq iV 80 and 80x. The [sheet for the Enyaq iV 4×4](https://cdn.skoda-storyboard.com/2023/01/Technical_data_Enyaq_iV_4%C3%974_1e0ac647.pdf) of 17 January 2023 repeats the values for the 80x. The registry records 82 kWh as `Gross` and 77 kWh as `Net`. The sheets do not define "netto" and do not say how the value was measured. Battery test providers publish a usable value below the net value, so the two are different quantities. No usable value is recorded. The model years of the variant stay unknown, because the sheets do not state them. The only real export was a snapshot: it confirms the labels, units and the negative discharge counter. The sign of `DC Battery Current` during a drive has no field evidence yet, so the [cross-check](analysis.md#integrated-cross-check) is withheld when it contradicts the counters. The sign of `DC Battery Current #2` is unverified.
+The only shipped vehicle is the Škoda Enyaq with a 77 kWh pack, 96 cell groups and 24 temperature sensors. Škoda states both capacities in its [technical specifications of the Enyaq iV](https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf) of 28 March 2022: "Battery capacity brutto (netto)" is 82 (77) kWh for the Enyaq iV 80 and 80x. The [sheet for the Enyaq iV 4×4](https://cdn.skoda-storyboard.com/2023/01/Technical_data_Enyaq_iV_4%C3%974_1e0ac647.pdf) of 17 January 2023 repeats the values for the 80x. The registry records 82 kWh as `Gross` and 77 kWh as `Net`. The sheets do not define "netto" and do not say how the value was measured. Battery test providers publish a usable value below the net value, so the two are different quantities. No usable value is recorded. The model years of the variant stay unknown, because the sheets do not state them.
+
+### Shipped versions
+
+| Variant | Mapping | Content |
+| --- | --- | --- |
+| `skoda-enyaq-77@1` | `skoda-enyaq-en@1` | The first released rules. For saved reports only |
+| `skoda-enyaq-77@2` | `skoda-enyaq-en@2` | Adds both Ah counters and the sign of `DC Battery Current #2`. The vehicle and all other signals are the same. For all new imports |
+
+Real exports of this vehicle confirm the labels, the units, the counting directions of the kWh and Ah counters and the [direction of both currents](#verified-current-direction): a snapshot, one external DC charge and one discharge while parked with active heating. They stay outside the repository. Regeneration during a drive is not confirmed. The [cross-check](analysis.md#integrated-cross-check) is still withheld if a recording contradicts the declared sign.
+
+An export without Ah counters gives the same figures with both versions. Only the text about the second current differs.
 
 ## Profile stored with a report
 
@@ -73,7 +84,7 @@ No provenance proves that the profile fits the vehicle. An export that Packtrace
 
 The snapshot never changes. A changed preference, a new registry version or a replaced pack does not alter it. The report page and the PDF, including the sanitized PDF, show the profile and its origin under **Validation and limits**. A variant ID names a model, not a single vehicle. The page does not show the stored capacity.
 
-**Recalculate** uses the variant and mapping stored with the report, never the current preference. If this release does not contain them, Packtrace does not use a similar profile instead. The report page explains the limit and hides **Recalculate**, and a direct request returns HTTP 422. The original report, its PDF and its files stay.
+**Recalculate** uses the variant and mapping version stored with the report, never the current preference or a newer version. A report of `skoda-enyaq-77@1` therefore gets the [verified direction](#verified-current-direction) of the pack current, but no Ah cross-check. To use a newer version, import the original file again. This makes a new report. If this release does not contain them, Packtrace does not use a similar profile instead. The report page explains the limit and hides **Recalculate**, and a direct request returns HTTP 422. The original report, its PDF and its files stay.
 
 **Legacy reports** stay readable. Packtrace does not assign a model to them, neither during the upgrade nor from the VIN. Before schema 8 there was only one set of rules, which is now `skoda-enyaq-77@1`. A recalculation of a legacy report uses exactly these rules and shows them as an unconfirmed default. This is not stored.
 
@@ -84,7 +95,7 @@ The history page shows under **Vehicle profile** how the next import gets its pr
 - The setting belongs to the full VIN. Another VIN with the same last four characters has its own.
 - It needs the same session, password and session-bound form value as an upload. After the password changes, old sessions cannot change it.
 - A vehicle without a password can be opened by anyone who knows the VIN. That person can also change this setting. Saved reports stay unchanged and each one shows its own profile.
-- It names one exact version. A newer version of the variant does not replace it.
+- It names a vehicle and pack. If a release has a newer version of the variant, the next import uses the newest version without a question, and the report stores that version as `confirmed`. This is correct because all versions of one ID describe the same make, model and pack. The registry refuses anything else. The stored setting keeps the version that the user remembered, and `packtrace delete` shows that version. A selection from an upload form that is older than the release works the same way.
 - If a release does not contain the remembered variant, imports stop with a message until a user clears it. Packtrace does not fall back to the default silently.
 - The access log records the request path and the VIN, as for every request, but not the profile.
 
@@ -102,6 +113,8 @@ A history or trend ([#4](https://github.com/tamcore/packtrace/issues/4)) may put
 For a figure relative to a new pack, two more rules apply. `Capacity` must be present in both reports with the same value, unit and kind, and the provenance must be `confirmed` or `manual`. `detected` is not enough, because another pack can have the same labels and channel counts.
 
 Different provenance does not split a series, because the same rules read the values. Show it for each report. A report that is left out needs a visible reason, for example "other vehicle variant". An ID with another version counts as different, even if the change looks small.
+
+This also applies to `skoda-enyaq-77@1` and `skoda-enyaq-77@2`: they are **not comparable** and form two series. These two versions read all signals of a trend in the same way, but the rule cannot know this from the version number. An exception for each harmless change would need a manual decision, and a wrong decision would mix two meanings in one series without a warning. To continue a series after an update, import the original files of the older reports again.
 
 ### Before any percentage
 
@@ -134,7 +147,7 @@ These fields cannot show that a pack was replaced by one of the same variant. Th
 5. Run `go test ./internal/battery`. The tests validate the registry. It rejects duplicate IDs, one label for two signals, unknown or incompatible units, a missing sign, a range that contradicts the sign, an unknown mapping and a capacity without kind or source.
 6. Update [vehicle compatibility](capture.md#vehicle-compatibility) with exactly what was tested.
 
-IDs use lower-case words joined by hyphens. Never change or remove a released entry, because saved reports refer to it. Add the same ID with the next version. A test compares every released entry with a stored digest. Add the digest of a new entry and never change an old one. Add new signals at the end of their block in `signals.go`, because the digest covers their numbers.
+IDs use lower-case words joined by hyphens. Never change or remove a released entry, because saved reports refer to it. Add the same ID with the next version. If a variant must use a new version of a mapping, it needs a new version too. Imports, the matching rule and the forms use only the newest version of each variant, so two versions never compete and a vehicle appears once. Another make, model or pack needs its own ID. Set `defaultVariant` to the newest version and never change `legacyVariant`. A test compares every released entry with a stored digest. Add the digest of a new entry and never change an old one. Add new signals at the end of their block in `signals.go`, because the digest covers their numbers.
 
 ## Evidence for support
 
@@ -142,7 +155,7 @@ IDs use lower-case words joined by hyphens. Never change or remove a released en
 | --- | --- |
 | Labels and units | A real export from this vehicle, kept outside the repository |
 | Meaning of the SoC channel | Dashboard readings at two different charge levels |
-| Sign of current and counters | A recording of a drive and of an external charge, see [below](#verified-current-direction) |
+| Sign of current and counters | A recording of an external charge and of a discharge, see [below](#verified-current-direction) |
 | Cell groups and sensors | The count in the export, confirmed by a second source |
 | Capacity | A manufacturer document that states the value and its kind |
 
@@ -150,14 +163,23 @@ A shared platform, a similar label, a forum post, a screenshot or data in a publ
 
 ### Verified current direction
 
-Reports say "charging" or "discharging" only if the direction is verified for the exact mapping version and current channel. `Directions` in the shipped registry lists these channels. It is separate from the mapping, so a released mapping does not change. The list is empty today: only a parked snapshot of the Škoda Enyaq was checked, and it cannot show a direction.
+Reports say "charging" or "discharging" only if the direction is verified for the exact mapping version and current channel. `Directions` in the shipped registry lists these channels. It is separate from the mapping, so a released mapping does not change.
+
+| Mapping | Verified channels |
+| --- | --- |
+| `skoda-enyaq-en@1` | `DC Battery Current`, declared `Same` |
+| `skoda-enyaq-en@2` | `DC Battery Current`, declared `Same`, and `DC Battery Current #2`, declared `Opposite` |
+
+The evidence is one external DC charge and one discharge while parked with active heating, both from a real Škoda Enyaq. `DC Battery Current` was negative during the charge and positive during the discharge, in agreement with the kWh and Ah counters. `DC Battery Current #2` had the opposite sign in both. During the charge, the integrated current and the Ah counter agreed within about one percent.
+
+**Limit:** nobody recorded regeneration during a drive. Each report that shows a direction says so.
 
 To verify a channel:
 
-1. Record the real vehicle during a known external charge and during a known discharge, for example a drive. Both recordings need the current channel, the pack voltage and both energy counters.
+1. Record the real vehicle during a known external charge and during a known discharge, for example a drive. If the discharge is not a drive, state this limit. Both recordings need the current channel, the pack voltage and both energy counters.
 2. Check that the current has one sign during the charge and the other sign during the discharge, and that this agrees with the counters and with the declared `Sign`.
 3. Keep the recordings outside the repository. Add the channel under the mapping version to `Directions` and describe the evidence in the pull request, without measurements from the owner.
 
 If the declared `Sign` is wrong, do not add the channel. Add a new mapping version with the correct sign.
 
-A cross-check without a contradiction, a label or a confirmed profile is no evidence. A new mapping version starts without evidence. A report stores the current with the sign of the export. It stores the sign convention only if the direction was verified at the time of the analysis. **Recalculate** applies newer evidence.
+A cross-check without a contradiction, a label or a confirmed profile is no evidence. A new mapping version starts without evidence. A report stores the current with the sign of the export. It stores the sign convention only if the direction was verified at the time of the analysis. A saved report keeps "direction unknown" until you use **Recalculate**, which applies newer evidence.

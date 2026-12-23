@@ -9,7 +9,7 @@ import (
 // minSignals is the number of different signals below which an export never identifies a pack.
 const minSignals = 3
 
-// Match compares an import with the registry. It decides nothing.
+// Match compares an import with the current entries of the registry. It decides nothing.
 type Match struct {
 	Fits     []Fit    // the variants whose mapping can read every file
 	Mappings []Ref    // the mappings that can read every file, for an unknown vehicle
@@ -41,6 +41,7 @@ func (g Registry) Match(files []string) (Match, error) {
 	if err := validate(g.Mappings, g.Variants); err != nil {
 		return Match{}, err
 	}
+	g = g.Current()
 	sets := make([]map[string]rule, len(g.Mappings))
 	for i, m := range g.Mappings {
 		sets[i], _ = m.compile() // validated above

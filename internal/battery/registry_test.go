@@ -19,8 +19,8 @@ func TestShippedRegistry(t *testing.T) {
 	if *p.cells != 96 || *p.temps != 24 {
 		t.Fatalf("%d groups, %d sensors", *p.cells, *p.temps)
 	}
-	v := variants[0]
-	if len(variants) != 1 || len(mappings) != 1 || v.Ref != defaultVariant || v.Years != nil {
+	v := variants[len(variants)-1]
+	if len(variants) != 2 || len(mappings) != 2 || v.Ref != defaultVariant || v.Years != nil {
 		t.Fatalf("%+v", variants)
 	}
 	if len(v.Capacities) != 2 {

@@ -99,7 +99,7 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 	}
 	_, waits := a.waiting.get(binding(r))
 	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list, Error: msg,
-		Protected: hash != "", Next: next, Waits: waits, Variants: a.profiles.Variants}, status)
+		Protected: hash != "", Next: next, Waits: waits, Variants: a.profiles.Current().Variants}, status)
 }
 
 const limit = 16 << 20

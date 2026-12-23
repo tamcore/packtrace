@@ -97,7 +97,7 @@ type Report struct {
 	Selected          int         `json:",omitempty"`
 	Unresolved        bool        `json:",omitempty"`
 	Check             *CrossCheck `json:",omitempty"`
-	ChargeCheck       *CrossCheck `json:",omitempty"` // Ah counters, nil when the mapping has none
+	ChargeCheck       *CrossCheck `json:",omitempty"` // Ah counters, nil without them
 	Manual            *Manual     `json:",omitempty"`
 	Excess            []string    `json:",omitempty"`
 	Unmeasured        string      `json:",omitempty"` // why a partial report has no energy figures

@@ -137,6 +137,8 @@ func TestReleasedEntriesAreImmutable(t *testing.T) {
 	released := map[string]string{
 		"skoda-enyaq-en@1": "1dda32fa6fbe02a5984192eebf6acb2781a0a7fce5868cc2bc74e3fd0e4bf857",
 		"skoda-enyaq-77@1": "446ab34eee3216579e111679fcf08e8885a869804ecebf4b00c44223c2de185d",
+		"skoda-enyaq-en@2": "0804e63ed8041bc1b686032941c134bc0472197e914b0e2b07b78a6e4dbd8adc",
+		"skoda-enyaq-77@2": "6f2d7ea6fb39c0ed3467c1bd33435256d7457dceacae6e46464eaa9ad30915ae",
 	}
 	entries := map[string]any{}
 	for _, m := range Shipped.Mappings {

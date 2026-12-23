@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -94,6 +95,9 @@ const (
 	noDisplay    = "The displayed charge is missing. Packtrace uses no other charge level in its place."
 	olderReport  = "An older version of Packtrace saved this report without some values, for example the pack " +
 		"current. A recalculation reads them if the original files are still stored."
+	// directionLimit fits every entry of Shipped.Directions. Evidence from a drive needs another text.
+	directionLimit = "Recordings of an external charge and of a discharge while parked confirmed the direction of the " +
+		"current. Regeneration during a drive is not confirmed."
 )
 
 // Conditions describes the readings, at both ends of an interval. A sanitized list has no time and no mileage.
@@ -111,8 +115,9 @@ func (r Report) Conditions(sanitized bool) Conditions {
 	add("BMS charge", byVehicle, func(p Point) string { return percent(p.SoC.BMS) })
 	add("Normalized charge", byVehicle, func(p Point) string { return percent(p.SoC.Normalized) })
 	add("Temperature range", calculated, Point.warmth)
-	add("Pack current", byVehicle, func(p Point) string { return p.load(r.Check.opposed() || r.ChargeCheck.opposed()) })
-	add("Second current channel", byVehicle, Point.second)
+	opposed := r.Check.opposed() || r.ChargeCheck.opposed()
+	add("Pack current", byVehicle, func(p Point) string { return p.load(opposed) })
+	add("Second current channel", byVehicle, func(p Point) string { return p.second(opposed) })
 	add("Highest cell voltage", byVehicle, func(p Point) string {
 		return p.limit(p.context().High, p.CellSpread().High, r.CSV)
 	})
@@ -123,6 +128,9 @@ func (r Report) Conditions(sanitized bool) Conditions {
 		add("Odometer", byVehicle, Point.mileage)
 	}
 	c.Notes = r.conditionNotes(len(c.Rows) == 0)
+	if slices.ContainsFunc(c.Rows, func(o Condition) bool { return strings.Contains(o.Text, "charging") }) {
+		c.Notes = append(c.Notes, directionLimit)
+	}
 	return c
 }
 
@@ -201,17 +209,22 @@ func (p Point) load(opposed bool) string {
 		return ""
 	case c.rounded() == 0:
 		return c.text() + ", at rest"
-	case opposed:
-		return Current{Value: c.Value}.text()
 	}
-	return c.text()
+	return c.directed(opposed)
 }
 
-func (p Point) second() string {
+func (p Point) second(opposed bool) string {
 	if c := p.context().Second; c != nil {
-		return c.text()
+		return c.directed(opposed)
 	}
 	return ""
+}
+
+func (c Current) directed(opposed bool) string {
+	if opposed {
+		c.Sign = ""
+	}
+	return c.text()
 }
 
 // limit shows a cell voltage stated by the vehicle beside the same limit of the group readings. It compares them

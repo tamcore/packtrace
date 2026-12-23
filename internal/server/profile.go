@@ -12,7 +12,7 @@ import (
 	"github.com/tamcore/packtrace/internal/version"
 )
 
-// choice returns the profile for the next import of v: the remembered one, or the automatic default.
+// choice returns the profile for the next import of v: the newest version of the remembered one, or the default.
 func (a appServer) choice(ctx context.Context, v store.Vehicle) (ui.Choice, error) {
 	ref, err := a.db.Preference(ctx, v)
 	if err != nil {
@@ -20,7 +20,7 @@ func (a appServer) choice(ctx context.Context, v store.Vehicle) (ui.Choice, erro
 	}
 	c := ui.Choice{Ref: a.profiles.Default, Remembered: ref != nil}
 	if c.Remembered {
-		c.Ref = *ref
+		c.Ref = a.profiles.Newest(*ref)
 	}
 	c.Variant, c.Known = a.profiles.Find(c.String())
 	return c, nil
