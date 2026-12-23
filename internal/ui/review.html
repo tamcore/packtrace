@@ -2,7 +2,7 @@
 {{$suggested := .Review.Suggestion}}
 <a href="/">← Vehicle history</a>
 <section class="review">
-<h1>Choose the vehicle profile</h1>
+<h1>{{if .Review.Mappings}}Choose the vehicle profile{{else}}Check the archive{{end}}</h1>
 <p>This import needs your decision. Nothing is saved yet. The server keeps the upload in memory for at most {{.Review.Minutes}} minutes and removes it when you save, cancel or close the vehicle.</p>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 {{with .Review.Doubts}}<aside><b>Check the two snapshots</b><ul>{{range .}}<li>{{.}}</li>{{end}}</ul><p>Save them only if both come from the same vehicle.</p></aside>{{end}}
@@ -11,11 +11,11 @@
 <form class="card" action="/import" method="post">
 <input type="hidden" name="binding" value="{{.Binding}}">
 <input type="hidden" name="id" value="{{.Review.ID}}">
-<fieldset>
-<legend>Which vehicle and pack made this export?</legend>
+{{if .Review.Mappings}}<fieldset>
+<legend>Which vehicle and pack made {{if .Review.Asked}}{{.Review.Asked}}{{else}}this export{{end}}?</legend>
 {{range $i, $fit := .Review.Fits}}
 <div class="option">
-<input type="radio" name="profile" id="fit-{{$i}}" value="{{.Ref}}" required aria-describedby="why-{{$i}}">
+<input type="radio" name="profile" id="fit-{{$i}}" value="{{.Ref}}"{{if eq .Ref.String $.Review.Chosen}} checked{{end}} required aria-describedby="why-{{$i}}">
 <div><label for="fit-{{$i}}">{{.Name}}</label>
 {{if and $suggested (eq .Ref $suggested.Ref)}}<b class="tag">Suggested</b>{{end}}
 {{if and $.Next.Remembered (eq .Ref $.Next.Ref)}}<b class="tag">Remembered</b>{{end}}
@@ -24,14 +24,15 @@
 {{end}}
 {{range $i, $ref := .Review.Mappings}}
 <div class="option">
-<input type="radio" name="profile" id="unknown-{{$i}}" value="unknown:{{.}}" required aria-describedby="unknown-why-{{$i}}">
+<input type="radio" name="profile" id="unknown-{{$i}}" value="unknown:{{.}}"{{if eq (print "unknown:" .) $.Review.Chosen}} checked{{end}} required aria-describedby="unknown-why-{{$i}}">
 <div><label for="unknown-{{$i}}">Unknown vehicle{{if gt (len $.Review.Mappings) 1}}, read with {{.}}{{end}}</label>
 <ul id="unknown-why-{{$i}}"><li>Shows the readings and, if the values support it, the changes of the counters. The report assumes no model, pack size or number of channels. It has no projection.</li></ul></div>
 </div>
 {{end}}
 </fieldset>
-<p class="hint">These reasons are no proof. Your choice applies to this report only.</p>
-<button name="action" value="save">Save report <span>→</span></button>
+<p class="hint">These reasons are no proof. Your choice applies to {{if .Review.Asked}}{{.Review.Asked}}{{else}}this report{{end}} only.</p>{{end}}
+{{template "faults" .Review}}
+<button name="action" value="save">{{if gt .Review.Usable 1}}Save {{.Review.Usable}} reports{{else}}Save report{{end}} <span>→</span></button>
 <button class="secondary" name="action" value="cancel" formnovalidate>Cancel and remove upload</button>
 </form>
 </section>

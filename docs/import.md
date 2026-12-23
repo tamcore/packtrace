@@ -47,10 +47,10 @@ You do not need to select the file again. The server holds the upload under thes
 - **Only in memory.** It is never written to the database, a temporary file or a backup. A restart removes it.
 - **At most 10 minutes**, and never longer than the session.
 - **One upload per session.** Another session cannot see it, not even a session for the same VIN or for a VIN with the same last four characters. A new upload that needs a decision replaces the old one.
-- **At most 16 uploads and 32 MiB in total** for the server. Uploads from the start page that wait for a [VIN or a password](brc.md#drop-a-recording) can use at most half of both. They belong to the browser through a separate cookie that opens no vehicle. If this is full, the import stops with HTTP 503. Try again later, or select the profile in the upload form. The 16 MiB limit per request does not change.
+- **At most 16 uploads and 32 MiB in total** for the server. Uploads from the start page that wait for a [VIN or a password](brc.md#drop-a-recording) can use at most half of both. They belong to the browser through a separate cookie that opens no vehicle. A [ZIP archive](brc.md#drop-a-zip-archive) counts as one upload with its unpacked size. If this is full, the import stops with HTTP 503. Try again later, or select the profile in the upload form. The 16 MiB limit per request does not change.
 - **Removed** when you save, cancel, close the vehicle or open another one. A save needs a session that is still valid. A new, changed or removed password removes the uploads of all sessions of the vehicle.
 
-If the selected profile cannot analyze the files, the upload stays and you can select another one. `packtrace delete` cannot reach a held upload, because it works on the database. The logs contain neither the choice nor the reasons.
+If the selected profile cannot analyze the files, the upload stays and you can select another one. In a ZIP archive, you can also confirm that the other recordings are imported without the unusable ones. `packtrace delete` cannot reach a held upload, because it works on the database. The logs contain neither the choice nor the reasons.
 
 ## Unknown vehicle
 
@@ -62,6 +62,7 @@ Matching labels do not prove that a value has the same meaning in another vehicl
 
 - **This Car Scanner recording (.brc) cannot be imported:** the file is damaged or has an unsupported form. The message gives the [reason](brc.md#how-packtrace-reads-it). Export the recording as CSV, open the vehicle and upload the CSV there.
 - **A recording needs no second file:** two recordings, or a recording and a snapshot, never form a pair. Upload one recording alone, or two snapshots.
+- **This ZIP archive cannot be imported:** the archive is unsafe, damaged, too large or has no recording. See [limits and rejected archives](brc.md#limits-and-rejected-archives).
 - **No supported battery readings:** no mapping knows a signal with a valid value. Check the Car Scanner profile and use English sensor names.
 - **None in a supported unit:** the signals are known, but every unit differs. The message names one signal and its unit. If only some units differ, a snapshot import continues and the report warns about excluded readings.
 - **Too small for a measurement:** the recording shows no contradiction, but [its change is too small](analysis.md#changes-that-are-too-small). Record a longer drive or charge, or export a snapshot of all sensors.

@@ -287,6 +287,29 @@ func EmbeddedVIN(src string) (string, bool, error) {
 	return b.vin, true, nil
 }
 
+// StartOf returns the local start time of a native recording, or nothing for any other file.
+func StartOf(src string) string {
+	if !isBRC(src) {
+		return ""
+	}
+	b, err := brcHeader(src)
+	if err != nil {
+		return ""
+	}
+	return b.day.Add(time.Duration(b.from * float64(time.Second))).Format(time.DateTime)
+}
+
+// Recorded returns the capture time of a native recording at the start of the shown figures.
+func (r Report) Recorded() string {
+	switch {
+	case r.Native == nil:
+		return ""
+	case r.Start != nil:
+		return r.Start.context().Captured
+	}
+	return r.End.context().Captured
+}
+
 func plain(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 // feed also hands over the date and the state of the end, which no CSV export has.

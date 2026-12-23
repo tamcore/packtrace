@@ -55,6 +55,7 @@
 {{else if .Entry}}
 {{with .Entry}}
 <a href="/">← Vehicle history</a>
+{{template "batch" $.Batch}}
 <section class="heading">
 <div><small>{{if $.Latest}}Recalculated{{else}}Original report{{end}} · {{.Engine}}</small>
 <h1>{{.Label}}</h1><p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}} {{with .End.Distance}} · {{.}} km{{end}}</p></div>
@@ -127,16 +128,17 @@
 {{else}}
 <h1>Vehicle history</h1>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{with .Batch}}{{template "batch" .}}<p><a href="#saved">Go to the saved reports</a></p>{{end}}
 {{if .Waits}}<aside><b>An upload waits for your decision</b><p>It is not saved yet. <a href="/import">Choose the vehicle profile</a></p></aside>{{end}}
 <div class="split">
 <div class="side">
 <section class="card">
 <h2>New report</h2>
-<p>Choose one all-sensors snapshot, two snapshots in order, or one continuous recording (.csv or .brc).</p>
+<p>Choose one all-sensors snapshot, two snapshots in order, or one continuous recording (.csv or .brc). A ZIP archive can hold several .brc files.</p>
 <form action="/reports" method="post" enctype="multipart/form-data" data-once>
 <input type="hidden" name="binding" value="{{.Binding}}">
 <label>Report name <em>optional</em><input name="name" maxlength="80" autocomplete="off" placeholder="For example Road trip 21.12.26"></label>
-<label>Snapshot or recording<input type="file" name="start" accept=".txt,.csv,.brc,application/octet-stream" required aria-describedby="brc-hint"></label>
+<label>Snapshot or recording<input type="file" name="start" accept=".txt,.csv,.brc,.zip,application/octet-stream,application/zip" required aria-describedby="brc-hint"></label>
 <p class="hint" id="brc-hint"><b>Before you upload a .brc file:</b> it contains the VIN, the network address of the adapter, fault codes and possibly the location. Packtrace uses the VIN only to check that the file belongs to this vehicle. It keeps the original file. A CSV export contains less.</p>
 <label>End snapshot <em>optional</em><input type="file" name="end" accept=".txt"></label>
 <label for="profile">Vehicle profile</label>
@@ -186,11 +188,11 @@
 </section>
 </div>
 <section class="history">
-<h2>Saved reports <em>{{len .History}}</em></h2>
+<h2 id="saved">Saved reports <em>{{len .History}}</em></h2>
 {{if or .History .Tests}}<p><a href="/trend">Battery over time</a> compares the reports of this vehicle.</p>{{end}}
 {{range .History}}
 <a class="row" href="/reports/{{.ID}}">
-<div><b>{{.Label}}</b><p>{{if .Name}}{{.Kind}} · {{end}}{{.Date}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p></div>
+<div><b>{{.Label}}</b>{{with $.Batch.Has .ID}}<b class="tag">{{.}}</b>{{end}}<p>{{if .Name}}{{.Kind}} · {{end}}{{.Date}}{{with .Recorded}} · Recorded {{.}}{{end}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p></div>
 <b>{{if .Energy}}{{.Energy}} kWh{{else if .End.Maximum}}{{.End.Maximum}} kWh{{else}}View{{end}} →</b></a>
 {{else}}
 <h3>Start with a parked scan</h3>

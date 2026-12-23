@@ -28,7 +28,7 @@ addEventListener("DOMContentLoaded", () => {
     form.classList.remove("over");
     if (sent.has(form)) return;
     if (event.dataTransfer.files.length !== 1) {
-      status.textContent = "Drop one recording at a time. Nothing was uploaded.";
+      status.textContent = "Drop one recording, or one ZIP archive with several. Nothing was uploaded.";
       return;
     }
     input.files = event.dataTransfer.files;

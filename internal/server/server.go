@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/report"
@@ -26,6 +25,7 @@ type appServer struct {
 	argon    chan struct{}
 	profiles battery.Registry
 	waiting  *waiting
+	notices  *notices
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
@@ -33,7 +33,7 @@ func New(db *store.Store, secure bool) http.Handler { return handler(db, secure,
 
 func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
 	return appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots),
-		profiles, newWaiting()}
+		profiles, newWaiting(), &notices{items: map[string]notice{}}}
 }
 
 func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {
@@ -113,7 +113,7 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 	_, waits := a.waiting.get(binding(r))
 	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list, Error: msg,
 		Protected: hash != "", Next: next, Waits: waits, Variants: a.profiles.Current().Variants,
-		Tests: tests}, status)
+		Tests: tests, Batch: a.notices.of(r)}, status)
 }
 
 const limit = 16 << 20
@@ -197,26 +197,13 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Select one export per input.", 400)
 		return
 	}
-	match, err := a.profiles.Match(files)
+	p, err := a.load(files)
 	if err != nil {
 		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	a.join(w, r, v, pending{name: name, files: files, match: match}, r.PostForm.Get("profile"))
-}
-
-func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, result battery.Report,
-	profile battery.Profile) {
-	id, err := a.db.Import(r.Context(), session(r), v, time.Now(), result, profile, p.files, p.name)
-	if errors.Is(err, store.ErrDenied) {
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
-		return
-	}
-	if err != nil {
-		http.Error(w, "Could not save report", 500)
-		return
-	}
-	http.Redirect(w, r, "/reports/"+id, http.StatusSeeOther)
+	p.name = name
+	a.join(w, r, v, p, r.PostForm.Get("profile"))
 }
 
 func (a appServer) show(w http.ResponseWriter, r *http.Request) {

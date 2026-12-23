@@ -1,0 +1,311 @@
+package server
+
+import (
+	"cmp"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
+	"github.com/tamcore/packtrace/internal/ui"
+)
+
+const (
+	aloneZIP      = "upload a ZIP archive without a second file"
+	mixedVehicles = "the recordings in this archive belong to different vehicles. Nothing was saved. Import the " +
+		"recordings of each vehicle separately, for example one .brc file at a time"
+	namelessPart = "recording %d of %d has no valid VIN. Nothing was saved. Drop this .brc file on its own and enter " +
+		"the VIN there. Then import the others without it"
+	leaveFirst = "Some recordings cannot be imported. Confirm that Packtrace leaves them out, or cancel."
+)
+
+// part is the input of one report. Every import has at least one.
+type part struct {
+	place   int // among the recordings of an archive
+	files   []string
+	match   battery.Match
+	asked   bool            // the user selects the profile
+	profile battery.Profile // without a provenance while the selection is missing
+	fault   string          // why there can be no report
+	result  battery.Report
+}
+
+// load turns the files of a request into parts. It fails if no part can give a report.
+func (a appServer) load(files []string) (pending, error) {
+	if !slices.ContainsFunc(files, battery.IsArchive) {
+		m, err := a.profiles.Match(files)
+		return pending{parts: []part{{files: files, match: m}}}, err
+	}
+	if len(files) > 1 {
+		return pending{}, errors.New(aloneZIP)
+	}
+	z, err := battery.Unpack(files[0])
+	if err != nil {
+		return pending{}, err
+	}
+	p := pending{total: z.Total, extras: z.Extras}
+	for _, rec := range z.Recordings {
+		t, err := part{place: rec.Place}, rec.Err
+		if err == nil {
+			t.files = []string{rec.Data}
+			t.match, err = a.profiles.Match(t.files)
+		}
+		if err != nil {
+			t.fault = err.Error()
+		}
+		p.parts = append(p.parts, t)
+	}
+	return p, p.hopeless()
+}
+
+// identity is what the recordings of an import say about their vehicle.
+type identity struct {
+	owner         store.Vehicle
+	known, native bool
+}
+
+// identify needs the same full VIN in every recording of a batch. It never derives a VIN from another recording.
+func (p pending) identify() (identity, error) {
+	var id identity
+	for _, t := range p.parts {
+		if len(t.files) == 0 {
+			continue
+		}
+		vin, native, err := battery.EmbeddedVIN(t.files[0])
+		if err != nil || !native {
+			return identity{}, err
+		}
+		id.native = true
+		v, known := store.VehicleFor(vin)
+		switch {
+		case known && id.known && v.Key != id.owner.Key:
+			return identity{}, errors.New(mixedVehicles)
+		case known:
+			id.owner, id.known = v, true
+		case t.fault == "" && len(p.parts) > 1:
+			return identity{}, fmt.Errorf(namelessPart, t.place, p.total)
+		}
+	}
+	return id, nil
+}
+
+// analyze fills in the results of all parts that have a profile.
+func (a appServer) analyze(p pending) (pending, error) {
+	p.parts = slices.Clone(p.parts)
+	for i := range p.parts {
+		t := &p.parts[i]
+		if t.fault != "" || t.profile.Provenance == "" {
+			continue
+		}
+		var err error
+		if t.result, err = a.profiles.Analyze(t.files, t.profile); err != nil {
+			t.fault = err.Error()
+		}
+	}
+	return p, p.hopeless()
+}
+
+// answer applies the profile that the user selected to the parts of the question.
+func (a appServer) answer(p pending, want string) (pending, error) {
+	p.chosen, p.parts = want, slices.Clone(p.parts)
+	for i := range p.parts {
+		t := &p.parts[i]
+		if !t.asked || t.fault != "" {
+			continue
+		}
+		var err error
+		if t.profile, err = a.pick(t.match, want); err != nil {
+			return p, err
+		}
+		if s := t.match.Suggestion(); s != nil && s.Ref == t.profile.Variant {
+			t.profile.Provenance = battery.Confirmed
+		}
+	}
+	return a.analyze(p)
+}
+
+// hopeless returns the reasons if no part can give a report.
+func (p pending) hopeless() error {
+	reasons := map[string][]int{}
+	var order []string
+	for _, t := range p.parts {
+		if t.fault == "" {
+			return nil
+		}
+		if reasons[t.fault] == nil {
+			order = append(order, t.fault)
+		}
+		reasons[t.fault] = append(reasons[t.fault], t.place)
+	}
+	if len(p.parts) == 1 {
+		return errors.New(p.parts[0].fault)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "none of the %d recordings can be imported. Nothing was saved.", len(p.parts))
+	for _, why := range order {
+		fmt.Fprintf(&b, " %s: %s.", capital(numbered(reasons[why])), strings.TrimSuffix(why, "."))
+	}
+	return errors.New(b.String())
+}
+
+func capital(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+
+// numbered names recordings by their position, for example "recordings 1, 2 and 4".
+func numbered(places []int) string {
+	text := make([]string, len(places))
+	for i, n := range places {
+		text[i] = strconv.Itoa(n)
+	}
+	if last := len(text) - 1; last > 0 {
+		return "recordings " + strings.Join(text[:last], ", ") + " and " + text[last]
+	}
+	return "recording " + text[0]
+}
+
+func (p pending) asks() bool {
+	return slices.ContainsFunc(p.parts, func(t part) bool { return t.asked })
+}
+
+// faults lists the parts that give no report. Only an open vehicle may show the start times.
+func (p pending) faults() []ui.Fault {
+	var out []ui.Fault
+	for _, t := range p.parts {
+		if t.fault == "" {
+			continue
+		}
+		f := ui.Fault{Place: t.place, Total: p.total, Reason: t.fault}
+		if len(t.files) > 0 {
+			f.Started = battery.StartOf(t.files[0])
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// allowed reports whether the user confirmed every part that is left out.
+func (p pending) allowed(confirmed string) bool {
+	places := strings.Split(confirmed, ".")
+	return !slices.ContainsFunc(p.faults(),
+		func(f ui.Fault) bool { return !slices.Contains(places, strconv.Itoa(f.Place)) })
+}
+
+// inquiry describes the open questions of an import. All recordings of a batch share one answer.
+func (a appServer) inquiry(p pending) (*ui.Review, error) {
+	q := &ui.Review{ID: p.id, Nameless: p.nameless, Minutes: int(reviewTime.Minutes()),
+		Chosen: p.chosen, Faults: p.faults(), Notes: p.extras.Notes()}
+	q.Usable = len(p.parts) - len(q.Faults)
+	left := make([]string, len(q.Faults))
+	out := make([]int, len(q.Faults))
+	for i, f := range q.Faults {
+		left[i], out[i] = strconv.Itoa(f.Place), f.Place
+	}
+	if len(out) > 0 {
+		q.Left, q.LeftOut = strings.Join(left, "."), numbered(out)
+	}
+	var open []battery.Match
+	var places []int
+	for _, t := range p.parts {
+		if t.asked {
+			open, places = append(open, t.match), append(places, t.place)
+		}
+	}
+	switch {
+	case len(open) == 0:
+		return q, nil
+	case len(open) == 1:
+		q.Match = open[0]
+	default:
+		var err error
+		if q.Match, err = a.profiles.Join(open); err != nil {
+			return nil, err
+		}
+	}
+	if len(p.parts) > 1 {
+		q.Asked = numbered(places)
+	}
+	return q, nil
+}
+
+// save stores all reports or none and opens the result.
+func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending) {
+	uploads := make([]store.Upload, 0, len(p.parts))
+	for _, t := range p.parts {
+		if t.fault == "" {
+			uploads = append(uploads, store.Upload{Report: t.result, Profile: t.profile, Raw: t.files, Name: p.name})
+		}
+	}
+	slices.SortStableFunc(uploads, func(a, b store.Upload) int {
+		return cmp.Compare(battery.StartOf(a.Raw[0]), battery.StartOf(b.Raw[0]))
+	})
+	reports, err := a.db.Import(r.Context(), session(r), v, time.Now(), uploads)
+	if errors.Is(err, store.ErrDenied) {
+		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Could not save report. Nothing was saved.", 500)
+		return
+	}
+	http.Redirect(w, r, a.outcome(r, p, reports), http.StatusSeeOther)
+}
+
+// outcome returns the page that shows an import: the report, or the history after a batch.
+func (a appServer) outcome(r *http.Request, p pending, reports []store.Saved) string {
+	b := ui.Batch{Faults: p.faults(), Extras: p.extras}
+	for _, s := range reports {
+		if s.Known {
+			b.Known = append(b.Known, s.ID)
+		} else {
+			b.New = append(b.New, s.ID)
+		}
+	}
+	to := "/"
+	if len(p.parts) == 1 {
+		to = "/reports/" + reports[0].ID
+		if p.total == 0 || len(b.New) == 1 && b.Extras == (battery.Extras{}) {
+			return to
+		}
+	}
+	return to + "?batch=" + a.notices.put(binding(r), b)
+}
+
+// notices keeps the result of the last archive of each session, so that a reloaded page shows it again.
+// ponytail: in memory like waiting. After a restart the history is complete, but marks nothing.
+type notices struct {
+	mu    sync.Mutex
+	items map[string]notice
+}
+
+type notice struct {
+	id    string
+	until time.Time
+	batch ui.Batch
+}
+
+// put returns the ID that shows the result in this session.
+func (n *notices) put(session string, b ui.Batch) string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	now := time.Now()
+	maps.DeleteFunc(n.items, func(_ string, o notice) bool { return now.After(o.until) })
+	id := rand.Text()
+	n.items[session] = notice{id, now.Add(store.TTL), b}
+	return id
+}
+
+func (n *notices) of(r *http.Request) *ui.Batch {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if o, ok := n.items[binding(r)]; ok && o.id == r.URL.Query().Get("batch") {
+		return &o.batch
+	}
+	return nil
+}

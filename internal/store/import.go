@@ -9,26 +9,49 @@ import (
 	"github.com/tamcore/packtrace/internal/battery"
 )
 
-// Import saves an upload only while token is a live session of v, checked in the same transaction. A password change
-// ends all sessions, so an upload authorized before it is refused with ErrDenied. An equal import of a native
-// recording returns the report that already exists.
-func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Time, r battery.Report,
-	p battery.Profile, raw []string, name string) (string, error) {
-	id := ""
+// Upload is the input of one report with its analysis.
+type Upload struct {
+	Report  battery.Report
+	Profile battery.Profile
+	Raw     []string
+	Name    string
+}
+
+// Saved is the report of an upload. Known means that the history already had it.
+type Saved struct {
+	ID    string
+	Known bool
+}
+
+// Import saves all uploads or none, and only while token is a live session of v, checked in the same transaction. A
+// password change ends all sessions, so an upload authorized before it is refused with ErrDenied. An equal import of
+// a native recording returns the report that already exists.
+func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Time, uploads []Upload) ([]Saved, error) {
+	out := make([]Saved, len(uploads))
 	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		if r.Native != nil {
+		for i, u := range uploads {
 			var err error
-			if id, err = imported(ctx, tx, v, p, raw, name); !errors.Is(err, sql.ErrNoRows) {
+			// The history is sorted by time, so each report of a batch needs its own.
+			if out[i], err = saveOnce(ctx, tx, v, now.Add(time.Duration(i)), u); err != nil {
 				return err
 			}
 		}
-		id = randomID()
-		return insert(ctx, tx, id, v, now, r, p, raw, name)
+		return nil
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return id, nil
+	return out, nil
+}
+
+func saveOnce(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, u Upload) (Saved, error) {
+	if u.Report.Native != nil {
+		if id, err := imported(ctx, tx, v, u.Profile, u.Raw, u.Name); !errors.Is(err, sql.ErrNoRows) {
+			return Saved{id, true}, err
+		}
+	}
+	id := randomID()
+	return Saved{ID: id}, insert(ctx, tx, id, v, now, u.Report, u.Profile, u.Raw, u.Name)
 }
 
 // imported finds the report of v that holds the same native recording with the same profile, or returns

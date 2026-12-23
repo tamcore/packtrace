@@ -21,8 +21,10 @@ const (
 // pending is an upload that needs a decision. It exists only in memory, never on disk or in a backup.
 type pending struct {
 	id, vehicle, name string
-	files             []string
-	match             battery.Match
+	parts             []part
+	total             int            // recordings in the archive, 0 for every other upload
+	extras            battery.Extras // what an archive contains besides them
+	chosen            string         // the last answer to the profile question
 	timer             *time.Timer
 	anonymous         bool          // waits for a vehicle, not for a profile
 	owner             store.Vehicle // the vehicle that a recording names, before anybody opened it
@@ -32,8 +34,10 @@ type pending struct {
 
 func (p pending) size() int {
 	n := 0
-	for _, f := range p.files {
-		n += len(f)
+	for _, t := range p.parts {
+		for _, f := range t.files {
+			n += len(f)
+		}
 	}
 	return n
 }

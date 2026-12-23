@@ -31,7 +31,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 ## Documentation
 
 - [Vehicle compatibility and capture](docs/capture.md) covers signal requirements and recording steps
-- [Native .brc recordings](docs/brc.md): drop a file, support, private data and the observed format
+- [Native .brc recordings](docs/brc.md): drop a file or a ZIP archive, support, private data and the observed format
 - [Choose the vehicle profile](docs/import.md): automatic matching, review and unknown vehicles
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
 - [Battery over time](docs/trend.md): compare the reports of a vehicle, capture dates and series

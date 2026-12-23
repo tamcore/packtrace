@@ -70,6 +70,9 @@ func (a appServer) pick(m battery.Match, want string) (battery.Profile, error) {
 // hold keeps the upload in memory and sends the user to the review page.
 func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending) {
 	p.id, p.vehicle = rand.Text(), v.Key
+	for i := range p.parts {
+		p.parts[i].result = battery.Report{} // the limits do not count it, and the answer needs a new analysis
+	}
 	key := binding(r)
 	end, err := a.sessionEnd(r)
 	if err == nil && !a.waiting.hold(key, p, end) {
@@ -124,9 +127,12 @@ func (a appServer) question(w http.ResponseWriter, r *http.Request, v store.Vehi
 		http.Error(w, "Could not read the remembered profile", 500)
 		return
 	}
-	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: msg, Next: next,
-		Review: &ui.Review{ID: p.id, Match: p.match, Nameless: p.nameless,
-			Minutes: int(reviewTime.Minutes())}}, status)
+	q, err := a.inquiry(p)
+	if err != nil {
+		http.Error(w, "Could not read the upload", 500)
+		return
+	}
+	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: msg, Next: next, Review: q}, status)
 }
 
 // decide saves or cancels the upload that waits in this session.
@@ -151,25 +157,22 @@ func (a appServer) decide(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a appServer) accept(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, want string) {
-	if want == "" || want == unknown {
+	if p.asks() && (want == "" || want == unknown) {
 		a.question(w, r, v, p, "Select a profile.", http.StatusUnprocessableEntity)
 		return
 	}
-	profile, err := a.pick(p.match, want)
-	if s := p.match.Suggestion(); s != nil && s.Ref == profile.Variant {
-		profile.Provenance = battery.Confirmed
-	}
-	var result battery.Report
-	if err == nil {
-		result, err = a.profiles.Analyze(p.files, profile)
-	}
+	done, err := a.answer(p, want)
 	if err != nil {
 		a.question(w, r, v, p, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	if !done.allowed(r.PostForm.Get("without")) {
+		a.question(w, r, v, done, leaveFirst, http.StatusUnprocessableEntity)
 		return
 	}
 	if !a.waiting.take(binding(r), p.id) {
 		a.history(w, r, v, nothingWaits, http.StatusGone)
 		return
 	}
-	a.save(w, r, v, p, result, profile)
+	a.save(w, r, v, done)
 }

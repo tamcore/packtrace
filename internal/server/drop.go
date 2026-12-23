@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
@@ -15,9 +16,9 @@ import (
 const dropCookie = "packtrace_drop"
 
 const (
-	noRecording = "This is not a native Car Scanner recording (.brc). Enter the VIN to open the vehicle and import " +
-		"a TXT or CSV export there."
-	otherVehicle = "This recording belongs to another vehicle than the one that is open. Nothing was saved. Close " +
+	noRecording = "This is not a native Car Scanner recording (.brc) or a ZIP archive of them. Enter the VIN to open " +
+		"the vehicle and import a TXT or CSV export there."
+	otherVehicle = "This upload belongs to another vehicle than the one that is open. Nothing was saved. Close " +
 		"the vehicle first, then drop the file on the start page."
 	otherOpen    = "Another vehicle is open in this browser. Close it first, then drop the file again."
 	noAnswer     = "Confirm that the recording comes from this vehicle."
@@ -25,14 +26,7 @@ const (
 		"the VIN to open the vehicle and import the file there."
 )
 
-// outcome is an analyzed upload. ask means that only the user can select the profile.
-type outcome struct {
-	result  battery.Report
-	profile battery.Profile
-	ask     bool
-}
-
-// drop imports a native recording from the start page. The VIN in the file only finds the vehicle. It proves nothing,
+// drop imports native recordings from the start page. The VIN in a file only finds the vehicle. It proves nothing,
 // so a protected vehicle still needs its password or an open session.
 func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 	if !parseUpload(w, r) {
@@ -40,30 +34,28 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 	}
 	files, err := readFiles(r)
 	if err != nil || len(files) != 1 {
-		a.intro(w, "Select one recording.", http.StatusBadRequest)
+		a.intro(w, "Select one recording or one ZIP archive.", http.StatusBadRequest)
 		return
 	}
-	vin, native, err := battery.EmbeddedVIN(files[0])
-	if err != nil {
-		a.intro(w, err.Error(), http.StatusUnprocessableEntity)
-		return
-	}
-	if !native {
+	if _, native, err := battery.EmbeddedVIN(files[0]); err == nil && !native && !battery.IsArchive(files[0]) {
 		a.intro(w, noRecording, http.StatusUnprocessableEntity)
 		return
 	}
-	match, err := a.profiles.Match(files)
+	p, err := a.load(files)
+	var id identity
+	if err == nil {
+		id, err = p.identify()
+	}
 	if err != nil {
 		a.intro(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	p := pending{files: files, match: match}
 	if open, ok := a.vehicle(r); ok {
 		a.join(w, r, open, p, "")
 		return
 	}
-	owner, known := store.VehicleFor(vin)
-	if !known {
+	owner := id.owner
+	if !id.known {
 		a.park(w, r, p)
 		return
 	}
@@ -81,32 +73,28 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 
 // join imports an upload into the open vehicle, unless a recording names another one.
 func (a appServer) join(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, want string) {
-	vin, native, err := battery.EmbeddedVIN(p.files[0])
+	id, err := p.identify()
 	if err != nil {
 		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	if native {
-		owner, known := store.VehicleFor(vin)
-		if known && owner.Key != v.Key {
-			a.history(w, r, v, otherVehicle, http.StatusConflict)
-			return
-		}
-		if p.nameless = !known && !p.confirmed; p.nameless {
-			want = askFirst
-		}
+	if id.known && id.owner.Key != v.Key {
+		a.history(w, r, v, otherVehicle, http.StatusConflict)
+		return
 	}
-	o, err := a.evaluate(r, v, p, want)
-	if err != nil {
+	if p.nameless = id.native && !id.known && !p.confirmed; p.nameless {
+		want = askFirst
+	}
+	if p, err = a.evaluate(r, v, p, want); err != nil {
 		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	a.finish(w, r, v, p, o)
+	a.finish(w, r, v, p)
 }
 
 // admit opens an authorized vehicle for an upload that can be imported. hash is the credential that was checked.
 func (a appServer) admit(w http.ResponseWriter, r *http.Request, v store.Vehicle, hash string, p pending) {
-	o, err := a.evaluate(r, v, p, "")
+	p, err := a.evaluate(r, v, p, "")
 	if err != nil {
 		a.unpark(w, r)
 		a.intro(w, err.Error(), http.StatusUnprocessableEntity)
@@ -124,7 +112,7 @@ func (a appServer) admit(w http.ResponseWriter, r *http.Request, v store.Vehicle
 	}
 	a.startSession(w, r, token)
 	p.anonymous = false
-	a.finish(w, withSession(r, token), v, p, o)
+	a.finish(w, withSession(r, token), v, p)
 }
 
 // withSession returns the request as if the browser had sent it with the new session.
@@ -135,25 +123,36 @@ func withSession(r *http.Request, token string) *http.Request {
 	return r
 }
 
-func (a appServer) evaluate(r *http.Request, v store.Vehicle, p pending, want string) (outcome, error) {
+// evaluate selects the profile of every part with the same rules as for a single upload and analyzes the parts. It
+// fails if nothing can be imported.
+func (a appServer) evaluate(r *http.Request, v store.Vehicle, p pending, want string) (pending, error) {
 	next, err := a.choice(r.Context(), v)
 	if err != nil {
-		return outcome{}, errors.New("could not read the remembered profile")
+		return p, errors.New("could not read the remembered profile")
 	}
-	var o outcome
-	if o.profile, o.ask, err = a.resolve(p.match, next, want); o.ask || err != nil {
-		return o, err
+	p.parts = slices.Clone(p.parts)
+	for i := range p.parts {
+		t := &p.parts[i]
+		if t.fault != "" {
+			continue
+		}
+		if t.profile, t.asked, err = a.resolve(t.match, next, want); err != nil {
+			return p, err
+		}
 	}
-	o.result, err = a.profiles.Analyze(p.files, o.profile)
-	return o, err
+	if p, err = a.analyze(p); err == nil {
+		_, err = a.inquiry(p)
+	}
+	return p, err
 }
 
-func (a appServer) finish(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, o outcome) {
-	if o.ask {
+// finish saves an import or asks first. A recording is never left out without an answer.
+func (a appServer) finish(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending) {
+	if p.asks() || len(p.faults()) > 0 {
 		a.hold(w, r, v, p)
 		return
 	}
-	a.save(w, r, v, p, o.result, o.profile)
+	a.save(w, r, v, p)
 }
 
 // park keeps an upload in memory until this browser names or unlocks its vehicle.
@@ -198,7 +197,7 @@ func (a appServer) ask(w http.ResponseWriter, r *http.Request) {
 
 func (a appServer) askOwner(w http.ResponseWriter, p pending, msg string, status int) {
 	ui.Render(w, a.page, ui.View{Error: msg,
-		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Minutes: int(reviewTime.Minutes())}}, status)
+		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Count: len(p.parts), Minutes: int(reviewTime.Minutes())}}, status)
 }
 
 // reply answers the question of a parked upload and continues the import.
