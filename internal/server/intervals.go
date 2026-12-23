@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"time"
@@ -72,6 +73,10 @@ func (a appServer) confirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	iv := e.Intervals[n]
+	if stale(r.PostForm, e.Algorithm, iv) {
+		http.Error(w, "The report changed. Reload and confirm again.", http.StatusConflict)
+		return
+	}
 	if err = a.db.Confirm(r.Context(), v, id, store.Bounds{Algorithm: e.Algorithm, From: iv.From, To: iv.To},
 		time.Now()); err != nil {
 		http.Error(w, "Could not save confirmation", 500)
@@ -82,4 +87,11 @@ func (a appServer) confirm(w http.ResponseWriter, r *http.Request) {
 		path += "/latest"
 	}
 	http.Redirect(w, r, path+"?interval="+strconv.Itoa(n), http.StatusSeeOther)
+}
+
+// stale reports whether the confirmed form shows other rules or bounds than the recomputed interval.
+func stale(form url.Values, algorithm string, iv battery.Interval) bool {
+	from, errFrom := strconv.ParseFloat(form.Get("from"), 64)
+	to, errTo := strconv.ParseFloat(form.Get("to"), 64)
+	return errFrom != nil || errTo != nil || form.Get("algorithm") != algorithm || from != iv.From || to != iv.To
 }

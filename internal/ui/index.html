@@ -82,7 +82,8 @@ The ratio uses a fixed 77 kWh reference. It does not establish battery health.{{
 <td>{{if eq $i $.Entry.Selected}}Shown{{else if .Selectable}}<a href="?interval={{$i}}">Select</a>
 {{else if eq .Status "ambiguous"}}<form method="post" action="/reports/{{$.Entry.ID}}/intervals">
 <input type="hidden" name="binding" value="{{$.Binding}}"><input type="hidden" name="interval" value="{{$i}}">
-<input type="hidden" name="latest" value="{{$.Latest}}"><button class="link">Confirm and select</button></form>
+<input type="hidden" name="latest" value="{{$.Latest}}"><input type="hidden" name="algorithm" value="{{$.Entry.Algorithm}}">
+<input type="hidden" name="from" value="{{exact .From}}"><input type="hidden" name="to" value="{{exact .To}}"><button class="link">Confirm and select</button></form>
 {{else}}—{{end}}</td></tr>
 {{end}}</tbody></table></section>
 {{end}}
