@@ -65,8 +65,9 @@ Packtrace rejects the whole archive and saves nothing in these cases:
 - the fields before a file and in the directory of the archive contradict each other, for example the name, the compression, the encryption or the size
 - it has a gap, or data that the directory does not list. This also applies to data in a folder entry or behind the end of a compressed file
 - it contains no recording
+- it says that a part is on another disk, or the 64-bit end record has more data than its defined fields
 
-Streamed archives, the ZIP64 format, extra fields, comments and different program versions are no contradiction.
+These variants are accepted: streamed archives, the ZIP64 format, and a ZIP64 disk count of 0 if the ordinary end record is complete. Packtrace does not compare these fields: comments, extra fields other than the ZIP64 sizes, program versions, times, the compression level, the internal file attributes, and the UTF-8 mark of a name that has only ASCII characters.
 
 To recover, upload the `.brc` files one at a time, or make a new archive that contains only `.brc` files of one vehicle. Split a large archive into smaller ones.
 

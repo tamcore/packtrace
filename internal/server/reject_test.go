@@ -87,8 +87,10 @@ func TestContradictoryArchiveIsRejected(t *testing.T) {
 		"no descriptor": with(func(e *brctest.Entry) {
 			e.Streamed, e.Tail = true, func(uint32, uint64, uint64) string { return "" }
 		}),
-		"other method": with(func(e *brctest.Entry) { e.Local = func(h *brctest.Fields) { h.Method = zip.Store } }),
-		"other flags":  with(func(e *brctest.Entry) { e.Local = func(h *brctest.Fields) { h.Flags = 1 } }),
+		"other disk":    with(func(e *brctest.Entry) { e.Disk = 1 }),
+		"several disks": brctest.WideEnd(brctest.Entries(good, second), false, 2, ""),
+		"other method":  with(func(e *brctest.Entry) { e.Local = func(h *brctest.Fields) { h.Method = zip.Store } }),
+		"other flags":   with(func(e *brctest.Entry) { e.Local = func(h *brctest.Fields) { h.Flags = 1 } }),
 		"recording as folder": with(func(e *brctest.Entry) {
 			e.Name = "canary/"
 			e.Local = func(h *brctest.Fields) { h.Size, h.Sum = 0, 0 }

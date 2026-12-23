@@ -249,7 +249,7 @@ func FuzzUnpack(f *testing.F) {
 	for _, wide := range []bool{true, false} {
 		src := brctest.Entries(streamed("a.brc", brctest.Tail(!wide, wide)), brctest.Entry{Name: folderName})
 		f.Add([]byte(src))
-		f.Add([]byte(wideEnding(src, wide)))
+		f.Add([]byte(brctest.WideEnd(src, wide, 1, "")))
 	}
 	f.Fuzz(func(t *testing.T, in []byte) {
 		a, err := Unpack(string(in))

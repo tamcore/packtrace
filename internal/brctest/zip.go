@@ -77,6 +77,7 @@ type Entry struct {
 	Local, Listed func(*Fields)
 	// Hidden leaves the entry out of the directory.
 	Hidden bool
+	Disk   uint16 // where the entry starts
 }
 
 // Tail returns the fields after streamed data in one of the four usual forms.
@@ -136,12 +137,27 @@ func Entries(entries ...Entry) string {
 			continue
 		}
 		listed := adjusted(h, e.Listed)
-		list = append(list.U32(0x02014b50).u16(20), listed.bytes()...).u16(0, 0, 0).U32(0).U32(at)
+		list = append(list.U32(0x02014b50).u16(20), listed.bytes()...).u16(0, e.Disk, 0).U32(0).U32(at)
 		list = append(list, listed.Name+listed.Extra...)
 		n++
 	}
 	start := uint32(len(out))
 	return string(append(out, list...).U32(0x06054b50).u16(0, 0, n, n).U32(uint32(len(list))).U32(start).u16(0))
+}
+
+// WideEnd adds the 64-bit end records with a disk count and more data in the first one. If refer is set, the ordinary
+// end record states no own numbers.
+func WideEnd(src string, refer bool, disks uint32, more string) string {
+	at := bytes.LastIndex([]byte(src), []byte("PK\x05\x06"))
+	le, old := binary.LittleEndian, []byte(src[at:])
+	count := uint64(le.Uint16(old[8:]))
+	w := Raw(src[:at]).U32(0x06064b50).U64(uint64(44+len(more))).u16(45, 45).U64(0).U64(count).U64(count)
+	w = w.U64(uint64(le.Uint32(old[12:]))).U64(uint64(le.Uint32(old[16:])))
+	w = append(w, more...).U32(0x07064b50).U32(0).U64(uint64(at)).U32(disks)
+	if refer {
+		copy(old[8:], bytes.Repeat([]byte{0xff}, 12))
+	}
+	return string(append(w, old...))
 }
 
 func deflated(f File) string {

@@ -160,35 +160,29 @@ func TestProfileCanMakeRecordingUsable(t *testing.T) {
 }
 
 func TestHeldBatchEndsWithSession(t *testing.T) {
-	_, db := app(t)
-	a := newApp(db, false, battery.Shipped)
-	h := a.routes()
 	src := zipped(native(t).BRC(), atRest(t, 1))
-	for name, end := range map[string]func(c *http.Cookie, id string) int{
-		"cancel": func(c *http.Cookie, id string) int {
+	for name, end := range map[string]func(h http.Handler, db *store.Store, c *http.Cookie, id string) int{
+		"cancel": func(h http.Handler, _ *store.Store, c *http.Cookie, id string) int {
 			check(t, h, answer(c, id, cancelAction, ""), http.StatusSeeOther)
 			return http.StatusGone
 		},
-		"new password": func(*http.Cookie, string) int {
+		"new password": func(h http.Handler, db *store.Store, _ *http.Cookie, _ string) int {
 			enroll(t, h, testVIN, setupCode(t, db, testVIN), password, http.StatusSeeOther)
 			return http.StatusUnauthorized
 		},
 	} {
-		v, _ := store.VehicleFor(testVIN)
-		if hash, err := db.Credential(t.Context(), v); err != nil || hash != "" {
-			if _, err = db.SetPassword(t.Context(), v, hash, "", time.Now()); err != nil {
-				t.Fatal(err)
-			}
-		}
+		_, db := app(t)
+		a := newApp(db, false, battery.Shipped)
+		h := a.routes()
 		c, id, _ := asksBatch(t, h, src)
-		status := end(c, id)
+		status := end(h, db, c, id)
 		if len(a.waiting.items) != 0 {
 			t.Error(name, "kept the batch")
 		}
 		check(t, h, leave(c, id, "", "2"), status)
-	}
-	if len(reports(t, db, testVIN)) != 0 {
-		t.Fatal("saved without an answer")
+		if len(reports(t, db, testVIN)) != 0 {
+			t.Fatal(name, "saved without an answer")
+		}
 	}
 }
 

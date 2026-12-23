@@ -140,6 +140,8 @@ func TestUnpackRejectsContradictions(t *testing.T) {
 	with("archive data", func(e *brctest.Entry) { e.Gap = "PK\x06\x08\x00\x00\x00\x00" })
 	with("junk", func(e *brctest.Entry) { e.Junk = foreign })
 	with("hidden", func(e *brctest.Entry) { e.Hidden = true })
+	with("disk", func(e *brctest.Entry) { e.Disk = 1 })
+	with("disk elsewhere", func(e *brctest.Entry) { e.Disk = math.MaxUint16 })
 	maps.Copy(cases, map[string]brctest.Entry{
 		"stored folder":     {Name: folderName, Junk: foreign},
 		"deflated folder":   {Name: folderName, Method: zip.Deflate, Junk: foreign},
@@ -181,33 +183,21 @@ func TestUnpackRejectsWrongEndRecord(t *testing.T) {
 	}
 }
 
-// wideEnding adds the 64-bit end records. The old record then can refer to them.
-func wideEnding(src string, refer bool) string {
-	at := strings.LastIndex(src, directoryEnd)
-	le, old := binary.LittleEndian, []byte(src[at:])
-	count, size, start := uint64(le.Uint16(old[8:])), uint64(le.Uint32(old[12:])), uint64(le.Uint32(old[16:]))
-	b := le.AppendUint64([]byte(src[:at]+wideEnd), wideEndSize)
-	b = append(b, 45, 0, 45, 0)
-	for _, n := range []uint64{0, count, count, size, start} {
-		b = le.AppendUint64(b, n)
-	}
-	b = le.AppendUint64(append(b, wideLocator+"\x00\x00\x00\x00"...), uint64(at))
-	b = le.AppendUint32(b, 1)
-	if refer {
-		copy(old[8:], strings.Repeat("\xff", 12))
-	}
-	return string(append(b, old...))
-}
-
 func TestUnpackReadsWideEnd(t *testing.T) {
 	src := brctest.Entries(listing("a.brc", 0), listing("b.brc", 1))
 	at := strings.LastIndex(src, directoryEnd)
 	for _, refer := range []bool{true, false} {
-		wide := wideEnding(src, refer)
-		if a, err := Unpack(wide); err != nil || a.Total != 2 {
-			t.Fatal(refer, err)
+		for disks, valid := range map[uint32]bool{0: true, 1: true, 2: false, 256: false, big: false} {
+			valid = valid && (!refer || disks > 0) // the zip package does not find such a record
+			if a, err := Unpack(brctest.WideEnd(src, refer, disks, "")); valid != (err == nil && a.Total == 2) {
+				t.Error(refer, disks, err)
+			}
 		}
-		for i := at + 4; i < strings.LastIndex(wide, directoryEnd)-4; i++ {
+		if _, err := Unpack(brctest.WideEnd(src, refer, 1, foreign)); err == nil {
+			t.Error("accepted unlisted data in the end record")
+		}
+		wide := brctest.WideEnd(src, refer, 1, "")
+		for i := at; i < strings.LastIndex(wide, directoryEnd); i++ {
 			if i >= at+12 && i < at+16 {
 				continue // versions
 			}

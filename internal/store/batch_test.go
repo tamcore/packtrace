@@ -36,20 +36,11 @@ func trips(t *testing.T, minutes ...int) []Upload {
 	return out
 }
 
-func unlocked(t *testing.T, db *Store, v Vehicle) string {
-	t.Helper()
-	token, err := db.Unlock(t.Context(), v, "", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
-}
-
 func TestImportBatch(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, b := vehicles(t)
-	token := unlocked(t, db, a)
+	token := session(t, db, a)
 	batch := trips(t, 0, 1, 2)
 	first, err := db.Import(ctx, token, a, time.Now(), batch[:1])
 	if err != nil {
@@ -83,7 +74,7 @@ func TestDeletionKeepsRestOfBatch(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, b := vehicles(t)
 	other := seed(t, db, b, time.Now())
-	all, err := db.Import(ctx, unlocked(t, db, a), a, time.Now(), trips(t, 0, 1, 2))
+	all, err := db.Import(ctx, session(t, db, a), a, time.Now(), trips(t, 0, 1, 2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +92,7 @@ func TestImportBatchIsAtomic(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
-	token := unlocked(t, db, a)
+	token := session(t, db, a)
 	batch := trips(t, 0, 1)
 	broken := append(slices.Clone(batch), Upload{Profile: batch[0].Profile})
 	for name, call := range map[string]func() ([]Saved, error){
@@ -121,7 +112,7 @@ func TestBatchBackupAndRestore(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	batch := trips(t, 0, 1)
-	saved, err := db.Import(t.Context(), unlocked(t, db, a), a, time.Now(), batch)
+	saved, err := db.Import(t.Context(), session(t, db, a), a, time.Now(), batch)
 	if err != nil {
 		t.Fatal(err)
 	}

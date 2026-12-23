@@ -25,6 +25,15 @@ var webWrites = map[string]func(*testing.T, http.Handler, *store.Store) *http.Re
 	"POST /reports": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
 		return upload(t, login(t, h, testVIN), fixture(t, startFile))
 	},
+	"POST /reports#archive": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		return upload(t, login(t, h, testVIN), zipped(threeTrips(t)...))
+	},
+	"POST /import#archive": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		check(t, h, upload(t, c, zipped(append(threeTrips(t), atRest(t, 9))...)), 303)
+		id := importID.FindStringSubmatch(page(t, h, c, reviewPath))
+		return leave(c, id[1], "", "4")
+	},
 	"POST /import": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
 		c := login(t, h, testVIN)
 		check(t, h, uploadAs(t, c, askFirst, fixture(t, startFile)), 303)

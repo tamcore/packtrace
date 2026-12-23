@@ -54,7 +54,8 @@ func webWrites(t *testing.T, db *Store, v Vehicle, now time.Time, report, entry,
 	r, raw := snapshot(t)
 	return map[string]func(string) error{
 		"Import": func(token string) error {
-			_, err := db.Import(ctx, token, v, now, r, assumed(t), raw, "")
+			batch := append(trips(t, 0, 1), Upload{Report: r, Profile: assumed(t), Raw: raw})
+			_, err := db.Import(ctx, token, v, now, batch)
 			return err
 		},
 		"Rename":  func(token string) error { return db.Rename(ctx, token, v, now, report, tripName) },

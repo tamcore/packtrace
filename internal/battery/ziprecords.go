@@ -139,10 +139,11 @@ func (c *cursor) directory(z *zip.Reader) bool {
 		mark := c.take(len(directoryHeader))
 		c.take(24) // compared with every entry
 		names, extras, comments := int(c.u16()), int(c.u16()), int(c.u16())
-		c.take(12)
+		disk := c.u16()
+		c.take(10) // attributes and place, which the zip package uses
 		name := c.take(names)
 		c.take(extras + comments)
-		if c.err != nil || mark != directoryHeader || name != f.Name {
+		if c.err != nil || mark != directoryHeader || disk != 0 || name != f.Name {
 			return false
 		}
 	}
@@ -158,18 +159,14 @@ func (c *cursor) wideEnd(start, size, count uint64) bool {
 	at := uint64(c.pos)
 	c.take(len(wideEnd))
 	length := c.u64()
-	if length < wideEndSize || length > uint64(len(c.src)-c.pos) {
-		return false
-	}
-	record := cursor{src: c.take(int(length))}
-	record.take(4) // versions
-	disks := record.u64()
-	here, all, bytes, offset := record.u64(), record.u64(), record.u64(), record.u64()
+	c.take(4) // versions
+	disks := c.u64()
+	here, all, bytes, offset := c.u64(), c.u64(), c.u64(), c.u64()
 	mark := c.take(len(wideLocator))
-	disk, end := c.u32(), c.u64()
-	c.take(4) // number of disks, which some programs write as 0
-	return c.err == nil && mark == wideLocator && disk == 0 && end == at && disks == 0 && here == count &&
-		all == count && bytes == size && offset == start
+	disk, end, total := c.u32(), c.u64(), c.u32()
+	// Some programs write 0 as the total number of disks.
+	return c.err == nil && length == wideEndSize && mark == wideLocator && disk == 0 && end == at && total <= 1 &&
+		disks == 0 && here == count && all == count && bytes == size && offset == start
 }
 
 func (c *cursor) end(start, size, count uint64, wide bool) bool {
