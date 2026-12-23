@@ -4,7 +4,7 @@ Run one replica with a dedicated writable local volume. The process opens `packt
 
 Stop the process before copying the whole data directory, including any WAL files. Restore with the process stopped and restrict access to the operating system user. The app declines newer schema versions. Avoid network filesystems for SQLite. Health endpoints are `/healthz` and `/readyz`. Preserve the original Host through proxies. Serve HTTPS and set the Secure attribute on the session cookie at the TLS terminator.
 
-The server writes JSON logs to stdout: one `request` line per request with method, route pattern, status, bytes and duration. Raw paths, queries, bodies, file names and tokens are never logged. `POST /open` adds the entered `vin`, and requests within a session add `vehicle`, the first 12 hex characters of the vehicle digest. Health probes are not logged. Treat logs as personal data.
+The server writes JSON logs to stdout: one `request` line per request with method, route pattern, status, bytes, duration, protocol, request content length and the client IP from the connection. The headers `X-Forwarded-For`, `X-Real-IP`, `Host`, `User-Agent` and `Referer` are logged raw when present and omitted when empty; browsers usually send no `Referer` because the app sets `Referrer-Policy: no-referrer`. Raw paths, queries, bodies, cookies, file names and tokens are never logged. `POST /open` adds the entered `vin`, and requests within a session add `vehicle`, the first 12 hex characters of the vehicle digest. Health probes are not logged. Client IPs, user agents and VINs are personal data, so treat logs as personal data.
 
 To build a local Linux image on amd64 or arm64 with Docker BuildKit, run from the project root.
 

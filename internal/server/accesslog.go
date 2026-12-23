@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 )
@@ -48,16 +49,39 @@ func AccessLog(log *slog.Logger, next http.Handler) http.Handler {
 		if route == "" {
 			route = "unmatched"
 		}
-		all := make([]slog.Attr, 0, 5+len(*attrs))
+		all := make([]slog.Attr, 0, 13+len(*attrs))
 		all = append(all,
 			slog.String("method", r.Method),
 			slog.String("route", route),
 			slog.Int("status", rec.status),
 			slog.Int("bytes", rec.bytes),
 			slog.Int64("duration_ms", time.Since(start).Milliseconds()),
+			slog.String("proto", r.Proto),
+			slog.Int64("content_length", r.ContentLength),
 		)
+		all = appendClient(all, r)
 		log.LogAttrs(r.Context(), slog.LevelInfo, "request", append(all, *attrs...)...)
 	})
+}
+
+func appendClient(attrs []slog.Attr, r *http.Request) []slog.Attr {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = r.RemoteAddr
+	}
+	for _, kv := range [...][2]string{
+		{"remote_ip", ip},
+		{"x_forwarded_for", r.Header.Get("X-Forwarded-For")},
+		{"x_real_ip", r.Header.Get("X-Real-IP")},
+		{"host", r.Host},
+		{"user_agent", r.UserAgent()},
+		{"referer", r.Referer()},
+	} {
+		if kv[1] != "" {
+			attrs = append(attrs, slog.String(kv[0], kv[1]))
+		}
+	}
+	return attrs
 }
 
 func annotate(r *http.Request, attrs ...slog.Attr) {
