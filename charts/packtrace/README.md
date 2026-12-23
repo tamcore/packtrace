@@ -45,6 +45,7 @@ ingress:
     nginx.ingress.kubernetes.io/auth-url: "https://auth.example.test/oauth2/auth"
     nginx.ingress.kubernetes.io/auth-signin: "https://auth.example.test/oauth2/start?rd=$scheme://$host$escaped_request_uri"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 17m
   hosts:
     - host: packtrace.example.test
       paths:
@@ -77,6 +78,8 @@ httpRoute:
 ```
 
 The Gateway listener must allow routes from the release namespace. If it attaches only the HTTPS listener, plain HTTP never reaches the app.
+
+Allow request bodies of at least 17 MiB. Packtrace accepts uploads up to 16 MiB, but ingress-nginx and NGINX Gateway Fabric stop at 1 MiB by default and answer 413 before the request reaches the app. Use the `proxy-body-size` annotation above, or `body.maxSize` in a `ClientSettingsPolicy` for NGINX Gateway Fabric.
 
 Keep the original Host header. ingress-nginx does this by default. Behind TLS at the ingress or gateway, set `secureCookies: true` so that the browser sends the session cookie over HTTPS only.
 
