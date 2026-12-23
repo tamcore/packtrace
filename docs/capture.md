@@ -7,7 +7,7 @@
 
 ## Supported data
 
-UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. A long-form CSV starts with `SECONDS;PID;VALUE;UNITS`, with optional extra columns. Comma delimiters and decimal commas in unambiguous fields work too. Use elapsed seconds in nondecreasing order. The three key signals must be sampled together near each endpoint. Combined request limit is 16 MiB including multipart overhead.
+UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. A long-form CSV starts with `SECONDS;PID;VALUE;UNITS`, with optional extra columns. Comma delimiters and decimal commas in unambiguous fields work too. Use elapsed seconds in nondecreasing order. An epoch forms each time all three key signals have a new sample. Signals more than 30 s apart make the interval ambiguous. Combined request limit is 16 MiB including multipart overhead.
 
 | Channel | Unit | Expected behavior |
 | --- | --- | --- |
@@ -15,4 +15,12 @@ UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. A 
 | `[8C.BMS] Total accumulated discharge (kWh)` | kWh | Nonpositive, becomes more negative |
 | `[8C.BMS] Total accumulated charge (kWh)` | kWh | Nonnegative, increases with regeneration or charging |
 
-Use a single uninterrupted session. Counter reversals, conflicting SoC and pronounced changes of direction can block a report. A pair of snapshots cannot prove there was no intervening charge. Inspect warnings and repeat under comparable conditions. Missing data stays missing. The example CSV is synthetic, and support for other Car Scanner versions and localized labels is unverified.
+One recording can hold several sessions, for example a drive, a DC stop and a return drive. Packtrace splits it into intervals and never treats a mixed interval as one capacity measurement:
+
+- **External charging** is net input while the odometer stands still. **Regeneration** is input while the odometer advanced within the last 120 s. Without an odometer channel the counters set the direction and the interval says so. The Enyaq profile has no verified charging-state channel, so Packtrace does not read one.
+- A charge must raise displayed charge by at least 3 percentage points. Shorter input joins the surrounding drive. More than 1 kWh of such input without motion makes the drive ambiguous.
+- A counter reset or reversal and more than 10 minutes without samples while parked split the recording. A stationary stretch of 10 minutes or longer becomes its own interval. Shorter stops join a neighbour.
+- Each interval passes the same charge, energy and projection checks as a single session. A failed interval stays listed as excluded with its reason. The counter and charge changes of all intervals add up exactly to those of the whole recording.
+- Conflicting samples with one timestamp, sparse key signals or a rebound of more than 3 points against the energy flow make an interval ambiguous. Identical duplicates are ignored.
+
+The report opens on the accepted interval with the largest change in displayed charge. Select another interval in the table. An ambiguous interval needs **Confirm and select** first. The confirmation is stored with the interval boundaries and the algorithm version, so it applies again after recalculation only if the boundaries are unchanged. The original analysis is never modified. Coverage is the share of an interval within 60 s of a key sample. A pair of snapshots cannot prove there was no intervening charge. Inspect warnings and repeat under comparable conditions. Missing data stays missing. The example CSV is synthetic, and support for other Car Scanner versions and localized labels is unverified.
