@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 
@@ -21,6 +22,9 @@ var markup string
 
 //go:embed review.html
 var review string
+
+//go:embed tests.html
+var tests string
 
 //go:embed app.css
 var stylesheet string
@@ -42,6 +46,25 @@ type Review struct {
 	battery.Match
 }
 
+// TestPage shows, edits or deletes one independent test. Form holds the text of every field as entered.
+type TestPage struct {
+	store.TestEntry
+	Mode     string
+	Form     url.Values
+	Compared []Comparison
+	// Reasons says why the other reports are not compared.
+	Reasons []string
+}
+
+const (
+	TestShow   = "show"
+	TestForm   = "form"
+	TestDelete = "delete"
+)
+
+// Comparison is one report beside an independent test.
+type Comparison struct{ ID, Label, Text string }
+
 type View struct {
 	Entry                  *store.Entry
 	History                []store.Entry
@@ -54,6 +77,8 @@ type View struct {
 	// Waits marks an upload that still needs a decision.
 	Waits    bool
 	Variants []battery.Variant
+	Test     *TestPage
+	Tests    []store.TestEntry
 }
 
 // Lost reports that the remembered profile cannot read the upload under review.
@@ -66,10 +91,16 @@ func (v View) Lost() bool {
 func shade(n int) string { return fmt.Sprintf("s%d", n+battery.MaxShade) }
 
 func New() *template.Template {
+	ownMethod, ownWindow := battery.OwnMethod()
 	funcs := template.FuncMap{"shade": shade, "mv": func(v float64) float64 { return v * 1000 },
+		"entered":   func() string { return battery.EnteredLabel },
+		"ownMethod": func() string { return ownMethod }, "ownWindow": func() string { return ownWindow },
+		"kinds": func() []battery.CapacityKind {
+			return []battery.CapacityKind{battery.Gross, battery.Net, battery.Usable}
+		},
 		"version": func() string { return version.Version },
 		"exact":   func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
-	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review))
+	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

@@ -101,3 +101,26 @@ func (s *Store) change(ctx context.Context, v Vehicle, now time.Time, guard stmt
 	}
 	return token, tx.Commit()
 }
+
+// inSession runs write only while token is a live session of v, checked in the same transaction. A password change or
+// a closed vehicle ends the session, so a request authorized before it is refused with ErrDenied.
+func (s *Store) inSession(ctx context.Context, token string, v Vehicle, now time.Time,
+	write func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var live bool
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE digest=? AND vehicle=? AND expires>?)",
+		digest(token), v.Key, now.Unix()).Scan(&live); err != nil {
+		return err
+	}
+	if !live {
+		return ErrDenied
+	}
+	if err = write(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

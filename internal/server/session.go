@@ -109,12 +109,16 @@ func (a appServer) close(w http.ResponseWriter, r *http.Request) {
 
 // bound checks the session, size and binding of a small form.
 func (a appServer) bound(w http.ResponseWriter, r *http.Request) (store.Vehicle, bool) {
+	return a.boundWithin(w, r, 1024)
+}
+
+func (a appServer) boundWithin(w http.ResponseWriter, r *http.Request, size int64) (store.Vehicle, bool) {
 	v, ok := a.vehicle(r)
 	if !ok {
 		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
 		return v, false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	r.Body = http.MaxBytesReader(w, r.Body, size)
 	if r.ParseForm() != nil {
 		http.Error(w, "Invalid request", 400)
 		return v, false

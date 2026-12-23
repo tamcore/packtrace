@@ -13,7 +13,7 @@ import (
 	"github.com/tamcore/packtrace/internal/store"
 )
 
-const vinA, vinB, gps = "TESTSAMESFX0A7K9W", "TESTSAMESFX0B7K9W", "48.137154"
+const vinA, vinB, gps, provider = "TESTSAMESFX0A7K9W", "TESTSAMESFX0B7K9W", "48.137154", "Example Battery Test"
 
 func seedData(t *testing.T, dir string) (string, string) {
 	t.Helper()
@@ -36,6 +36,7 @@ func seedData(t *testing.T, dir string) (string, string) {
 	}
 	defer func() { _ = db.Close() }()
 	ids := make([]string, 0, 2)
+	workshop := battery.IndependentTest{Date: "2026-05-01", Provider: provider}
 	for _, vin := range []string{vinA, vinB} {
 		v, _ := store.VehicleFor(vin)
 		id, err := db.Save(t.Context(), v, time.Now().Add(-48*time.Hour), r, p, []string{input}, "")
@@ -43,6 +44,13 @@ func seedData(t *testing.T, dir string) (string, string) {
 			t.Fatal(err)
 		}
 		if err = db.Remember(t.Context(), v, p.Variant, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		token, err := db.Unlock(t.Context(), v, "", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.AddTest(t.Context(), token, v, time.Now(), workshop); err != nil {
 			t.Fatal(err)
 		}
 		ids = append(ids, id)
@@ -83,10 +91,14 @@ func TestOperatorCommands(t *testing.T) {
 		{"delete --vin {b} --scope preference --yes", 0, "Forgot"},
 		{"delete --vin {b} --scope preference --yes", 1, "no remembered profile"},
 		{"delete --vin {a}", 0, idA},
+		{"delete --vin {a}", 0, "Entered battery tests: 1"},
+		{"delete --vin {b} --scope tests", 0, "Dry run: would delete 1 entered battery tests"},
+		{"delete --vin {b} --scope tests --yes", 0, "Deleted 1 entered battery tests"},
+		{"delete --vin {b} --scope tests --yes", 1, "no entered battery tests"},
 		{"delete --vin {a} --report {idb} --yes", 1, "not found"},
 		{"delete --vin {a} --report {ida} --scope sources", 0, "Dry run"},
 		{"retention --older-than 1d", 0, "Dry run: 2 reports"},
-		{"backup --out {file}", 0, "verified"},
+		{"backup --out {file}", 0, "verified: schema 9, 2 reports, 1 entered battery tests"},
 		{"backup --out {file}", 1, "failed"},
 		{"restore --from {file}", 0, "Dry run"},
 		{"delete --vin {a} --report {ida} --scope sources --yes", 0, "Removed"},
@@ -109,7 +121,7 @@ func TestOperatorCommands(t *testing.T) {
 	if inputsKept(t, dir, vinA, idA) {
 		t.Fatal("retention kept inputs")
 	}
-	for _, secret := range []string{vinA, vinB, gps, "Latitude", "7K9W"} {
+	for _, secret := range []string{vinA, vinB, gps, provider, "Latitude", "7K9W"} {
 		if strings.Contains(log.String(), secret) {
 			t.Errorf("operator output contains %q", secret)
 		}
@@ -120,6 +132,7 @@ func TestOperatorUsage(t *testing.T) {
 	dir := t.TempDir()
 	for _, line := range []string{"stats x", "retention", "retention --older-than soon", "retention --older-than -1d",
 		"backup", "restore", "delete", "delete --vin bad", "delete --scope preference --report x --vin " + vinA,
+		"delete --scope tests --report x --vin " + vinA,
 		"delete --vin " + vinA + " --report x --scope all",
 		"retention --bogus"} {
 		args := strings.Fields(line)

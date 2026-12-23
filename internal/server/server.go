@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,6 +60,7 @@ func (a appServer) routes() http.Handler {
 	m.HandleFunc("POST /enroll", a.enroll)
 	m.HandleFunc("POST /password", a.password)
 	m.HandleFunc("POST /profile", a.prefer)
+	a.testRoutes(m)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	m.HandleFunc("GET /readyz", a.ready)
 	handler := http.NewCrossOriginProtection().Handler(m)
@@ -97,9 +99,16 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 		http.Error(w, "History unavailable", 500)
 		return
 	}
+	tests, err := a.db.Tests(r.Context(), v)
+	if err != nil {
+		http.Error(w, "History unavailable", 500)
+		return
+	}
+	slices.Reverse(tests)
 	_, waits := a.waiting.get(binding(r))
 	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list, Error: msg,
-		Protected: hash != "", Next: next, Waits: waits, Variants: a.profiles.Current().Variants}, status)
+		Protected: hash != "", Next: next, Waits: waits, Variants: a.profiles.Current().Variants,
+		Tests: tests}, status)
 }
 
 const limit = 16 << 20

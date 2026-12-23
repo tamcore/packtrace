@@ -1,0 +1,81 @@
+{{define "tests"}}
+<h2 class="next">Independent battery tests <em>{{len .Tests}}</em></h2>
+<p class="hint">Results of a workshop or test provider that you enter by hand. They are never part of a report.</p>
+{{range .Tests}}
+<a class="row" href="/tests/{{.ID}}">
+<div><b>{{.Provider}}</b><p>Test of {{.Day}}{{with .Odometer}} · {{.}} km{{end}} · {{entered}}</p></div>
+<b>{{with .Health}}{{.}}% entered{{else}}View{{end}} →</b></a>
+{{end}}
+<p><a href="/tests/new">Enter a battery test</a></p>
+{{end}}
+
+{{define "test"}}
+<a href="/">← Vehicle history</a>
+<section class="review">
+{{if eq .Test.Mode "form"}}{{template "test-form" .}}
+{{else if eq .Test.Mode "delete"}}
+<h1>Delete this entry?</h1>
+<p>The test of {{.Test.Day}} by {{.Test.Provider}} is removed from this vehicle. You cannot undo this. Reports stay unchanged.</p>
+<form class="card" action="/tests/{{.Test.ID}}/delete" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}"><input type="hidden" name="revision" value="{{.Test.Revision}}">
+<button>Delete entry</button>
+<a href="/tests/{{.Test.ID}}">Keep entry</a>
+</form>
+{{else}}{{with .Test}}
+<h1>Independent battery test</h1>
+<p><b class="tag">{{entered}}</b></p>
+{{with .Notices}}<aside><b>The entered values contradict each other</b><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
+<p>Compare them with the certificate. Packtrace changed nothing.</p></aside>{{end}}
+<section class="card limits"><h2>Values as entered</h2>
+<dl>{{range .Details}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}</dl>
+{{with .Capacities}}<table><thead><tr><th scope="col">Capacity</th><th scope="col">At the test</th><th scope="col">When new</th></tr></thead>
+<tbody>{{range .}}<tr><th scope="row">{{.Kind}}</th><td>{{.Current}}</td><td>{{.New}}</td></tr>{{end}}</tbody></table>
+{{else}}<p class="hint">No capacity was entered.</p>{{end}}
+</section>
+<section class="card"><h2>Compared with Packtrace</h2>
+{{range .Compared}}<h3><a href="/reports/{{.ID}}">{{.Label}}</a></h3><p>{{.Text}}</p>
+{{else}}<p><b>No comparison.</b> {{if .Reasons}}No report describes the same quantity as this entry.{{else}}There is no report to compare with yet.{{end}}</p>{{end}}
+{{with .Reasons}}<h3>Not compared</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+<p class="hint">Packtrace calculates no state of health and compares no percentage. A state of health that the vehicle reports is a separate value.</p>
+</section>
+<p class="actions"><a href="/tests/{{.ID}}/edit">Edit entry</a> <a href="/tests/{{.ID}}/delete">Delete entry</a></p>
+{{end}}{{end}}
+</section>
+{{end}}
+
+{{define "test-form"}}
+{{$f := .Test.Form}}
+<h1>{{if .Test.ID}}Edit battery test{{else}}Enter a battery test{{end}}</h1>
+<p>Copy the values from the certificate of a workshop or test provider. Leave a field empty if the certificate does not state it. They stay marked: {{entered}}.</p>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+<form class="card" action="/tests{{with .Test.ID}}/{{.}}{{end}}" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+{{if .Test.ID}}<input type="hidden" name="revision" value="{{.Test.Revision}}">{{end}}
+<label for="date">Test date</label>
+<input id="date" name="date" type="date" required min="2000-01-01" value="{{$f.Get "date"}}">
+<label for="provider">Provider</label>
+<input id="provider" name="provider" required maxlength="80" autocomplete="off" value="{{$f.Get "provider"}}">
+<label for="odometer">Odometer <em>km, optional</em></label>
+<input id="odometer" name="odometer" type="number" min="0" max="2000000" step="1" value="{{$f.Get "odometer"}}">
+<label for="method">Method <em>optional</em></label>
+<input id="method" name="method" maxlength="160" autocomplete="off" list="methods" aria-describedby="method-hint" value="{{$f.Get "method"}}">
+<datalist id="methods"><option value="{{ownMethod}}"></option></datalist>
+<label for="window">Charge window <em>optional</em></label>
+<input id="window" name="window" maxlength="80" autocomplete="off" list="windows" aria-describedby="method-hint" value="{{$f.Get "window"}}">
+<datalist id="windows"><option value="{{ownWindow}}"></option></datalist>
+<p class="hint" id="method-hint">Packtrace compares capacities only if both fields have the same text as its own projection: “{{ownMethod}}” and “{{ownWindow}}”. Enter these only if the certificate describes that method.</p>
+<label for="health">State of health <em>%, optional</em></label>
+<input id="health" name="health" type="number" min="1" max="120" step="any" aria-describedby="health-hint" value="{{$f.Get "health"}}">
+<p class="hint" id="health-hint">Enter the percentage of the certificate. If the vehicle reported it, say so under Method.</p>
+<fieldset class="capacities"><legend>Capacities <em>kWh, optional</em></legend>
+<p class="hint">Gross includes net, and net includes usable. If the certificate does not name the kind, leave the capacity out.</p>
+{{range kinds}}<div class="pair">
+<div><label for="{{.}}-current">{{.}} at the test</label>
+<input id="{{.}}-current" name="{{.}}_current" type="number" min="0.1" max="1000" step="any" value="{{$f.Get (print . "_current")}}"></div>
+<div><label for="{{.}}-new">{{.}} when new</label>
+<input id="{{.}}-new" name="{{.}}_new" type="number" min="0.1" max="1000" step="any" value="{{$f.Get (print . "_new")}}"></div>
+</div>{{end}}
+</fieldset>
+<button>Save entry <span>→</span></button>
+</form>
+{{end}}

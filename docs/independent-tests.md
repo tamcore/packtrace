@@ -1,0 +1,50 @@
+# Independent battery tests
+
+If a workshop or a test provider tested the battery, you can record the result beside the reports of the vehicle. Packtrace marks each entry **Entered by the user, not checked by Packtrace**. An entry is never a result of Packtrace, and never a new-pack reference for this or another vehicle.
+
+## Enter, edit and delete
+
+Select **Enter a battery test** on the history page. Only the date and the provider are required. Leave a field empty if the certificate does not state the value. The entry then shows **Not stated**, never zero.
+
+| Field | Accepted values |
+| --- | --- |
+| Test date | From 2000-01-01, not in the future |
+| Provider | 1 to 80 characters |
+| Method, charge window | Up to 160 and 80 characters |
+| Odometer | 0 to 2,000,000 km, whole number |
+| State of health | 1 to 120 % |
+| Gross, net and usable capacity, at the test and when new | 0.1 to 1000 kWh |
+
+- Texts can contain only printable characters. Packtrace shows a web address as plain text, not as a link. You cannot upload a certificate.
+- Numbers have at most 4 digits before and 3 digits after the decimal point.
+- The test date is the calendar day at the place of the test and has no time zone. Packtrace does not know your time zone. It accepts each day that has started somewhere on earth (UTC+14). A date can therefore be up to one day ahead of your local date.
+- If an entry changed after you opened its form, for example in another tab, Packtrace rejects the older form and changes nothing.
+- **Delete entry** opens a page that asks for confirmation. You cannot undo a deletion. All steps work without JavaScript.
+
+## Contradictory values
+
+Packtrace keeps the entry as entered and shows a notice in these cases:
+
+- The capacities of one kind, at the test and when new, do not fit the entered state of health. The tolerance is 1 percentage point, because certificates round their values. The provider can use another basis for the percentage.
+- A gross capacity is below the net or usable capacity, or a net capacity is below the usable capacity.
+
+Packtrace never corrects a value and never calculates a state of health from the entry.
+
+## Comparison with reports
+
+The page of an entry compares it with the capacity estimate that each original report shows. A comparison needs the same capacity kind, method and charge window on both sides. It names the difference in energy, in days and in kilometers, and says that no uncertainty is known. Differences keep the decimals of both values. The page calls two values equal only if they are identical. It gives no percentage.
+
+- A report with a full-pack projection estimates **usable** capacity. Its method is `linear projection of the pack counters` and its window is `displayed 0 to 100%`. The entry needs a usable capacity at the test and exactly these two texts. The form suggests them. Use them only if the certificate describes that method.
+- A gateway maximum is never compared, because [what it covers is undocumented](analysis.md#reference-and-channel-limits).
+- The date of a report is its [capture time](analysis.md#test-conditions), never the import time. The capture time has no known time zone, so the number of days can be wrong by one. If the capture time or an odometer reading is missing, the page says that the difference is unknown.
+
+Most entries have no comparison. The page then gives the reason for each group of reports. Test providers use other methods, and an equal label such as "usable" does not make two values comparable.
+
+Packtrace does not compare the state of health. If the vehicle itself reported the percentage on the certificate, say so under **Method**.
+
+## Access, storage and privacy
+
+- An entry belongs to the full VIN. The rules for session, [password](passwords.md) and form binding are the same as for reports. Each save and deletion checks again that the session is still open. If you close the vehicle or change the password while a form is on its way, Packtrace changes nothing. Without a password, anyone with the VIN and access to the server can add, change and delete entries.
+- Entries do not appear in reports and PDFs. The [sanitized PDF](operations.md#sanitized-pdf) therefore cannot contain the provider, date or odometer of a test.
+- The access log records the path with the random entry ID, but no entered values.
+- Entries are stored in the table `independent_tests` (schema version 9). The upgrade adds the table and changes no other data. Backup and restore include it. Retention keeps the entries. See [Operator data lifecycle](operations.md).

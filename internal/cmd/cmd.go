@@ -22,7 +22,7 @@ import (
 const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies]" +
 	" | setup-code --vin VIN [--data DIR] | version\n" +
 	"operator: stats | retention --older-than AGE [--yes] | backup --out FILE | restore --from FILE [--yes]" +
-	" | delete --vin VIN [--report ID [--scope report|sources] [--yes] | --scope preference [--yes]]"
+	" | delete --vin VIN [--report ID [--scope report|sources] [--yes] | --scope preference|tests [--yes]]"
 
 func Run(args []string) int {
 	switch {

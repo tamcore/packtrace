@@ -2,7 +2,7 @@
 
 Runs one Packtrace pod with a read-only root filesystem and a persistent SQLite volume.
 
-**VIN lookup is no access control.** Anyone who can reach the service and knows a VIN can read that vehicle's reports and add new ones. The chart creates a ClusterIP Service only. Ingress and the Gateway API HTTPRoute are disabled by default. Expose the app only behind an endpoint that authenticates every request and terminates TLS.
+**VIN lookup is no access control.** Anyone who can reach the service and knows a VIN can read that vehicle's reports, add new ones, and change or delete entered battery tests. The chart creates a ClusterIP Service only. Ingress and the Gateway API HTTPRoute are disabled by default. Expose the app only behind an endpoint that authenticates every request and terminates TLS.
 
 ## Install
 
