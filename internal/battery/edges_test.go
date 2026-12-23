@@ -57,7 +57,7 @@ func TestGapWithoutOdometer(t *testing.T) {
 	r := analyzeShape(t, epochs([]float64{0, 80, 2000, -3000}, []float64{60, 75, 2000, -3004},
 		[]float64{120, 70, 2000, -3008}, []float64{2000, 69, 2000, -3008.5}, []float64{2060, 64, 2000, -3012.5},
 		[]float64{2120, 59, 2000, -3016.5}))
-	want := []want{{kindDischarge, Accepted}, {"Gap", Excluded}, {kindDischarge, Accepted}}
+	want := []want{{kindDischarge, Accepted}, {kindGap, Excluded}, {kindDischarge, Accepted}}
 	if got := shape(r); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("%v", got)
 	}

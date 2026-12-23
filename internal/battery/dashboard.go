@@ -18,8 +18,14 @@ type Manual struct {
 	Kind, Projected, Reason string
 }
 
-// unresolved measures counters for a pair whose charge channels disagree. It picks no charge channel.
+// unresolved measures counters for a pair whose charge channels disagree. It picks no charge channel. The counters
+// of an unknown vehicle still need a displayed charge that moves with them, as in interval.
 func unresolved(a, b readings) (Report, error) {
+	if a.unknown {
+		if _, err := interval(a, b); err != nil {
+			return Report{}, err
+		}
+	}
 	if err := ordered(a, b, ChargedEnergy, DischargedEnergy); err != nil {
 		return Report{}, err
 	}

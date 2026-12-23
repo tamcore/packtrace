@@ -202,6 +202,25 @@ func TestUnknownVehicleWithPairOrRecording(t *testing.T) {
 	check(t, h, confirmForm(c, path+"/dashboard", url.Values{"start": {"100"}}), 400)
 }
 
+// Newer rules can withdraw the energy that stored dashboard readings belong to. The readings then apply to nothing.
+func TestDashboardReadingsWithoutEnergy(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	bad := strings.Replace(fixture(t, "end.txt"), "Total accumulated charge", "Other", 1)
+	path := check(t, h, uploadAs(t, c, "unknown", fixture(t, startFile), bad), 303).Header().Get("Location")
+	e, _ := entry(t, db, path)
+	v, _ := store.VehicleFor(testVIN)
+	d := battery.Dashboard{Start: 100, End: 12}
+	if err := db.SetDashboard(t.Context(), v, e.ID, store.Bounds{}, d, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{path, path + "/latest"} {
+		if body := page(t, h, c, p); !strings.Contains(body, "Not measured") || strings.Contains(body, "12.0%") {
+			t.Errorf("%s applies readings without energy", p)
+		}
+	}
+}
+
 func TestOlderReportKeepsItsValues(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)

@@ -15,7 +15,7 @@ import (
 // prepare applies the interval selection and any stored dashboard readings of that selection.
 func (a appServer) prepare(r *http.Request, v store.Vehicle, e store.Entry, q string) (store.Entry, error) {
 	e, err := a.choose(r, v, e, q)
-	if err != nil || e.Start == nil {
+	if err != nil || e.Start == nil || e.Energy == "" {
 		return e, err
 	}
 	d, err := a.db.Dashboard(r.Context(), v, e.ID, selection(e))

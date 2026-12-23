@@ -1,6 +1,7 @@
 package report
 
 import (
+	"fmt"
 	"html"
 	"net/http/httptest"
 	"os"
@@ -168,6 +169,52 @@ func TestUnknownVehicleClaimsNothing(t *testing.T) {
 		}
 		if form := strings.Contains(htmlOf(e), `name="start" type="number"`); form != (e.Energy != "") {
 			t.Errorf("%s: dashboard form shown: %v", name, form)
+		}
+	}
+}
+
+// conflicting has a net discharge of 8 kWh. The BMS charge contradicts the displayed charge at the end.
+func conflicting(t *testing.T, from, to string) store.Entry {
+	t.Helper()
+	const in, out = "[8C.BMS] Total accumulated charge (kWh): ", "[8C.BMS] Total accumulated discharge (kWh): "
+	return unidentified(t, from+"\n"+in+"100 kWh\n"+out+"-100 kWh",
+		to+"\n[8C.BMS] State of charge BMS: 80 %\n"+in+"101 kWh\n"+out+"-109 kWh")
+}
+
+// rising is a recording with a discharge of 10 kWh while the displayed charge rises.
+func rising(t *testing.T) store.Entry {
+	t.Helper()
+	var b strings.Builder
+	b.WriteString("SECONDS;PID;VALUE;UNITS\n")
+	for i := range 11 {
+		fmt.Fprintf(&b, "%d;[8C.BMS] State of charge Display;%d;%%\n%[1]d;[8C.BMS] State of charge BMS;95;%%\n"+
+			"%[1]d;[8C.BMS] Total accumulated charge (kWh);100;kWh\n"+
+			"%[1]d;[8C.BMS] Total accumulated discharge (kWh);%[3]d;kWh\n", i*60, 60+2*i, -100-i)
+	}
+	return unidentified(t, b.String())
+}
+
+func TestContradictoryChargeShowsNoEnergyOfUnknownVehicle(t *testing.T) {
+	const shown = "[8C.BMS] State of charge Display: "
+	for name, e := range map[string]store.Entry{
+		"reversed": conflicting(t, shown+"40 %", shown+"60 %"), "missing": conflicting(t, "", shown+"60 %"),
+		"rising": rising(t),
+	} {
+		for format, text := range formats(t, e) {
+			if !strings.Contains(text, squeeze("Not measured. ")) {
+				t.Errorf("%s: %s gives no reason", name, format)
+			}
+			for _, bad := range []string{"8.00 kWh", "<td>10.00", "<strong>10.00", "CHANGE10.00",
+				"Discharge counter", "<td>Discharge</td>"} {
+				if strings.Contains(text, squeeze(bad)) {
+					t.Errorf("%s: %s shows %q", name, format, bad)
+				}
+			}
+		}
+	}
+	for format, text := range formats(t, conflicting(t, shown+"70 %", shown+"60 %")) {
+		if !strings.Contains(text, "8.00kWh") || !strings.Contains(text, "Unresolved") {
+			t.Errorf("%s lost the unresolved interval", format)
 		}
 	}
 }

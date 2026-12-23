@@ -35,7 +35,7 @@ If a vehicle was imported as [unknown](import.md#unknown-vehicle), nobody verifi
 | Projection and percentage | Never shown, because no pack size and no reference is known |
 | Cross-check of energy or charge | Withheld, because nobody verified the sign of the current |
 
-Even the counter change needs evidence from the same interval: accepted units, both counters at both ends in the direction of the mapping, and a displayed charge that moves with them. If the charge channels disagree, the interval is [unresolved](#conflicting-charge-channels), as for a known vehicle. Without this evidence, the report shows the readings only and gives the reason under **Energy window**. One charge or counter reading with a wrong sign, unit or range removes all energy figures of a recording. For a known vehicle, Packtrace still rejects such files. Snapshots in the wrong order are always rejected.
+Even the counter change needs evidence from the same interval: accepted units, both counters at both ends in the direction of the mapping, and a displayed charge that moves with them. If the charge channels disagree but the displayed charge moves with the counters, the interval is [unresolved](#conflicting-charge-channels), as for a known vehicle. Dashboard readings cannot replace a missing or contradictory displayed charge. Without this evidence, the report shows the readings only and gives the reason under **Energy window**. One charge or counter reading with a wrong sign, unit or range removes all energy figures of a recording. In the interval table, a row without this evidence shows no net energy and no direction. For a known vehicle, Packtrace still rejects such files. Snapshots in the wrong order are always rejected.
 
 ## Test conditions
 

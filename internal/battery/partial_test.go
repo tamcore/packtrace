@@ -2,6 +2,7 @@ package battery
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -231,5 +232,95 @@ func TestOlderReportRendersUnchanged(t *testing.T) {
 	out, err := json.Marshal(r)
 	if err != nil || strings.Contains(string(out), "Unmeasured") || strings.Contains(string(out), "Health") {
 		t.Errorf("%s %v", out, err)
+	}
+}
+
+// atEnds returns two snapshots with a net discharge of 9 kWh and contradictory charge channels at the end.
+// An empty value leaves out the displayed charge.
+func atEnds(from, to string) (string, string) {
+	shown := func(v string) string {
+		if v == "" {
+			return ""
+		}
+		return display + ": " + v + " %\n"
+	}
+	return shown(from) + charged + ": 100 kWh\n" + discharged + ": -100 kWh",
+		shown(to) + soc + ": 80 %\n" + charged + ": 101 kWh\n" + discharged + ": -110 kWh"
+}
+
+func TestUnknownConflictingPairNeedsDisplayedCharge(t *testing.T) {
+	p := unidentified(t)
+	for name, c := range map[string]struct{ from, to, want string }{
+		"reversed":  {"40", "60", "Inconsistent energy or charge"},
+		"unchanged": {"60", "60", "Inconsistent energy or charge"},
+		"missing":   {"", "60", "Both endpoints need displayed charge"},
+	} {
+		a, b := atEnds(c.from, c.to)
+		r := ofUnknown(t, a, b)
+		if r.Energy != "" || r.Unresolved || r.Drawn+r.Returned != 0 || r.Kind != "Two snapshots" {
+			t.Errorf("%s: %+v", name, r)
+		}
+		has(t, lineOf(r.Validation(p), windowLabel), "Not measured. ", c.want)
+		if _, err := r.WithDashboard(Dashboard{60, 40}, p); err == nil {
+			t.Errorf("%s: dashboard readings made energy from unverified counters", name)
+		}
+		if known, err := Analyze([]string{a, b}); err != nil || !known.Unresolved || known.Energy != "9.00" {
+			t.Errorf("%s: a known vehicle changed: %+v %v", name, known, err)
+		}
+	}
+	a, b := atEnds("70", "60")
+	if r := ofUnknown(t, a, b); !r.Unresolved || r.Energy != "9.00" || r.Kind != kindDischarge {
+		t.Errorf("a consistent displayed charge stays unresolved: %+v", r)
+	}
+}
+
+// opposing is a discharge whose displayed charge moves by step points per minute. The BMS charge contradicts it.
+func opposing(step int) string {
+	var b strings.Builder
+	b.WriteString(longHeader)
+	for i := range 11 {
+		for _, l := range []string{fmt.Sprintf("%s;%d;%%", display, 60+step*i), soc + ";95;%", charged + ";100;kWh",
+			fmt.Sprintf("%s;%d;kWh", discharged, -100-i)} {
+			fmt.Fprintf(&b, "%d;%s\n", i*60, l)
+		}
+	}
+	return b.String()
+}
+
+func TestUnknownConflictingRecordingNeedsDisplayedCharge(t *testing.T) {
+	p := unidentified(t)
+	r := ofUnknown(t, opposing(2))
+	if r.Energy != "" || r.Start != nil || r.Selected != -1 || len(r.Intervals) != 1 || r.Intervals[0].Result != nil {
+		t.Fatalf("%+v", r)
+	}
+	if got := r.Intervals[0].Shown(p); got != (Line{"Unknown", "—"}) {
+		t.Errorf("the interval table shows %+v", got)
+	}
+	if _, err := r.Select(0); err == nil {
+		t.Error("selected an interval without evidence")
+	}
+	has(t, lineOf(r.Validation(p), windowLabel), "Not measured. ", "nconsistent energy or charge")
+	r = ofUnknown(t, opposing(-2))
+	if iv := r.Intervals[0]; iv.Status != Unresolved || iv.Shown(p) != (Line{kindDischarge, "10.00"}) {
+		t.Errorf("a consistent displayed charge stays unresolved: %+v", iv)
+	}
+	known := analyzed(t, defaults(t), opposing(2))
+	if iv := known.Intervals[0]; iv.Result == nil || !iv.Result.Unresolved ||
+		iv.Shown(shipped(t, Detected)).Text != "10.00" {
+		t.Errorf("a known vehicle changed: %+v", iv)
+	}
+}
+
+func TestIntervalRows(t *testing.T) {
+	excluded := Interval{Direction: kindRecharge, Status: Excluded, Returned: 2}
+	for want, got := range map[Line]Line{
+		{kindRecharge, "-2.00"}: excluded.Shown(Profile{Provenance: Legacy}),
+		{"Unknown", "—"}:        excluded.Shown(Profile{Provenance: Unidentified}),
+		{kindReset, "—"}:        Interval{Direction: kindReset, Drawn: 5}.Shown(Profile{Provenance: Legacy}),
+		{kindGap, "—"}:          Interval{Direction: kindGap, Drawn: 5}.Shown(Profile{Provenance: Unidentified}),
+	} {
+		if got != want {
+			t.Errorf("got %+v, want %+v", got, want)
+		}
 	}
 }
