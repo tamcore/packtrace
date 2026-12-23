@@ -162,6 +162,9 @@ func TestInterruptedRemoveRollsBack(t *testing.T) {
 	if err := db.Confirm(ctx, a, id, Bounds{"x", 1, 2}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.SetDashboard(ctx, a, id, Bounds{}, battery.Dashboard{Start: 90, End: 20}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	const trap = "CREATE TRIGGER interrupt BEFORE DELETE ON reports BEGIN SELECT RAISE(ABORT,'interrupted'); END"
 	if _, err := db.db.ExecContext(ctx, trap); err != nil {
 		t.Fatal(err)
@@ -171,6 +174,9 @@ func TestInterruptedRemoveRollsBack(t *testing.T) {
 	}
 	if c, err := db.Confirmed(ctx, a, id); err != nil || len(c) != 1 {
 		t.Fatal("partial delete left inconsistent state", c, err)
+	}
+	if dashboardRows(t, db, id) != 1 {
+		t.Fatal("partial delete removed dashboard readings")
 	}
 	if !hasInputs(t, db, a, id) {
 		t.Fatal("report damaged")

@@ -1,10 +1,30 @@
 package battery
 
 import (
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
 )
+
+// Stored results from older engines lack the new fields and must still decode.
+func TestReportJSONCompatible(t *testing.T) {
+	var old Report
+	legacy := `{"Kind":"Discharge","Start":{"Display":"100.0"},"End":{"Display":"10.0"},"Energy":"64.00"}`
+	if err := json.Unmarshal([]byte(legacy), &old); err != nil || old.Check != nil || old.Unresolved ||
+		old.Start.SoC != (Channels{}) {
+		t.Fatal(old, err)
+	}
+	r, _ := Analyze([]string{sample(t, "constant.csv")})
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Report
+	if err = json.Unmarshal(b, &back); err != nil || back.Check == nil || back.Check.Status != Consistent {
+		t.Fatal(back.Check, err)
+	}
+}
 
 func conflictPair(t *testing.T) Report {
 	t.Helper()

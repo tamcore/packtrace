@@ -44,3 +44,44 @@ func TestDashboardReadings(t *testing.T) {
 		t.Fatal("original result changed", e, err)
 	}
 }
+
+func dashboardRows(t *testing.T, db *Store, id string) int {
+	t.Helper()
+	var n int
+	if err := db.db.QueryRowContext(t.Context(), "SELECT count(*) FROM dashboards WHERE report=?", id).
+		Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Dashboard readings are user input, not raw exports: source removal and retention keep them.
+func TestRemoveHandlesDashboards(t *testing.T) {
+	ctx := t.Context()
+	db := openDB(t, t.TempDir())
+	a, b := vehicles(t)
+	idA, idB := seed(t, db, a, time.Now().Add(-100*day)), seed(t, db, b, time.Now().Add(-100*day))
+	reading := battery.Dashboard{Start: 90, End: 20}
+	for v, id := range map[Vehicle]string{a: idA, b: idB} {
+		if err := db.SetDashboard(ctx, v, id, Bounds{}, reading, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Remove(ctx, a, idB, ScopeReport, true); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("removed another vehicle's report", err)
+	}
+	if _, _, err := db.Expire(ctx, time.Now().Add(-90*day), true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Remove(ctx, b, idB, ScopeSources, true); err != nil {
+		t.Fatal(err)
+	}
+	wantDashboard(t, db, b, idB, Bounds{}, &reading)
+	if _, err := db.Remove(ctx, b, idB, ScopeReport, true); err != nil {
+		t.Fatal(err)
+	}
+	if dashboardRows(t, db, idB) != 0 {
+		t.Fatal("dashboard readings outlived the report")
+	}
+	wantDashboard(t, db, a, idA, Bounds{}, &reading)
+}

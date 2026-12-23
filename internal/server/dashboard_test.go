@@ -7,7 +7,26 @@ import (
 	"testing"
 
 	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/store"
 )
+
+func TestDashboardOnExpiredReport(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	path := check(t, h, upload(t, c, fixture(t, "conflict-start.txt"), fixture(t, "conflict-end.txt")), 303).
+		Header().Get("Location")
+	v, _ := store.VehicleFor(testVIN)
+	if _, err := db.Remove(t.Context(), v, strings.TrimPrefix(path, "/reports/"), store.ScopeSources, true); err != nil {
+		t.Fatal(err)
+	}
+	latest := dashboardForm("100", "12")
+	latest.Set("latest", "true")
+	check(t, h, confirmForm(c, path+"/dashboard", latest), 410)
+	check(t, h, visit(path+"/latest", c), 410)
+	check(t, h, confirmForm(c, path+"/dashboard", dashboardForm("100", "12")), 303)
+	contains(t, check(t, h, visit(path, c), 200).Body.String(), "72.7 kWh", "No benchmark")
+	check(t, h, visit(path+"/pdf?sanitized=1", c), 200)
+}
 
 func dashboardForm(start, end string) url.Values {
 	form, _ := url.ParseQuery("latest=false&start=" + url.QueryEscape(start) + "&end=" + url.QueryEscape(end))
