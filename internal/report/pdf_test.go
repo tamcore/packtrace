@@ -59,12 +59,14 @@ func pdfText(t *testing.T, b []byte) string {
 func TestSanitizedPDF(t *testing.T) {
 	for _, name := range []string{"drive.csv", "snapshot.txt"} {
 		r := analyze(t, name)
-		e := store.Entry{Alias: "VIN ending 7K9W", Created: time.Date(2031, 5, 4, 3, 2, 1, 0, time.UTC), Report: r}
+		e := store.Entry{Alias: "VIN ending 7K9W", Name: "Weekend Anna",
+			Created: time.Date(2031, 5, 4, 3, 2, 1, 0, time.UTC), Report: r}
 		full, err := PDF(e, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if text := pdfText(t, full); !strings.Contains(text, "7K9W") || !strings.Contains(text, "2031") {
+		if text := pdfText(t, full); !strings.Contains(text, "7K9W") || !strings.Contains(text, "2031") ||
+			!strings.Contains(text, "Weekend Anna") {
 			t.Fatal("text extraction does not see identifiers in the full report")
 		}
 		clean, err := PDF(e, true)
@@ -75,7 +77,8 @@ func TestSanitizedPDF(t *testing.T) {
 		if !strings.Contains(text, "Sanitized") || !strings.Contains(text, r.Kind) {
 			t.Fatal("sanitized report lacks its label or content")
 		}
-		secret := []string{"7K9W", "VIN", "2031", "May", "Odometer", " km", time.Now().UTC().Format("20060102")}
+		secret := []string{"Weekend", "Anna", "7K9W", "VIN", "2031", "May", "Odometer", " km",
+			time.Now().UTC().Format("20060102")}
 		if r.End.Distance != "" {
 			secret = append(secret, r.End.Distance)
 		}

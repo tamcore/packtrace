@@ -2,7 +2,7 @@
 
 Original exports can contain GPS coordinates, the VIN, timestamps and other driver data. The `packtrace` binary has operator-only subcommands to inspect, back up, restore and delete this data. The web UI has no destructive action, and no route serves the raw uploads. A person who only knows a VIN cannot download them.
 
-Every command takes `--data DIR` (default `data`). Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown.
+Every command takes `--data DIR` (default `data`). Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown. This applies to the output of these commands only. The HTTP access log of the server is separate and records the full VIN and the client IP on purpose, see [Storage and deployment](deployment.md). The commands do not clean or expire access logs. Set their retention where you collect them.
 
 ## Counts and size by age
 
@@ -29,7 +29,7 @@ packtrace retention --data ./data --older-than 180d          # dry run
 packtrace retention --data ./data --older-than 180d --yes    # apply
 ```
 
-`--older-than` takes days (`180d`) or a Go duration (`4320h`). Retention removes only the original inputs of reports imported before the cutoff. The saved analysis, the PDF and the history entry stay. The report page then hides **Recalculate**, shows a note that the inputs were removed, and the history marks the entry `inputs removed`. A recalculation request returns HTTP 410.
+`--older-than` takes days (`180d`) or a Go duration (`4320h`). Zero, negative and out-of-range ages are refused before the database is opened. Retention removes only the original inputs of reports imported before the cutoff. The saved analysis, the PDF and the history entry stay. The report page then hides **Recalculate**, shows a note that the inputs were removed, and the history marks the entry `inputs removed`. A recalculation request returns HTTP 410.
 
 ## Delete a report or its sources
 
@@ -50,7 +50,7 @@ packtrace delete --data ./data --vin TEST0000000000001 --report <ID> --yes      
 packtrace backup --data ./data --out ./packtrace-backup.db
 ```
 
-The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a supported schema version and a recalculation of up to three recent reports from their stored inputs. A report saved by the same build must give the same kind of report again. A report saved by another version can give a different result because the analysis changed. The command counts it and does not fail. A failed verification deletes the file.
+The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a complete schema for its version, readable stored results for every report, a rehearsed upgrade on a temporary copy and a recalculation of up to three recent reports from their stored inputs. A report saved by the same build must give the same kind of report again. A report saved by another version can give a different result because the analysis changed. The command counts it and does not fail. A failed verification deletes the file.
 
 The backup contains original inputs, password hashes, active sessions and the full VIN of each session. Encrypt it and restrict access. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
 
@@ -61,7 +61,17 @@ packtrace restore --data ./data --from ./packtrace-backup.db         # verify on
 packtrace restore --data ./data --from ./packtrace-backup.db --yes   # replace
 ```
 
-Stop the server before you use `--yes`. The command verifies the backup, copies it over the live database with the SQLite backup API, upgrades an older schema and verifies the result again. Restore does not accept a backup from a newer release. The restore brings back the passwords and sessions that were valid at backup time.
+Stop the server before you use `--yes`. The command never works on the live database until the backup has passed every check:
+
+1. It copies the backup into a private temporary directory `restore-*` inside the data directory.
+2. It checks the integrity of the copy and compares all tables, indexes and triggers with the schema of its version. A file with missing or additional parts is refused.
+3. It decodes the stored result of every report and recalculates up to three recent ones.
+4. It upgrades the copy to the current schema and repeats the checks.
+5. Only then it replaces the live database with that copy and checks it again.
+
+A refused backup leaves passwords, sessions, reports and original inputs of the live database unchanged. The verify-only run does steps 1 to 4. The data volume needs free space for one more copy of the backup. The temporary directory is removed at the end. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
+
+Restore does not accept a backup from a newer release. The restore brings back the passwords and sessions that were valid at backup time.
 
 ## WAL limitations
 
@@ -71,4 +81,4 @@ Deletion and retention zero freed pages (`secure_delete`) and then try to trunca
 
 ## Sanitized PDF
 
-Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the VIN suffix, the import date and the odometer, and sets the PDF document dates to a fixed epoch. Measured values, warnings and their explanation stay. Coordinates are never rendered in any PDF.
+Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the report name, the VIN suffix, the import date and the odometer, and sets the PDF document dates to a fixed epoch. Measured values, warnings and their explanation stay. Coordinates are never rendered in any PDF.

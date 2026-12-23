@@ -31,7 +31,7 @@ func snapshot(t *testing.T) (battery.Report, []string) {
 func seed(t *testing.T, db *Store, v Vehicle, at time.Time) string {
 	t.Helper()
 	r, raw := snapshot(t)
-	id, err := db.Save(t.Context(), v, at, r, raw)
+	id, err := db.Save(t.Context(), v, at, r, raw, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestBackupRestore(t *testing.T) {
 	if _, err := cli.Backup(ctx, out); err == nil {
 		t.Error("overwrote an existing backup")
 	}
-	sum, err := Verify(ctx, out)
+	sum, err := Verify(ctx, out, t.TempDir())
 	if err != nil || sum.Reports != 1 || sum.Recalculated != 1 || sum.Version != len(migrations) {
 		t.Fatal(sum, err)
 	}
@@ -271,7 +271,7 @@ func TestVerifyRejects(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{junk, filepath.Join(dir, "missing.db")} {
-		if _, err := Verify(ctx, p); err == nil {
+		if _, err := Verify(ctx, p, t.TempDir()); err == nil {
 			t.Errorf("accepted %s", filepath.Base(p))
 		}
 	}

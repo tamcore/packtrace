@@ -34,7 +34,7 @@ func seedData(t *testing.T, dir string) (string, string) {
 	ids := make([]string, 0, 2)
 	for _, vin := range []string{vinA, vinB} {
 		v, _ := store.VehicleFor(vin)
-		id, err := db.Save(t.Context(), v, time.Now().Add(-48*time.Hour), r, []string{input})
+		id, err := db.Save(t.Context(), v, time.Now().Add(-48*time.Hour), r, []string{input}, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,5 +123,20 @@ func TestOperatorUsage(t *testing.T) {
 	}
 	if Run([]string{"stats", dataFlag, dir}) != 0 {
 		t.Error("stats not dispatched")
+	}
+}
+
+func TestRetentionRejectsUnsafeAges(t *testing.T) {
+	dir := t.TempDir()
+	idA, idB := seedData(t, dir)
+	for _, age := range []string{"213504d", "106752d", "9223372036854775807d", "9223372036854775808d", "0d", "-1d",
+		"-213504d", "-48h", "0h", "9999999999h"} {
+		var out, errw bytes.Buffer
+		if code := retention([]string{"--data", dir, "--yes", "--older-than", age}, &out, &errw); code != 2 {
+			t.Errorf("%s: exit %d %s", age, code, out.String())
+		}
+	}
+	if !inputsKept(t, dir, vinA, idA) || !inputsKept(t, dir, vinB, idB) {
+		t.Fatal("a rejected age removed original inputs")
 	}
 }

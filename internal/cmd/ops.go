@@ -6,6 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -78,16 +81,25 @@ func stats(args []string, out, errw io.Writer) int {
 }
 
 func parseAge(s string) (time.Duration, error) {
+	const day = 24 * time.Hour
 	d, err := time.ParseDuration(s)
 	if days, ok := strings.CutSuffix(s, "d"); ok {
-		var n int
-		n, err = strconv.Atoi(days)
-		d = time.Duration(n) * 24 * time.Hour
+		var n int64
+		n, err = strconv.ParseInt(days, 10, 64)
+		if err == nil && (n < 1 || n > math.MaxInt64/int64(day)) {
+			err = errors.New("days out of range")
+		}
+		if err == nil {
+			d = time.Duration(n) * day
+		}
 	}
 	if err == nil && d <= 0 {
 		err = errors.New("age must be positive")
 	}
-	return d, err
+	if err != nil {
+		return 0, err
+	}
+	return d, nil
 }
 
 func retention(args []string, out, errw io.Writer) int {
@@ -157,7 +169,11 @@ func restore(args []string, out, errw io.Writer) int {
 		return usageError(errw, "restore --from FILE [--data DIR] [--yes]")
 	}
 	if !yes {
-		sum, err := store.Verify(context.Background(), file)
+		// A verification on another machine has no data directory. Use the directory of the backup then.
+		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+			dir = filepath.Dir(file)
+		}
+		sum, err := store.Verify(context.Background(), file, dir)
 		if err != nil {
 			return fail(errw, "backup verification failed", err)
 		}

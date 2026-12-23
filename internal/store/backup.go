@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"modernc.org/sqlite"
@@ -30,7 +31,7 @@ func (s *Store) Backup(ctx context.Context, path string) (Summary, error) {
 	}
 	var sum Summary
 	if _, err = s.db.ExecContext(ctx, "VACUUM INTO ?", path); err == nil {
-		sum, err = Verify(ctx, path)
+		sum, err = Verify(ctx, path, filepath.Dir(path))
 	}
 	if err != nil {
 		return sum, errors.Join(err, os.Remove(path))
@@ -46,9 +47,44 @@ func fileDSN(path, query string) (string, error) {
 	return (&url.URL{Scheme: "file", Path: abs, RawQuery: query}).String(), nil
 }
 
-// Verify checks integrity and schema version and recalculates recent reports from their stored inputs.
-func Verify(ctx context.Context, path string) (Summary, error) {
-	dsn, err := fileDSN(path, "mode=ro")
+// Verify checks a backup and rehearses its upgrade on a private copy in dir. The backup stays unchanged.
+func Verify(ctx context.Context, path, dir string) (Summary, error) {
+	return rehearse(ctx, path, dir, nil)
+}
+
+// rehearse copies path into a temporary database, inspects and upgrades the copy, and hands it to use.
+func rehearse(ctx context.Context, path, dir string, use func(copied string) error) (sum Summary, err error) {
+	tmp, err := os.MkdirTemp(dir, "restore-*")
+	if err != nil {
+		return sum, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(tmp)) }()
+	copied := filepath.Join(tmp, "copy.db")
+	if err = copyInto(ctx, path, copied); err != nil {
+		return sum, err
+	}
+	if sum, err = upgrade(ctx, copied); err != nil || use == nil {
+		return sum, err
+	}
+	return sum, use(copied)
+}
+
+func copyInto(ctx context.Context, from, to string) error {
+	dsn, err := fileDSN(from, "mode=ro")
+	if err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return err
+	}
+	_, err = db.ExecContext(ctx, "VACUUM INTO ?", to)
+	return errors.Join(err, db.Close())
+}
+
+// upgrade returns the summary from before the migration, so that it names the version of the backup.
+func upgrade(ctx context.Context, path string) (Summary, error) {
+	dsn, err := fileDSN(path, "")
 	if err != nil {
 		return Summary{}, err
 	}
@@ -56,11 +92,17 @@ func Verify(ctx context.Context, path string) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	defer func() { _ = db.Close() }()
-	return check(ctx, db)
+	sum, err := inspect(ctx, db)
+	if err == nil {
+		err = migrate(db)
+	}
+	if err == nil {
+		_, err = inspect(ctx, db)
+	}
+	return sum, errors.Join(err, db.Close())
 }
 
-func check(ctx context.Context, db *sql.DB) (Summary, error) {
+func inspect(ctx context.Context, db *sql.DB) (Summary, error) {
 	var sum Summary
 	var result string
 	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&result); err != nil {
@@ -75,11 +117,79 @@ func check(ctx context.Context, db *sql.DB) (Summary, error) {
 	if sum.Version < 1 || sum.Version > len(migrations) {
 		return sum, errors.New("unsupported schema version")
 	}
-	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM reports").Scan(&sum.Reports); err != nil {
+	if err := sameSchema(ctx, db, sum.Version); err != nil {
+		return sum, err
+	}
+	if err := readableResults(ctx, db, &sum); err != nil {
 		return sum, err
 	}
 	err := recalculate(ctx, db, &sum)
 	return sum, err
+}
+
+// sameSchema compares every table, index, trigger and view with a database built by the migrations.
+func sameSchema(ctx context.Context, db *sql.DB, version int) error {
+	want, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = want.Close() }()
+	want.SetMaxOpenConns(1)
+	for _, m := range migrations[:version] {
+		if _, err = want.ExecContext(ctx, m); err != nil {
+			return err
+		}
+	}
+	expected, err := schema(ctx, want)
+	if err != nil {
+		return err
+	}
+	got, err := schema(ctx, db)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(got, expected) {
+		return fmt.Errorf("the database does not match schema version %d", version)
+	}
+	return nil
+}
+
+func schema(ctx context.Context, db *sql.DB) ([]string, error) {
+	rows, err := db.QueryContext(ctx, `SELECT type||' '||name||' '||tbl_name||' '||coalesce(sql,'')
+FROM sqlite_master ORDER BY type,name`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err = rows.Scan(&s); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// readableResults counts the reports and decodes every stored result, whichever version saved it.
+func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
+	rows, err := db.QueryContext(ctx, "SELECT result FROM reports")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var data []byte
+		if err = rows.Scan(&data); err != nil {
+			return err
+		}
+		if err = json.Unmarshal(data, new(battery.Report)); err != nil {
+			return errors.New("a stored result is malformed")
+		}
+		sum.Reports++
+	}
+	return rows.Err()
 }
 
 // recalculate demands the stored kind only from this build. Another engine version may legitimately differ.
@@ -133,18 +243,30 @@ type restorer interface {
 	NewRestore(string) (*sqlite.Backup, error)
 }
 
-// Restore verifies a backup, copies it over the live database with SQLite locking and verifies the result.
+// Restore replaces the live database with a copy of the backup that was verified and upgraded beforehand.
 func (s *Store) Restore(ctx context.Context, path string) (Summary, error) {
-	if _, err := Verify(ctx, path); err != nil {
+	var live string
+	const file = "SELECT file FROM pragma_database_list WHERE name='main'"
+	if err := s.db.QueryRowContext(ctx, file).Scan(&live); err != nil {
 		return Summary{}, err
 	}
+	return rehearse(ctx, path, filepath.Dir(live), func(copied string) error {
+		if err := s.replace(ctx, copied); err != nil {
+			return err
+		}
+		_, err := inspect(ctx, s.db)
+		return err
+	})
+}
+
+func (s *Store) replace(ctx context.Context, path string) error {
 	dsn, err := fileDSN(path, "mode=ro")
 	if err != nil {
-		return Summary{}, err
+		return err
 	}
 	conn, err := s.db.Conn(ctx)
 	if err != nil {
-		return Summary{}, err
+		return err
 	}
 	err = conn.Raw(func(dc any) error {
 		r, ok := dc.(restorer)
@@ -158,11 +280,5 @@ func (s *Store) Restore(ctx context.Context, path string) (Summary, error) {
 		_, err = b.Step(-1)
 		return errors.Join(err, b.Finish())
 	})
-	if err = errors.Join(err, conn.Close()); err != nil {
-		return Summary{}, err
-	}
-	if err = migrate(s.db); err != nil {
-		return Summary{}, err
-	}
-	return check(ctx, s.db)
+	return errors.Join(err, conn.Close())
 }
