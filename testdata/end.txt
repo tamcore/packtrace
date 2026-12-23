@@ -1,0 +1,7 @@
+Car Scanner
+All sensors 01.02.2000 12:00:00
+Selected connection profile:Skoda Enyaq
+[8C.BMS] State of charge Display: 10 %
+[8C.BMS] Total accumulated charge (kWh): 1105 kWh
+[8C.BMS] Total accumulated discharge (kWh): -1079 kWh
+[8C.BMS] Odometer: 6300 km
