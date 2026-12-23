@@ -39,7 +39,10 @@ func line(from, to, km float64) []block {
 	return out
 }
 
-const chargedEnergy = "5.39" // kWh of charging
+const (
+	chargedEnergy = "5.39"  // kWh of charging
+	drivenEnergy  = "15.40" // kWh of driving
+)
 
 func charging() []block { return line(40, 47, 0) }
 func driving() []block  { return line(60, 40, 1) }
@@ -66,8 +69,8 @@ func TestWrongBlockExcluded(t *testing.T) {
 		energy string
 	}{
 		"charge": {charging(), 7, chargedEnergy}, "second of a charge": {charging(), 1, chargedEnergy},
-		"second last of a charge": {charging(), 13, chargedEnergy}, "drive": {driving(), 7, "15.40"},
-		"second of a drive": {driving(), 1, "15.40"}, "fast charge": {line(20, 90, 0), 7, "53.90"},
+		"second last of a charge": {charging(), 13, chargedEnergy}, "drive": {driving(), 7, drivenEnergy},
+		"second of a drive": {driving(), 1, drivenEnergy}, "fast charge": {line(20, 90, 0), 7, "53.90"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			want := analyzeShape(t, write(c.clean))

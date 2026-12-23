@@ -61,7 +61,7 @@ func TestNeighborsMustFollowNetEnergy(t *testing.T) {
 	}
 }
 
-// The limits of the guide: 1 point of rounding, 0.15 kWh per point, 1.1 kWh per point plus 3 kWh.
+// The limits of the guide for 77 kWh: 1 point of rounding, 0.15 kWh per point, 1.1 kWh per point plus 3 kWh.
 func TestRuledOutLimits(t *testing.T) {
 	const fine = 0.01
 	for _, c := range []struct {
@@ -85,7 +85,7 @@ func TestRuledOutLimits(t *testing.T) {
 		{40, 5, 41, 0, 1, fine, false},
 	} {
 		s := suspect{before: reading{value: c.a}, at: reading{value: c.b}, after: reading{value: c.c}}
-		if got := s.ruledOut(c.in, c.out, c.step, c.step); got != c.want {
+		if got := s.ruledOut(c.in, c.out, c.step, c.step, limitsPack); got != c.want {
 			t.Errorf("%+v: %t", c, got)
 		}
 	}

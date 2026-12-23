@@ -49,7 +49,7 @@ One recording can hold several sessions, for example a drive, a DC stop and a re
 - A counter reset or reversal splits the recording. Every counter sample is checked, also one between two complete sets of key signals, so a reversal that recovers before the next set still excludes that stretch. So do more than 10 minutes without samples, unless the odometer advanced across them. A stationary stretch of 10 minutes or longer becomes its own parked interval. A shorter stop joins a neighbouring drive or charge.
 - Changes before the first and after the last complete epoch become partial intervals at the ends of the table. They are always excluded and keep any conflict or failed range check from those samples.
 - Each interval passes the same charge, energy and projection checks as a single session. A failed interval stays listed as excluded with its reason. The counter and charge changes of all intervals add up exactly to the first and last samples of the whole recording. A reset row shows no net energy because the counter jump is not energy.
-- A [single wrong charge reading](analysis.md#single-wrong-charge-readings) is excluded if the energy counters rule it out. The report counts and lists it.
+- A [single wrong charge reading](analysis.md#single-wrong-charge-readings) is excluded if the profile has a net capacity and the energy counters rule it out. The report counts and lists it.
 - Conflicting samples with one timestamp, coverage below 50 %, an odometer that moves backwards or a rebound of more than 3 points against the energy flow make an interval ambiguous. Identical duplicates are ignored.
 - Contradictory charge channels at an end make an interval [unresolved](analysis.md#intervals-of-a-recording). Select it to enter the dashboard readings.
 

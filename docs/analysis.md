@@ -105,20 +105,31 @@ An interval of a recording gets the status **unresolved** when the last values o
 
 ## Single wrong charge readings
 
-Car Scanner sometimes writes one wrongly decoded block, for example a displayed charge of 5 % in a charge from 40 % to 47 %. The BMS charge of the same block is then wrong too, so the two channels do not reveal it. Packtrace excludes a displayed or BMS charge reading of a recording only if all of these are true:
+Car Scanner sometimes writes one wrongly decoded block, for example a displayed charge of 5 % in a charge from 40 % to 47 %. The BMS charge of the same block is then wrong too, so the two channels do not reveal it. Packtrace excludes a displayed or BMS charge reading of a recording only if the profile has a net capacity C and all of these are true:
 
 - **It jumps and returns.** It is at least 10 points above both neighbors or at least 10 points below both. The neighbors are the readings of the same channel before and after it, each at most 10 minutes away.
-- **The neighbors fit the counters.** Their difference has the direction of the measured net energy (input minus output) and needs at least 0.15 kWh net per point. The net energy is at most 1.1 kWh per point plus 3 kWh. If the charge rises between the neighbors but more energy left the pack than entered it, no reliable pair of neighbors exists and the reading stays.
-- **The counters rule out the jump.** A real fall needs output and a real rise needs input. The reading is wrong if one of the two directions has less than 0.15 kWh per point.
+- **The neighbors fit the counters.** Their difference has the direction of the measured net energy (input minus output) and needs at least the lower limit of net energy per point. The net energy is at most the upper limit. If the charge rises between the neighbors but more energy left the pack than entered it, no reliable pair of neighbors exists and the reading stays.
+- **The counters rule out the jump.** A real fall needs output and a real rise needs input. The reading is wrong if one of the two directions has less energy than the lower limit.
 
-Rounding is allowed for in every comparison with 0.15 kWh per point:
+The limits follow the net capacity C of the [profile](profiles.md), like the plausibility checks of an interval:
+
+| Limit | Rule | For 77 kWh | For 10 kWh |
+| --- | --- | --- | --- |
+| Lower | 0.19 % of C per point | 0.15 kWh per point | 0.019 kWh per point |
+| Upper | 1.43 % of C per point plus 3.9 % of C | 1.1 kWh per point plus 3 kWh | 0.14 kWh per point plus 0.39 kWh |
+
+A new pack needs about 1 % of C per point. The lower limit is about a fifth of that. This margin covers an aged pack, a charge display that is not linear and counters with an error, so a real change passes. A 10 kWh pack can really go 40 → 30 → 40 % with 1 kWh out and 1 kWh in, and the reading stays. A legacy report is recalculated with the 77 kWh of its [only possible profile](profiles.md).
+
+**Without a net capacity, no reading is excluded.** This applies to an unknown vehicle and to a profile without a capacity. Even a counter that did not move does not prove the reading wrong then: the vehicle can correct its display and charge back, and without a pack size nothing shows whether the energy fits the return. For an unknown vehicle, nobody verified the counters either. The interval keeps its warning, and an exclusion never adds an energy figure.
+
+Rounding is allowed for in every comparison with the lower limit:
 
 - **Charge: 1 point.** This is the coarsest step of a charge channel. The export does not show the true step, because Car Scanner can write a whole point as 41.0. A difference therefore counts as 1 point less. If the neighbors differ by less than 1 point, their true order is unknown and the direction is not checked. If they differ by exactly 1 point, the net energy must not have the opposite direction.
 - **Energy: one step of each counter used**, for example 0.01 kWh. A single direction uses one counter and the net energy uses both.
 
-The energy is the full change of both counters around the two neighbors. It starts at the last counter samples before the earlier neighbor, or up to 5 s after the first reading of the recording. It ends at the first samples of both counters at or after the later neighbor. Only if the recording ends before that, samples up to 5 s before the later neighbor are enough. So it normally includes more than the energy between the neighbors, and the rule excludes too few readings rather than too many. 0.15 and 1.1 kWh per point are the limits that every interval already has to pass (a pack of 15 kWh, and the largest plausible energy). They do not depend on the vehicle, so the rule needs no pack capacity and gives the same result for every [profile](profiles.md).
+The energy is the full change of both counters around the two neighbors. It starts at the last counter samples before the earlier neighbor, or up to 5 s after the first reading of the recording. It ends at the first samples of both counters at or after the later neighbor. Only if the recording ends before that, samples up to 5 s before the later neighbor are enough. So it normally includes more than the energy between the neighbors, and the rule excludes too few readings rather than too many.
 
-Example: the reading falls from 43 % to 5 % and returns to 44 %. The fall needs at least (38 − 1) × 0.15 = 5.55 kWh of output. The discharge counter did not change, so the reading is wrong.
+Example for 77 kWh: the reading falls from 43 % to 5 % and returns to 44 %. The fall needs at least (38 − 1) × 0.15 = 5.55 kWh of output. The discharge counter did not change, so the reading is wrong.
 
 The report counts the excluded readings, lists the first ten of each channel with value and time, and names the reason. No estimate replaces them, and they do not appear in the [test conditions](#test-conditions). The other signals of the block stay in use, and its counters still divide the time for coverage and pauses. An interval cannot start or end at an excluded displayed charge. The boundary moves to a neighboring complete set of key signals, so the energy of up to one step can count in the other interval. After an excluded BMS reading, the previous BMS reading stays the latest one, as for every channel without a new sample.
 
@@ -128,9 +139,10 @@ The report counts the excluded readings, lists the first ten of each channel wit
 - the first and the last reading of a channel, and a neighbor more than 10 minutes away
 - a counter reset, a counter reversal or conflicting duplicates within this energy measurement or in the 5 s before the earlier neighbor, in any order of the channels
 - a jump of less than 10 points
+- every reading of a vehicle without a net capacity in its profile
 - counters without samples before the earlier neighbor or up to the later one
 
-**Limits.** If two different wrong readings follow each other, for example 5 % and 35 %, the second can pass as a neighbor of the first. Then only the first is excluded, and the second keeps the warning of the interval. The rule cannot tell a decoding error from a vehicle that itself reports a false charge once and then corrects it. Neither value describes the energy in the pack. The limit of 0.15 kWh per point does not fit packs below 15 kWh, which Packtrace does not support for projections either.
+**Limits.** If two different wrong readings follow each other, for example 5 % and 35 %, the second can pass as a neighbor of the first. Then only the first is excluded, and the second keeps the warning of the interval. The rule cannot tell a decoding error from a vehicle that itself reports a false charge once and then corrects it. Neither value describes the energy in the pack. If the profile has a much larger capacity than the vehicle, the limits are too high and a real change can be excluded. Check the [profile](profiles.md) of the report.
 
 **Change in `segments/5`.** Up to `segments/4`, such a reading made the interval ambiguous. Recordings without an excluded reading have the same intervals and figures as before. Saved reports stay unchanged until you select **Recalculate**. As with every new algorithm version, confirmations and dashboard readings of a recording do not carry over.
 

@@ -10,7 +10,7 @@ import (
 
 const (
 	jumpLimit   = 10.0 // percentage points between a wrong charge reading and both neighbors
-	leastEnergy = 0.15 // kWh per point of the smallest pack that the projection check accepts
+	leastEnergy = 0.15 // kWh per point for limitsPack, the lower limit of the projection check
 	rounding    = 1.0  // percentage points, the coarsest step of a displayed or BMS charge
 	maxListed   = 10   // excluded readings listed per channel
 )
@@ -123,26 +123,30 @@ func (r *recorder) judge(slack float64) {
 			s := &w.suspects[w.judged]
 			now := r.counters(reading{})
 			s.wrong = s.before.known && r.broken < s.before.since &&
-				s.ruledOut(now.in-s.before.in, now.out-s.before.out, r.lsb[ChargedEnergy], r.lsb[DischargedEnergy])
+				s.ruledOut(now.in-s.before.in, now.out-s.before.out, r.lsb[ChargedEnergy], r.lsb[DischargedEnergy],
+					r.cur.size)
 		}
 	}
 }
 
-// leastFor is the least energy in kWh that a change in charge needs after rounding.
-func leastFor(change float64) float64 { return leastEnergy * max(math.Abs(change)-rounding, 0) }
+// leastFor is the least energy in kWh that a change in charge of a pack with the given size needs after rounding.
+// It is zero for an unknown size. Every change then fits, so nothing proves a reading wrong.
+func leastFor(change, size float64) float64 {
+	return leastEnergy * size / limitsPack * max(math.Abs(change)-rounding, 0)
+}
 
 // ruledOut needs a change between the neighbors that follows the net energy and one leg of the jump that has too
 // little energy in its own direction.
-func (s suspect) ruledOut(in, out, inStep, outStep float64) bool {
+func (s suspect) ruledOut(in, out, inStep, outStep, size float64) bool {
 	fits := func(change float64) bool {
 		if change > 0 {
-			return in+inStep >= leastFor(change)
+			return in+inStep >= leastFor(change, size)
 		}
-		return out+outStep >= leastFor(change)
+		return out+outStep >= leastFor(change, size)
 	}
 	drift, net := s.after.value-s.before.value, in-out
-	follows := math.Abs(drift) < rounding || math.Copysign(1, drift)*net+inStep+outStep >= leastFor(drift)
-	return follows && !tooMuch(net, drift, limitsPack) &&
+	follows := math.Abs(drift) < rounding || math.Copysign(1, drift)*net+inStep+outStep >= leastFor(drift, size)
+	return follows && !tooMuch(net, drift, size) &&
 		(!fits(s.at.value-s.before.value) || !fits(s.after.value-s.at.value))
 }
 
