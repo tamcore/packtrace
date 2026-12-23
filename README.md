@@ -34,3 +34,4 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
 - [Development](docs/development.md): checks, releases and conventions
 - [Themes](docs/ui.md): light, dark and automatic theme selection
+- [Report names](docs/names.md): naming, renaming and the rules for names

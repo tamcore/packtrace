@@ -40,7 +40,7 @@ func TestHistory(t *testing.T) {
 	a, _ := VehicleFor("TEST0000000000001")
 	b, _ := VehicleFor("TEST0000000000002")
 	src := []string{"\ufeffa\r\n", "b\n\x00"}
-	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: "Snapshot"}, src)
+	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: "Snapshot"}, src, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,8 +9,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/tamcore/packtrace/internal/battery"
 )
 
 func TestPasswordHash(t *testing.T) {
@@ -158,8 +156,8 @@ func TestUpgradeFromOriginalSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, _ := VehicleFor("TEST0000000000001")
-	id, err := (&Store{raw}).Save(t.Context(), a, time.Unix(42, 0), battery.Report{Kind: "Drive"}, []string{"x"})
-	if err != nil || raw.Close() != nil {
+	id := seedReport(t, raw, a, "x", nil)
+	if err = raw.Close(); err != nil {
 		t.Fatal(err)
 	}
 	db := openDB(t, dir)

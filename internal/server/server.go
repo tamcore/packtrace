@@ -38,6 +38,7 @@ func New(db *store.Store, secure bool) http.Handler {
 	m.HandleFunc("GET /reports/{id}/latest", a.show)
 	m.HandleFunc("GET /reports/{id}/latest/pdf", a.show)
 	m.HandleFunc("POST /reports/{id}/intervals", a.confirm)
+	m.HandleFunc("POST /reports/{id}/name", a.rename)
 	m.HandleFunc("POST /open", a.open)
 	m.HandleFunc("POST /close", a.close)
 	m.HandleFunc("POST /enroll", a.enroll)
@@ -125,6 +126,11 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Vehicle changed. Refresh first.", http.StatusConflict)
 		return
 	}
+	name, err := report.Name(r.PostForm.Get("name"))
+	if err != nil {
+		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
 	files, err := readFiles(r)
 	if err != nil {
 		http.Error(w, "Select one export per input.", 400)
@@ -135,7 +141,7 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	id, err := a.db.Save(r.Context(), v, time.Now(), result, files)
+	id, err := a.db.Save(r.Context(), v, time.Now(), result, files, name)
 	if err != nil {
 		http.Error(w, "Could not save report", 500)
 		return
