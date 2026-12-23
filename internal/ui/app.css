@@ -23,11 +23,13 @@ p{color:#536865;margin-top:8px}.copy p{max-width:410px}
 em{display:inline-block;margin-left:6px;letter-spacing:0}
 label{display:block;font-weight:640;font-size:14px;margin-top:22px}
 input{display:block;margin:7px 0 14px;padding:12px;width:100%;font:inherit;border:1px solid #b5c8bf;background:white;border-radius:9px;min-width:0}
-#vin{text-transform:uppercase;font:18px monospace;letter-spacing:.1em}
-#vin::placeholder{text-transform:none;letter-spacing:normal;color:#6b7978;font:16px system-ui}
+#vin,#setup-vin,#code{text-transform:uppercase;font:18px monospace;letter-spacing:.1em}
+#vin::placeholder,#setup-vin::placeholder{text-transform:none;letter-spacing:normal;color:#6b7978;font:16px system-ui}
 button,.button{font:inherit;cursor:pointer;font-weight:650;display:inline-block;border:0;border-radius:10px;padding:13px 19px;background:var(--green);color:white}
 main button{width:100%;margin:7px 0 10px;text-align:left}button span{float:right}
 .link{padding:0;background:none;color:var(--green)}
+.secondary{background:white;color:var(--green);border:1px solid var(--green)}
+details{margin-top:22px}
 .split{margin-top:30px;grid-template-columns:45% 1fr;align-items:start}
 .card,.history,.copy{min-width:0}
 .card,.history{margin:0 0 22px;padding:27px;border:1px solid var(--line);border-radius:18px;background:white}

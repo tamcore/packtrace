@@ -48,7 +48,7 @@ func app(t *testing.T) (http.Handler, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return New(db), db
+	return New(db, false), db
 }
 
 func check(t *testing.T, h http.Handler, req *http.Request, status int) *httptest.ResponseRecorder {
