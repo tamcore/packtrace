@@ -18,3 +18,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 ```
 
 Use a volume writable by UID/GID 65532. The Dockerfile only packages a prebuilt binary. For a local bind mount, set ownership on a dedicated empty directory first.
+
+## Kubernetes
+
+The Helm chart in [charts/packtrace](../charts/packtrace) runs one replica with the Recreate strategy, a read-only root filesystem, a ClusterIP Service and a persistent claim. Ingress is disabled by default. The chart refuses other replica counts. Each release tag `vX.Y.Z` publishes chart version `X.Y.Z` to `oci://ghcr.io/tamcore/charts/packtrace`. The [chart README](../charts/packtrace/README.md) shows an authenticated TLS endpoint and how to back up and restore the WAL database.

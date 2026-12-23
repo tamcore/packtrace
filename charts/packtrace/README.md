@@ -1,0 +1,118 @@
+# Packtrace Helm chart
+
+Runs one Packtrace pod with a read-only root filesystem and a persistent SQLite volume.
+
+**VIN lookup is no access control.** Anyone who can reach the service and knows a VIN can read that vehicle's reports and add new ones. The chart creates a ClusterIP Service only. Ingress is disabled by default. Expose the app only behind an endpoint that authenticates every request and terminates TLS.
+
+## Install
+
+Each application release `vX.Y.Z` publishes chart version `X.Y.Z` with appVersion `vX.Y.Z`. The default image is `ghcr.io/tamcore/packtrace:vX.Y.Z`.
+
+```sh
+helm install packtrace oci://ghcr.io/tamcore/charts/packtrace --version X.Y.Z \
+  --namespace packtrace --create-namespace
+kubectl -n packtrace port-forward svc/packtrace 8080:8080
+```
+
+For a private GHCR package, create a pull secret and set `imagePullSecrets[0].name`. The chart in this repository has version `0.0.0-dev` and uses the `latest` image. Set `image.tag` or `image.digest` when you install from source.
+
+| Value | Default | Notes |
+| --- | --- | --- |
+| `replicaCount` | `1` | SQLite allows one writer. The schema refuses other values. |
+| `image.tag`, `image.digest` | appVersion, empty | A digest takes precedence over the tag. |
+| `imagePullSecrets` | `[]` | List of `{name: ...}`. |
+| `persistence.existingClaim` | empty | Reuse a claim. When empty, the chart creates a 1Gi ReadWriteOnce claim. |
+| `persistence.storageClassName`, `size` | cluster default, `1Gi` | Avoid network filesystems for SQLite. Use encrypted storage. |
+| `resources` | 50m/64Mi requests, 256Mi limit | |
+| `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | |
+| `ingress.enabled` | `false` | See below. |
+
+The pod runs as UID/GID 65532 with `runAsNonRoot`, all capabilities dropped, no privilege escalation, the RuntimeDefault seccomp profile and no service account token. `fsGroup: 65532` makes the volume writable. The app keeps its data in `/data/packtrace`, which it creates with mode 0700. The database files have mode 0600. If the pod cannot write the volume, it exits with `cannot open state directory` and stays in CrashLoopBackOff. The chart uses the Recreate strategy, so the old pod stops before the new pod opens the database. Helm keeps the created claim on `helm uninstall`. Delete it manually to remove the data.
+
+## Authenticated TLS endpoint
+
+This example uses ingress-nginx, cert-manager and an existing oauth2-proxy at `auth.example.test`. Use any proxy that rejects requests without authentication.
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/auth-url: "https://auth.example.test/oauth2/auth"
+    nginx.ingress.kubernetes.io/auth-signin: "https://auth.example.test/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+  hosts:
+    - host: packtrace.example.test
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: packtrace-tls
+      hosts: [packtrace.example.test]
+```
+
+Keep the original Host header. ingress-nginx does this by default. The app sets the Secure cookie attribute only when it terminates TLS itself, so add it at the proxy or keep the endpoint HTTPS-only.
+
+## Backup and restore
+
+The database runs in WAL mode. Committed data can be in `packtrace.db-wal` and not yet in `packtrace.db`. Stop the app and copy the whole `/data/packtrace` directory. Never copy only `packtrace.db` from a running pod. The examples use the release name `packtrace`.
+
+Save this helper pod as `packtrace-shell.yaml`. It mounts the claim as the same user.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: packtrace-shell
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: shell
+      image: busybox:1.37
+      command: [sleep, "3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: packtrace
+```
+
+Back up:
+
+```sh
+kubectl -n packtrace scale deploy/packtrace --replicas=0
+kubectl -n packtrace wait --for=delete pod -l app.kubernetes.io/instance=packtrace --timeout=120s
+kubectl -n packtrace apply -f packtrace-shell.yaml
+kubectl -n packtrace wait --for=condition=Ready pod/packtrace-shell
+kubectl -n packtrace exec packtrace-shell -- tar -C /data -cf - packtrace > packtrace-backup.tar
+kubectl -n packtrace delete pod packtrace-shell
+kubectl -n packtrace scale deploy/packtrace --replicas=1
+```
+
+Restore with the same steps, but replace the `tar -c` line with:
+
+```sh
+kubectl -n packtrace exec packtrace-shell -- rm -rf /data/packtrace
+kubectl -n packtrace exec -i packtrace-shell -- tar -C /data -xf - < packtrace-backup.tar
+```
+
+The archive contains original inputs, which can include coordinates, identifiers and timestamps. Encrypt it and restrict access. The app refuses a database from a newer schema version, so restore into the same or a newer release.
+
+## Tests
+
+`bash scripts/chart-test.sh` runs `helm lint --strict` and renders the chart with valid and invalid values. CI runs it on every pull request. Only the release workflow publishes the chart, after GoReleaser has pushed the image for the same tag.

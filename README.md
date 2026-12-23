@@ -26,5 +26,5 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 
 - [Capture a drive](docs/capture.md): recording steps and supported input formats
 - [What the numbers mean](docs/analysis.md): calculations, estimates and their limits
-- [Storage and deployment](docs/deployment.md): data at rest, backups, container image
+- [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
 - [Development](docs/development.md): checks, releases and conventions

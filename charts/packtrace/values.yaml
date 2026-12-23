@@ -1,0 +1,97 @@
+# SQLite allows one writer. The schema rejects any other value.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/tamcore/packtrace
+  # Defaults to the chart appVersion, which equals the application release tag.
+  tag: ""
+  # Optional sha256 digest. Takes precedence over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  capabilities:
+    drop: [ALL]
+  seccompProfile:
+    type: RuntimeDefault
+
+service:
+  port: 8080
+
+persistence:
+  # Name of a claim to reuse. When empty, the chart creates one.
+  existingClaim: ""
+  storageClassName: ""
+  accessModes: [ReadWriteOnce]
+  size: 1Gi
+  annotations: {}
+
+# SQLite temporary files. The root filesystem is read-only.
+tmp:
+  sizeLimit: 64Mi
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 2
+  failureThreshold: 30
+
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+  periodSeconds: 10
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 20
+  failureThreshold: 3
+
+# VIN lookup alone is no access control. Enable only behind an
+# authenticating TLS endpoint, see the chart README.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: packtrace.example.test
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
