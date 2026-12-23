@@ -68,7 +68,9 @@ func (r Report) flows(p Profile) []string {
 }
 
 // noProjection explains a missing projection of an interval.
-func (r Report) noProjection(p Profile) string {
+func (r Report) noProjection(p Profile) string { return "Not shown. " + r.whyNoProjection(p) }
+
+func (r Report) whyNoProjection(p Profile) string {
 	why := "A projection requires a discharge of at least 70 percentage points."
 	switch {
 	case r.Energy == "":
@@ -82,5 +84,5 @@ func (r Report) noProjection(p Profile) string {
 	case p.size() == 0 && p.Variant != (Ref{}):
 		why = noReference + " to check a projection against."
 	}
-	return "Not shown. " + why
+	return why
 }

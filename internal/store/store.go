@@ -42,8 +42,10 @@ var (
 	profiles string
 	//go:embed 009.sql
 	independentTests string
-	migrations       = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards, profiles,
-		independentTests}
+	//go:embed 010.sql
+	captures   string
+	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards, profiles,
+		independentTests, captures}
 )
 
 type Entry struct {
@@ -53,6 +55,8 @@ type Entry struct {
 	Expired bool
 	// Profile is the snapshot from the import. It is independent of the current preference and registry.
 	Profile battery.Profile
+	// Corrected is the capture date that the user entered as time.DateOnly, or empty.
+	Corrected string
 	battery.Report
 }
 
@@ -234,7 +238,8 @@ VALUES(?,?,?,?,?,?,?,?,?)`
 
 func build() string { return version.Version + "@" + version.Commit }
 
-const entryFields = "id,created,result,engine,name,inputs_expired IS NOT NULL,profile"
+const entryFields = "id,created,result,engine,name,inputs_expired IS NOT NULL,profile," +
+	"(SELECT captured FROM captures WHERE report=reports.id)"
 
 type scanner interface{ Scan(...any) error }
 
@@ -242,13 +247,13 @@ func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
 	var e Entry
 	var created int64
 	var data, profile []byte
-	var name sql.NullString
-	dest := make([]any, 0, 7+len(more))
-	dest = append(dest, &e.ID, &created, &data, &e.Engine, &name, &e.Expired, &profile)
+	var name, corrected sql.NullString
+	dest := make([]any, 0, 8+len(more))
+	dest = append(dest, &e.ID, &created, &data, &e.Engine, &name, &e.Expired, &profile, &corrected)
 	if err := row.Scan(append(dest, more...)...); err != nil {
 		return e, err
 	}
-	e.Name = name.String
+	e.Name, e.Corrected = name.String, corrected.String
 	e.Created = time.Unix(0, created).UTC()
 	e.Alias = "VIN ending " + v.Suffix
 	if err := json.Unmarshal(profile, &e.Profile); err != nil {

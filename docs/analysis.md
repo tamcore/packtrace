@@ -92,7 +92,7 @@ The deviation is rounded to 1 mV or 0.1 K first, so the color always agrees with
 - A pack with a spread of up to 10 mV, for example 8 mV, is always neutral. A pack with a spread of 80 mV always has at least one dark tile, because one end is at least 40 mV from the average.
 - Three shades on each side stay easy to tell apart. The number shows larger differences.
 
-The steps are not a health threshold. Packtrace has no source for a limit and gives no verdict. Charge level, load, temperature and rounding affect the spread. Compare reports only under [similar conditions](protocol.md). If all readings fit a 10 mV or 1 K raster, the report says that finer differences are not resolved.
+The steps are not a health threshold. Packtrace has no source for a limit and gives no verdict. Charge level, load, temperature and rounding affect the spread. Compare reports only under [similar conditions](protocol.md). [Battery over time](trend.md#lowest-cell-groups) does this for the lowest groups. If all readings fit a 10 mV or 1 K raster, the report says that finer differences are not resolved.
 
 The figures are calculated when a report is shown. Older reports show them without recalculation, and the stored analysis stays unchanged.
 

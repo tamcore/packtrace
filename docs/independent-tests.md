@@ -42,6 +42,8 @@ Most entries have no comparison. The page then gives the reason for each group o
 
 Packtrace does not compare the state of health. If the vehicle itself reported the percentage on the certificate, say so under **Method**.
 
+[Battery over time](trend.md#independent-battery-tests) shows the entries in their own section.
+
 ## Access, storage and privacy
 
 - An entry belongs to the full VIN. The rules for session, [password](passwords.md) and form binding are the same as for reports. Each save and deletion checks again that the session is still open. If you close the vehicle or change the password while a form is on its way, Packtrace changes nothing. Without a password, anyone with the VIN and access to the server can add, change and delete entries.

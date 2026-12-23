@@ -56,9 +56,25 @@ var vehicleAnswers = map[string]vehicleAnswer{
 	"GET /reports/{id}/latest":     {canaryName, get("/latest")},
 	"GET /reports/{id}/pdf":        {"%PDF", get("/pdf")},
 	"GET /reports/{id}/latest/pdf": {"%PDF", get("/latest/pdf")},
-	"GET /tests/{id}":              {canaryProvider, getTest("")},
-	"GET /tests/{id}/edit":         {canaryProvider, getTest("/edit")},
-	"GET /tests/{id}/delete":       {canaryProvider, getTest("/delete")},
+	"GET /trend": {canaryName, func(_ *testing.T, _ http.Handler, _ *store.Store, c *http.Cookie, _,
+		_ string) *http.Request {
+		return visit(trendPath, c)
+	}},
+	"GET /trend#tests": {canaryProvider, func(_ *testing.T, _ http.Handler, _ *store.Store, c *http.Cookie, _,
+		_ string) *http.Request {
+		return visit(trendPath, c)
+	}},
+	"GET /trend#details": {canaryName, func(_ *testing.T, _ http.Handler, _ *store.Store, c *http.Cookie, report,
+		_ string) *http.Request {
+		return visit(trendPath+"?report="+reportID(report), c)
+	}},
+	"POST /reports/{id}/captured": {"valid capture date", func(_ *testing.T, _ http.Handler, _ *store.Store,
+		c *http.Cookie, report, _ string) *http.Request {
+		return capture(c, report, "soon")
+	}},
+	"GET /tests/{id}":        {canaryProvider, getTest("")},
+	"GET /tests/{id}/edit":   {canaryProvider, getTest("/edit")},
+	"GET /tests/{id}/delete": {canaryProvider, getTest("/delete")},
 	"GET /tests/new": {"VIN ···· 0001", func(_ *testing.T, _ http.Handler, _ *store.Store, c *http.Cookie, _,
 		_ string) *http.Request {
 		return visit("/tests/new", c)

@@ -21,11 +21,7 @@ func (a appServer) choose(r *http.Request, v store.Vehicle, e store.Entry, q str
 	if err != nil {
 		return e, errors.New("could not load confirmations")
 	}
-	ivs := slices.Clone(e.Intervals)
-	for i, iv := range ivs {
-		ivs[i].Confirmed = slices.Contains(list, store.Bounds{Algorithm: e.Algorithm, From: iv.From, To: iv.To})
-	}
-	e.Intervals = ivs
+	e = marked(e, list)
 	if q == "" {
 		return e, nil
 	}
@@ -35,6 +31,16 @@ func (a appServer) choose(r *http.Request, v store.Vehicle, e store.Entry, q str
 	}
 	e.Report, err = e.Select(n)
 	return e, err
+}
+
+// marked flags the intervals that a user confirmed under the algorithm of e.
+func marked(e store.Entry, list []store.Bounds) store.Entry {
+	ivs := slices.Clone(e.Intervals)
+	for i, iv := range ivs {
+		ivs[i].Confirmed = slices.Contains(list, store.Bounds{Algorithm: e.Algorithm, From: iv.From, To: iv.To})
+	}
+	e.Intervals = ivs
+	return e
 }
 
 // posted checks the session and binding of a report form and loads the report it names.

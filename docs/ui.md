@@ -17,6 +17,10 @@ The choice applies per browser profile. Private windows and browsers that block 
 
 Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same colors in both themes and in the PDF, so a report reads the same everywhere. Each tile also shows its deviation with a sign, so the map works without color. See [the color steps](analysis.md#cell-group-and-temperature-spread).
 
+## Charts
+
+The charts of [Battery over time](trend.md) are SVG in the page, so they need no script and no exception in the policy. A dot is a link to the details of its report. For a keyboard or a screen reader, the table has the same links and values. Each figure has its own shape beside its color, with a contrast of at least 3:1 to the background.
+
 ## Footer
 
 The footer of every page links to the project repository and shows the version of the running application, for example **Packtrace v1.2.3**. A local build shows **Packtrace dev**. The line above a report title names the version that produced the report, which can be older. The link sends no referrer, so report addresses stay private.

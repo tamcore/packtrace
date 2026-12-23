@@ -89,6 +89,7 @@ type View struct {
 	Next   Choice
 	Review *Review
 	Drop   *Drop
+	Trend  *TrendPage
 	// Waits marks an upload that still needs a decision.
 	Waits    bool
 	Variants []battery.Variant
@@ -115,7 +116,7 @@ func New() *template.Template {
 		},
 		"version": func() string { return version.Version },
 		"exact":   func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
-	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop))
+	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {
