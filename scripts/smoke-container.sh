@@ -13,7 +13,8 @@ curl --retry 8 --retry-connrefused --fail "$base/readyz"
 
 vin=TEST0000000000001
 curl -fsS -o /dev/null -c "$work/cookies" -d "vin=$vin" "$base/open"
-binding=$(curl -fsS -b "$work/cookies" "$base/" | sed -n '/name="binding"/{s/.*name="binding" value="\([^"]*\)".*/\1/p;q;}')
+curl -fsS -o "$work/page.html" -b "$work/cookies" "$base/" # no pipe: curl fails if sed ends before it
+binding=$(sed -n '/name="binding"/{s/.*name="binding" value="\([^"]*\)".*/\1/p;q;}' "$work/page.html")
 cp testdata/snapshot.txt "$work/scan.txt"
 seq -f 'synthetic filler line %g' 14000 >>"$work/scan.txt"
 for _ in {1..25}; do
