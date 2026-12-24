@@ -234,11 +234,13 @@ func (s *Store) Lookup(ctx context.Context, token string, now time.Time) (Vehicl
 	return v, err
 }
 
-// SessionEnd returns when a valid session expires.
+// SessionEnd returns when a valid session of a vehicle or an account expires.
 func (s *Store) SessionEnd(ctx context.Context, token string, now time.Time) (time.Time, error) {
 	var end int64
 	current := clock(now)
-	err := s.db.QueryRowContext(ctx, "SELECT expires FROM sessions WHERE digest=?", digest(token)).Scan(&end)
+	const query = `SELECT expires FROM sessions WHERE digest=?1
+UNION ALL SELECT expires FROM account_sessions WHERE digest=?1`
+	err := s.db.QueryRowContext(ctx, query, digest(token)).Scan(&end)
 	if err == nil && end <= current().Unix() {
 		err = sql.ErrNoRows
 	}

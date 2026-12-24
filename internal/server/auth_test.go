@@ -203,7 +203,7 @@ func TestSuccessResetsFailures(t *testing.T) {
 
 func TestPasswordLengthCountsCharacters(t *testing.T) {
 	h, db := app(t)
-	long := strings.Repeat("密", maxPassword)
+	long := strings.Repeat("密", store.MaxPassword)
 	enroll(t, h, testVIN, setupCode(t, db, testVIN), long, 303)
 	enroll(t, h, "TEST0000000030003", setupCode(t, db, "TEST0000000030003"), long+"密", 400)
 }

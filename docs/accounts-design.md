@@ -1,6 +1,6 @@
 # Accounts and report ownership
 
-**Status: approved design for [#98](https://github.com/tamcore/packtrace/issues/98), decided by the maintainer on 2026-12-24. Only numbers 1 and 2 of the [implementation issues](accounts-plan.md#implementation-issues) are implemented: the tables, the report IDs, and the checks in backup, restore and copy. No account works yet.** The rules that apply today are in [Vehicle passwords](passwords.md). The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
+**Status: approved design for [#98](https://github.com/tamcore/packtrace/issues/98), decided by the maintainer on 2026-12-24. Only numbers 1, 2 and 4 of the [implementation issues](accounts-plan.md#implementation-issues) are implemented: the tables, the report IDs, the checks in backup, restore and copy, and the first admin and the sign-in in the store. No page or command uses them, so no account works yet.** The rules that apply today are in [Vehicle passwords](passwords.md). The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
 
 **The case to solve.** A uploads a report and sells the car. B later uploads a report for the same VIN. Each sees only their own report. The VIN describes the car and gives no access.
 
@@ -148,7 +148,7 @@ Every account and every report gets a UUIDv7 from `uuid.NewV7` of the Go standar
 
 On the first start with `--access both` or `accounts` and an empty accounts table, Packtrace creates one admin before it accepts requests.
 
-- With no variable set, the credentials are `admin:admin`. This is the only exception to the rule of 12 to 128 characters for a password.
+- With no variable set, the credentials are `admin:admin`. This is the only exception to the rule of 12 to 128 characters for a password. It is only the built-in default: the variables with this password are refused.
 - With `PACKTRACE_ADMIN_USER` and `PACKTRACE_ADMIN_PASS`, the operator selects both. If one is set, both must be present and valid. Otherwise the start fails with a message that names the variables and not their values.
 
 **Risk of the default password.** While it is active, everyone who reaches the server can take it over completely. This person can sign in as admin, read all reports, also those of VIN histories with a password, manage accounts, and change the password so that you lose the access. A sign-in with the default password has all rights of an admin, and nothing enforces a change (D11). To change it is the responsibility of the user, at any time under **Account**. **Before the server can be reached from a network**, set both variables for the first start, or sign in locally and change the password. README, the runbook and the chart README must say this. At each start, the server compares the stored hashes of the admins with the default password and logs a warning if one matches. The warning contains no login.
@@ -209,7 +209,7 @@ The code is also checked before the new password is hashed, as in `claim`, so a 
 | Counted logins | 1,000 at a time in each counter. If it is full, a new login gets 429 until an entry ends, after at most one minute | Changing the login each time cannot fill the memory. It also bounds the number of passwords that can be tried on many logins |
 | Waiting for an Argon2id slot | 16 requests, at most 8 of them without a session. Others get 503 at once | Today this line has no end. It also covers `/open`, `/drop/open`, `/enroll` and `/password`, because they use the same two slots |
 
-An unknown login, or an account without a password, costs the same Argon2id work on a fixed hash and gets the same message. For codes, known and unknown logins use the same statement. So neither the answer nor the amount of work shows whether a login exists.
+An unknown login, or an account without a password, costs the same Argon2id work on a fixed hash and gets the same message. An account without a password has no sign-in, only its code, and the store refuses an empty hash itself. For codes, known and unknown logins use the same statement. So neither the answer nor the amount of work shows whether a login exists.
 
 These limits do not keep the sign-in available: a flood can still delay new sign-ins with 429 or 503, and attempts on a known login can block it for the rest of a minute. Open sessions continue to work. No limit uses the client address, because the app cannot verify it behind a proxy.
 

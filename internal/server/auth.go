@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/tamcore/packtrace/internal/store"
 )
@@ -17,9 +16,7 @@ const (
 	maxFailures   = 5
 	failureWindow = time.Minute
 	// maxCounted bounds the keys of one throttle.
-	maxCounted  = 1000
-	minPassword = 12
-	maxPassword = 128
+	maxCounted = 1000
 	// argonSlots bounds concurrent Argon2id work to about 2 x 19 MiB, well inside the chart's memory limit.
 	argonSlots = 2
 	// maxWaiting bounds the requests that wait for a slot. Requests without a session use at most half of the places,
@@ -168,7 +165,7 @@ func newPassword(form url.Values) (string, string) {
 	if pw != form.Get("repeat") {
 		return "", "The new passwords do not match."
 	}
-	if n := utf8.RuneCountInString(pw); n < minPassword || n > maxPassword {
+	if !store.PasswordFits(pw) {
 		return "", "Use 12 to 128 characters for the new password."
 	}
 	return pw, ""

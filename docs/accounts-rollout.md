@@ -1,6 +1,6 @@
 # Accounts: rollout and operation
 
-**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 and 2 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
+**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1, 2 and 4 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
 
 ## First admin with Helm
 

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -20,16 +21,34 @@ const (
 	maxTime      = 10
 )
 
+// MinPassword and MaxPassword limit the characters of a password.
+const (
+	MinPassword = 12
+	MaxPassword = 128
+)
+
+// PasswordFits reports whether a person can choose this password.
+func PasswordFits(password string) bool {
+	n := utf8.RuneCountInString(password)
+	return n >= MinPassword && n <= MaxPassword
+}
+
 var b64 = base64.RawStdEncoding
 
 // HashPassword returns a salted Argon2id hash in PHC string format.
 func HashPassword(password string) string {
 	salt := make([]byte, saltLen)
 	rand.Read(salt)
-	key := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	return encodeHash(salt, argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen))
+}
+
+func encodeHash(salt, key []byte) string {
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, argonMemory, argonTime, argonThreads, b64.EncodeToString(salt), b64.EncodeToString(key))
 }
+
+// noPassword costs VerifyPassword the same work as a new hash. No known password has a key of zeros.
+var noPassword = encodeHash(make([]byte, saltLen), make([]byte, argonKeyLen))
 
 // VerifyPassword honours the parameters stored in encoded so that older hashes keep working.
 func VerifyPassword(encoded, password string) bool {

@@ -1,6 +1,6 @@
 # Accounts: test plan and implementation issues
 
-**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 and 2 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
+**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1, 2 and 4 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
 
 ## Test plan
 
@@ -22,6 +22,7 @@ Synthetic data only: `TEST0000000000001`, and `TEST0000000010001` with the same 
 | Write methods and locks | `allWrites` contains the new methods. One test for each row of [Simultaneous requests](accounts-design.md#simultaneous-requests) |
 | First admin | Start with each account mode, with defaults and with both variables. Only the chosen credentials work. Incomplete or invalid variables stop the start, and the message contains no value. The mode `vin` creates no admin. Concurrent starts, also with different variables, create exactly one. A failure before the commit leaves none |
 | Default password | A sign-in with it opens a normal admin session. The ordinary password change works, ends all other sessions of the account, normal and remembered, and the default then fails. The warning appears at each start while an admin has the default password, also after a new login, and not after the change. It contains no login and no password. Invalid variables after the first start do not stop the server |
+| Login without a password | An unknown login, an account without a password and a wrong password cost the same Argon2id work and get the same answer. None opens a session, also with an empty password |
 | Admin changes | Change the username and password, restart with other or without variables and switch modes. Only the new credentials work, the ID stays the same and no extra admin appears. The recovery rejects unknown and non-admin logins |
 | One-time codes | One test for each row of the code table: replaced, used, expired during the wait, deleted by a password change or a new role, kept after a wrong code and after a rollback. An outstanding code fails after the password change, and the two at the same time give exactly one winner |
 | Checks in one transaction | A password change, a code or a deletion between the slow check and the transaction: no session, no change |
@@ -51,7 +52,7 @@ One PR for each row, with the tests that its row names and the changes of the do
 | 2 | Consistency check, summary and removal of sessions and codes in backup, restore and copy | 1 | Consistency, migration, copy, backup |
 | 3 | `Vehicle.Owner` and the owner condition in every statement, still without accounts | 1 | Owner in every statement |
 | 4 | Store: accounts, first admin, sign-in, both kinds of sessions, clean-up, warning for the default password | 1 | First admin, remember me, login changes during the slow check |
-| 5 | Store: codes, password, login, role, last admin, deletion of an account | 3, 4 | One-time codes, checks in one transaction, login changes during the slow check, deleted account |
+| 5 | Store: codes, password, login, role, last admin, deletion of an account, **Sign out everywhere** | 3, 4 | One-time codes, checks in one transaction, login changes during the slow check, deleted account |
 | 6 | Store: `vehicles` with number and name, `inSession` for accounts | 3, 4 | A and B with the same VIN, vehicle number |
 | 7 | Server: limits of the counters and of the line for Argon2id, also for the VIN routes | – | Limits |
 | 8 | Server: sign-in with **Remember me**, sign-out, session gate, access log | 4, 7 | Remember me, stale sessions, access log |
