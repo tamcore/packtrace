@@ -21,13 +21,12 @@
 {{if .Drop}}{{template "owner" .}}
 {{else if not .Suffix}}
 <section class="intro">
-<div class="art"><div class="pack" aria-hidden="true">{{range 96}}<b></b>{{end}}</div></div>
-<div class="copy">
-<small>Battery reports</small>
-<h1>Track your<br>battery over time.</h1>
-<p>Turn Car Scanner exports into a cell voltage map and measure energy across a drive.</p>
+<h1>Track your battery over time.</h1>
+<p>Open a vehicle with its VIN, or <a href="#drop">import a recording</a>. Packtrace shows cell voltages and the energy of a drive.</p>
+</section>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
-{{template "drop"}}
+<div class="split even">
+<section class="card" id="open">
 <h2>Open a vehicle</h2>
 <form action="/open" method="post">
 <label for="vin">Vehicle identification number</label>
@@ -52,7 +51,9 @@
 <input id="setup-repeat" name="repeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
 <button>Set password <span>→</span></button>
 </form></details>
-</div></section>
+</section>
+{{template "drop"}}
+</div>
 {{else if .Entry}}
 {{with .Entry}}
 <a href="/">← Vehicle history</a>
@@ -147,11 +148,32 @@
 {{else}}
 <h1>Vehicle history</h1>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
-{{with .Batch}}{{template "batch" .}}<p><a href="#saved">Go to the saved reports</a></p>{{end}}
+{{template "batch" .Batch}}
 {{if .Waits}}<aside><b>An upload waits for your decision</b><p>It is not saved yet. <a href="/import">Choose the vehicle profile</a></p></aside>{{end}}
+{{$filled := or .History .Tests}}
+<nav class="jump" aria-label="Shortcuts">
+{{if $filled}}{{if .History}}<a href="#saved">Saved reports</a> {{end}}<a href="/trend">Battery over time</a> <a href="#tests">Independent tests</a>{{end}}
+<a href="#new-report">New report</a> <a href="#settings">Settings</a>
+{{if not $filled}}<a href="#tests">Independent tests</a>{{end}}</nav>
 <div class="split">
+<section class="history">
+<h2 id="saved">Saved reports <em>{{len .History}}</em></h2>
+{{range .History}}
+<a class="row" href="/reports/{{.ID}}">
+<div><b>{{.Label}}</b>{{with $.Batch.Has .ID}} <b class="tag">{{.}}</b>{{end}}
+<p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p>
+<p>Capture time: {{.When}}</p></div>
+<div class="figure">{{with index .Headline 0}}<span>{{.Label}}</span> <b>{{.Text}} <span aria-hidden="true">→</span></b>{{end}}</div></a>
+{{else}}
+<h3>Start with a parked scan</h3>
+<p>In Car Scanner, choose the connection profile for your vehicle. Export All sensors as text using English sensor labels.</p>
+<h3>Measure a drive</h3>
+<p>Record displayed charge and both accumulated kWh counters before and after the drive. Skip charging between readings. A drop of at least 70 percentage points enables a rough full-pack projection.</p>
+{{end}}
+{{if $filled}}<div id="tests">{{template "tests" .}}</div>{{end}}
+</section>
 <div class="side">
-<section class="card">
+<section class="card" id="new-report">
 <h2>New report</h2>
 <p>Choose one or two all-sensors snapshots (.txt) in order, one continuous recording (.csv or .brc), or one ZIP archive with .brc recordings of this vehicle or with one CSV recording. Nothing is uploaded until you use <b>Generate report</b>.</p>
 <form action="/reports" method="post" enctype="multipart/form-data" data-once data-limit="16777216">
@@ -174,7 +196,7 @@
 <progress aria-label="Upload" hidden></progress>
 </form>
 </section>
-<section class="card">
+<section class="card" id="settings">
 <h2>Vehicle profile</h2>
 {{with .Next}}
 <p>{{if .Remembered}}New reports use the remembered profile <b>{{.Ref}}</b>{{if .Known}}: {{.Variant.Name}}{{end}}. Packtrace asks if an export contradicts it.{{else}}Packtrace compares each export with its profiles and asks if the result is unclear. If only the automatic default <b>{{.Ref}}</b>: {{.Variant.Name}} is possible and the export does not identify the pack, the report uses it and says that nobody confirmed it.{{end}}</p>
@@ -207,24 +229,8 @@
 <p>Not protected. Anyone with the VIN can open this history, add reports, change the profile for future imports, and change or delete entered battery tests. Ask the operator for a setup code, then use <b>Set or reset a password</b> on the start page.</p>
 {{end}}
 </section>
+{{if not $filled}}<div id="tests">{{template "tests" .}}</div>{{end}}
 </div>
-<section class="history">
-<h2 id="saved">Saved reports <em>{{len .History}}</em></h2>
-{{if or .History .Tests}}<p><a href="/trend">Battery over time</a> compares the reports of this vehicle.</p>{{end}}
-{{range .History}}
-<a class="row" href="/reports/{{.ID}}">
-<div><b>{{.Label}}</b>{{with $.Batch.Has .ID}} <b class="tag">{{.}}</b>{{end}}
-<p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p>
-<p>Capture time: {{.When}}</p></div>
-<div class="figure">{{with index .Headline 0}}<span>{{.Label}}</span> <b>{{.Text}} <span aria-hidden="true">→</span></b>{{end}}</div></a>
-{{else}}
-<h3>Start with a parked scan</h3>
-<p>In Car Scanner, choose the connection profile for your vehicle. Export All sensors as text using English sensor labels.</p>
-<h3>Measure a drive</h3>
-<p>Record displayed charge and both accumulated kWh counters before and after the drive. Skip charging between readings. A drop of at least 70 percentage points enables a rough full-pack projection.</p>
-{{end}}
-{{template "tests" .}}
-</section>
 </div>
 {{end}}
 <footer><a href="https://github.com/tamcore/packtrace" referrerpolicy="no-referrer">Packtrace {{version}}</a></footer>

@@ -208,14 +208,49 @@ func TestTheme(t *testing.T) {
 	}
 }
 
+// The columns stand in the order of the source, so the focus and a narrow screen follow the same order.
 func TestHistoryLayoutKeepsReportsBesideForms(t *testing.T) {
 	h, _ := app(t)
 	c := login(t, h, testVIN)
-	body := check(t, h, visit("/", c), 200).Body.String()
-	split := regexp.MustCompile(`(?s)<div class="split">\s*<div class="side">.*?Vehicle password.*?</div>\s*` +
-		`<section class="history">`)
-	if !split.MatchString(body) {
-		t.Fatal("history page grid must have two columns: forms, then saved reports")
+	const saved, forms = `(?s)<div class="split">\s*<section class="history">\s*<h2 id="saved">.*`,
+		`</section>\s*<div class="side">.*?id="new-report".*id="settings".*Vehicle password.*`
+	links := func(name, columns, want string) {
+		body := page(t, h, c, "/")
+		if !regexp.MustCompile(columns).MatchString(body) || strings.Count(body, `id="tests"`) != 1 {
+			t.Fatal(name, ": the grid must have two columns: saved content, then the forms")
+		}
+		shortcuts, _, _ := strings.Cut(body, `<div class="split">`)
+		_, shortcuts, _ = strings.Cut(shortcuts, `<nav class="jump"`)
+		got := strings.Join(regexp.MustCompile(`[#/][a-z-]+"`).FindAllString(shortcuts, -1), "")
+		if got != want {
+			t.Errorf("%s: shortcuts %q, want %q", name, got, want)
+		}
+	}
+	links("empty", saved+"Start with a parked scan.*Measure a drive.*"+forms+`id="tests"`,
+		`#new-report"#settings"#tests"`)
+	entered(t, h, c, minimal())
+	links("tests only", saved+`Start with a parked scan.*id="tests".*`+forms,
+		`/trend"#tests"#new-report"#settings"`)
+	imported(t, h, c, fixture(t, "snapshot.txt"))
+	links("reports", saved+`class="row".*id="tests".*`+forms,
+		`#saved"/trend"#tests"#new-report"#settings"`)
+	lacks(t, page(t, h, c, "/"), "Start with a parked scan")
+}
+
+// The size of the page needs a browser. This keeps everything above the VIN form short.
+func TestStartPageOpensWithVINForm(t *testing.T) {
+	h, _ := app(t)
+	body := check(t, h, httptest.NewRequest("GET", "/", nil), 200).Body.String()
+	order := regexp.MustCompile(`(?s)<h1>[^<]*</h1>\s*<p>[^<]*<a href="#drop">[^<]*</a>[^<]*</p>\s*</section>\s*` +
+		`<div class="split even">\s*<section [^>]*id="open">.*?action="/open".*?name="vin".*?name="password".*?` +
+		`<button>Open vehicle.*?<details><summary>Set or reset.*?</details>\s*</section>\s*` +
+		`<form [^>]*id="drop".*?id="drop-hint">.*?<button>`)
+	if !order.MatchString(body) {
+		t.Error("the start page must show the VIN form first, then the import with its privacy notice")
+	}
+	refused := check(t, h, openReq("bad", ""), 400).Body.String()
+	if a, b := strings.Index(refused, `role="alert"`), strings.Index(refused, `id="open"`); a < 0 || a > b {
+		t.Error("an error must stand above the form")
 	}
 }
 
