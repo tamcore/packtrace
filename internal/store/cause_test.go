@@ -12,6 +12,12 @@ import (
 	"time"
 )
 
+const (
+	noTable       = "SQLSTATE 42P01"
+	plainError    = "*errors.errorString"
+	classCanceled = "canceled"
+)
+
 func TestErrorClassRepeatsNoText(t *testing.T) {
 	const canary = "canary"
 	_, number := strconv.Atoi(canary)
@@ -22,20 +28,32 @@ func TestErrorClassRepeatsNoText(t *testing.T) {
 		err  error
 		want string
 	}{
-		"text":     {errors.New("postgres://" + canary), "*errors.errorString"},
+		"text":     {errors.New("postgres://" + canary), plainError},
 		"syntax":   {syntax, "*json.SyntaxError"},
 		"joined":   {errors.Join(kind, errors.New(canary)), "*json.UnmarshalTypeError"},
 		"date":     {date, "*time.ParseError"},
 		"file":     {&fs.PathError{Op: "open", Path: canary, Err: syscall.ENOENT}, "syscall.Errno"},
-		"ended":    {fmt.Errorf("%s: %w", canary, context.Canceled), "canceled"},
+		"ended":    {fmt.Errorf("%s: %w", canary, context.Canceled), classCanceled},
 		"late":     {fmt.Errorf("%s: %w", canary, context.DeadlineExceeded), "timeout"},
-		"postgres": {fmt.Errorf("%s: %w", canary, serverError{canary, "SQLSTATE 42P01"}), "SQLSTATE 42P01"},
+		"postgres": {fmt.Errorf("%s: %w", canary, serverError{canary, noTable}), noTable},
 		"address":  {serverError{text: canary}, "no connection"},
-		"scanning": {fmt.Errorf("sql: converting %q: %w", canary, number), "*errors.errorString"},
+		"scanning": {fmt.Errorf("sql: converting %q: %w", canary, number), plainError},
 	} {
 		if got := ErrorClass(c.err); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+func TestOnlyALockOrAFullPoolIsBusy(t *testing.T) {
+	for state, want := range map[string]bool{"SQLSTATE 55P03": true, "SQLSTATE 53300": true, noTable: false,
+		"": false} {
+		if IsBusy(fmt.Errorf("save: %w", serverError{state: state})) != want {
+			t.Error(state)
+		}
+	}
+	if IsBusy(context.Canceled) || IsBusy(nil) {
+		t.Error("another error is busy")
 	}
 }
 

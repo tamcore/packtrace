@@ -21,7 +21,7 @@ func (a appServer) choose(r *http.Request, v store.Vehicle, e store.Entry, q str
 	}
 	list, err := a.db.Confirmed(r.Context(), v, e.ID)
 	if err != nil {
-		return e, errors.New("could not load confirmations")
+		return e, internalError{err, storeConfirmed}
 	}
 	e = marked(e, list)
 	if q == "" {
@@ -60,8 +60,9 @@ func (a appServer) follow(r *http.Request, v store.Vehicle, e store.Entry) (stor
 	if q == "" && was != "" {
 		n := slices.IndexFunc(e.Intervals, func(iv battery.Interval) bool { return bounded(iv) == was })
 		if n >= 0 {
-			if same, err := a.prepare(r, v, e, strconv.Itoa(n)); err == nil {
-				return same, "", nil
+			same, err := a.prepare(r, v, e, strconv.Itoa(n))
+			if _, internal := errors.AsType[internalError](err); err == nil || internal {
+				return same, "", err
 			}
 		}
 	}

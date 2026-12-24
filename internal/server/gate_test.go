@@ -225,14 +225,16 @@ func (c *afterCheck) Value(key any) any {
 // answering returns an app and a request on a protected vehicle that has a named report and a battery test.
 func (a vehicleAnswer) answering(t *testing.T) (http.Handler, *store.Store, *http.Request) {
 	t.Helper()
-	h, db, _, req := ready(t, func(t *testing.T, h http.Handler, db *store.Store) *http.Request {
-		c := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-		report := check(t, h, uploadNamed(t, c, canaryName, fixture(t, startFile)), 303).Header().Get("Location")
-		form := minimal()
-		form.Set(fieldProvider, canaryProvider)
-		return a.request(t, h, db, c, report, entered(t, h, c, form))
-	})
+	h, db, _, req := ready(t, a.prepare)
 	return h, db, req
+}
+
+func (a vehicleAnswer) prepare(t *testing.T, h http.Handler, db *store.Store) *http.Request {
+	c := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
+	report := check(t, h, uploadNamed(t, c, canaryName, fixture(t, startFile)), 303).Header().Get("Location")
+	form := minimal()
+	form.Set(fieldProvider, canaryProvider)
+	return a.request(t, h, db, c, report, entered(t, h, c, form))
 }
 
 func TestLiveSessionGetsItsAnswer(t *testing.T) {

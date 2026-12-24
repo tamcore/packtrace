@@ -45,15 +45,19 @@ func AccessLog(log *slog.Logger, next http.Handler) http.Handler {
 		r = r.WithContext(context.WithValue(ctx, traceKey{}, t))
 		rec := &recorder{ResponseWriter: w}
 		start := time.Now()
-		next.ServeHTTP(rec, r)
-		if rec.status >= http.StatusInternalServerError {
-			logFailure(log, r, rec.status, t)
+		abort := guard(rec, r, next)
+		status := rec.status
+		if t.canceled && len(t.causes) == 0 {
+			status = statusClientClosed
+		}
+		if t.crashed || status >= http.StatusInternalServerError {
+			logFailure(log, r, status, t)
 		}
 		all := make([]slog.Attr, 0, 14+len(*attrs))
 		all = append(all,
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
-			slog.Int("status", rec.status),
+			slog.Int("status", status),
 			slog.Int("bytes", rec.bytes),
 			slog.Int64("duration_ms", time.Since(start).Milliseconds()),
 			slog.String("proto", r.Proto),
@@ -64,6 +68,9 @@ func AccessLog(log *slog.Logger, next http.Handler) http.Handler {
 		}
 		all = appendClient(all, r)
 		log.LogAttrs(r.Context(), slog.LevelInfo, "request", append(all, *attrs...)...)
+		if abort {
+			panic(http.ErrAbortHandler)
+		}
 	})
 }
 

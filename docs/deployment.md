@@ -21,7 +21,9 @@ Every browser session has a random trace ID of 26 characters, also without an op
 
 A response with a status from 500 also writes exactly one line `server error` with `session`, `method`, `path`, `status` and `cause`. The page of an unexpected error shows the ID as a reference that a person can send to you. It shows no cause. The level is `ERROR`, or `WARN` if only an overload caused it.
 
-A panic is an exception until issue #127 is done. It ends the connection and writes neither the `request` line nor the `server error` line. The Go server then writes its own line that starts with `http: panic serving`, without a trace ID. Use a second alert for it.
+- **Unavailable database:** the status is 500, also if Packtrace cannot check the session. It then never acts as if no vehicle was open. The status is 503 if another write holds the lock for more than 5 seconds or if the server has no free connection. A new attempt can work then.
+- **Panic:** the page has status 500 and the reference if the answer did not start yet. Otherwise the connection ends, and `status` is the one that was already sent. The `cause` is `panic` with the type and the place in the code, for example `panic (runtime.boundsError at internal/server.appServer.show:230)`. The text of the panic is not logged, because it can contain input.
+- **Cancelled request:** if the client ends the connection first, there is no `server error` line. The `request` line has status 499, which no client receives. An expired time limit of the server is different: it writes the `server error` line with `timeout`.
 
 ```sh
 kubectl logs deploy/packtrace | grep '"session":"<ID>"'

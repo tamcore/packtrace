@@ -20,7 +20,7 @@ func (a appServer) prepare(r *http.Request, v store.Vehicle, e store.Entry, q st
 	}
 	d, err := a.db.Dashboard(r.Context(), v, e.ID, selection(e))
 	if err != nil {
-		return e, errors.New("could not load dashboard readings")
+		return e, internalError{err, storeDashboard}
 	}
 	if d != nil {
 		e.Report, err = e.WithDashboard(*d, e.Profile)
@@ -61,6 +61,9 @@ func (a appServer) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := a.choose(r, v, e, q)
+	if broke(w, r, notOpened, err) {
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return

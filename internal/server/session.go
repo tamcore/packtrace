@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -31,6 +32,9 @@ func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 	}
 	v, err := a.db.Lookup(r.Context(), c.Value, time.Now())
 	if err != nil {
+		if g, ok := r.Context().Value(gateKey{}).(*sessionGate); ok && !errors.Is(err, sql.ErrNoRows) {
+			g.lost = err
+		}
 		return store.Vehicle{}, false
 	}
 	a.uses(r, c.Value)

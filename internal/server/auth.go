@@ -37,7 +37,11 @@ func (a appServer) argon2(ctx context.Context, f func()) bool {
 		select {
 		case a.argon <- struct{}{}:
 		case <-ctx.Done():
-			note(ctx, overloadPassword, nil)
+			if clientLeft(ctx, ctx.Err()) {
+				traceOf(ctx).canceled = true
+			} else {
+				note(ctx, timeoutPassword, "")
+			}
 			return false
 		}
 	}
