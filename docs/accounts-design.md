@@ -46,7 +46,7 @@ One migration, `011.sql` and `pg011.sql`. Schema 10 is the newest today. If anot
 
 ```sql
 CREATE TABLE accounts (
-    id TEXT PRIMARY KEY,                -- randomID(), never reused
+    id TEXT PRIMARY KEY NOT NULL,       -- UUIDv4, never reused
     login TEXT NOT NULL CHECK (login=lower(login) AND length(login) BETWEEN 3 AND 32),
     role TEXT NOT NULL CHECK (role IN ('admin','user')),
     hash TEXT NOT NULL,                 -- Argon2id, or '' until the first password is set
@@ -83,9 +83,33 @@ PRAGMA user_version=11;
 - **Unchanged:** `result`, `first_export`, `second_export`, `profile` and `engine`. A new owner or a recalculation never writes them.
 - **Copy to PostgreSQL:** `accounts` and `vehicles` go into `copiedTables`, `account_codes` and `account_sessions` into `grantTables`.
 
+### Account IDs and PostgreSQL scale-out
+
+Packtrace generates an immutable [UUIDv4](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.4) for each account, including the first admin, using Go's `crypto/rand`. Independent writers need no shared sequence. The ID contains no login, VIN or shard number. A primary key collision must never attach a new account to an existing one.
+
+Use canonical lowercase UUID text in SQLite and the native [`uuid` type](https://www.postgresql.org/docs/current/datatype-uuid.html) in PostgreSQL for `accounts.id`, `account_codes.account`, `account_sessions.account` and `vehicles.owner`. Preserve the same value through copy, backup, restore and rebalancing. Vehicle IDs and session tokens keep their existing formats.
+
+Schema 11 runs on one database. The following changes would prepare PostgreSQL for multiple nodes.
+
+- Keep a global account directory for unique logins, session lookup and the last-admin check. A table [partitioned by account ID](https://www.postgresql.org/docs/current/ddl-partitioning.html#DDL-PARTITIONING-DECLARATIVE-LIMITATIONS) cannot enforce `UNIQUE(login)` on its own.
+- Distribute owned data by a hash of the full account UUID. Keep each account's vehicles, reports, tests and preferences together. Resolve the account from the session and include its ID in queries and joins. The database or router maps partitions to nodes. Moving a partition leaves IDs intact.
+- Before distribution, add an account ID column to each table that needs one. Backfill it from the verified owner (D1). Include it in primary and unique keys and in foreign keys between those tables. Check counts and ownership before switching reads. Keep unassigned data separate and admin-only. Treat reassignment between accounts as a move that must preserve the report and revoke the previous owner's access.
+- Plan cluster-wide coordination for admin changes and transfers before enabling multiple writers. PostgreSQL table partitioning alone does not distribute data across servers.
+
 ## Accounts and sessions
 
-**First admin.** `packtrace admin-code --login NAME` on the host creates the admin account if the login is free, and prints a one-time code that is valid for 24 hours. The admin enters the login, the code and a new password on the web page for codes. For an existing admin the command issues a new code, which is also the recovery if no admin can sign in. It refuses the login of a `user`. No default account exists, and no password is in a flag, a variable or a log.
+### First admin
+
+On the first start with `--access both` or `--access accounts` and an empty accounts table, Packtrace creates one admin before accepting requests. No setup command or code is needed.
+
+- With neither variable set, the initial credentials are `admin:admin`. Sign in with username `admin` and password `admin`. In **Account settings** you can change the username and password. Change the default password before exposing the service to other people. The default is the only exception to the 12 to 128 character rule for new passwords.
+- To choose the credentials in advance, set both `PACKTRACE_ADMIN_USER` and `PACKTRACE_ADMIN_PASS` in the container environment before that first start. Supply the password through a secret. If either variable is set, both values must be present and valid. Otherwise startup fails with a configuration error. Never print the values or fall back to the default on error.
+
+Check for an empty accounts table and insert the admin in one serialized transaction. Store only the Argon2id password hash. Once an account exists, ignore the variables. Restarting, switching modes or renaming the admin never resets credentials or creates a second admin. The operator can remove the variables after setup.
+
+**Recovery.** If no admin can sign in, `packtrace admin-code --login NAME` on the host issues a one-time code valid for 24 hours for an existing admin only. It cannot create an account or promote a user.
+
+### Account management and sessions
 
 **Other accounts.** An admin creates an account with a login and a role. The page shows the one-time code once. The admin gives it to the person through a private channel. A forgotten password uses the same way. A new code replaces an old one, as in `IssueSetupCode`. The old password works until the code is used (D5).
 
@@ -179,7 +203,7 @@ The deletion of a report in the browser is new. It has a confirmation page like 
 | --- | --- | --- | --- |
 | 1 | `packtrace backup`, or `pg_dump`. Test the restore | – | – |
 | 2 | Install the release with schema 11. Access stays `vin` | Older release and the backup from step 1 | All changes since the backup are lost, because older binaries refuse schema 11 in `migrate` and `upgradePostgres` (D9) |
-| 3 | `packtrace admin-code`, then `--access both` | `--access vin` | No data is lost. Reports of accounts are hidden until accounts are active again. They never appear under the VIN |
+| 3 | Choose [first admin](#first-admin) credentials, start with `--access both`, sign in and replace any default password before opening access | `--access vin` | No data is lost. Reports of accounts are hidden until accounts are active again. They never appear under the VIN |
 | 4 | Assign or delete the old reports. `packtrace stats` shows how many are left | Assign the report to the correct account | An assigned report cannot go back to the VIN, because everyone who knows the VIN could then read it. A deleted one is only in the backup |
 | 5 | `--access accounts` | `--access both` | None |
 | 6 | Later release with schema 12: delete `credentials`, `setup_codes` and `sessions`, and remove the VIN routes (D8) | Older release and a new backup | All changes since that backup are lost |
@@ -227,6 +251,9 @@ Synthetic data only: `TEST0000000000001`, and `TEST0000000010001` with the same 
 | Every route | `webWrites` and `vehicleAnswers` also run with an account session. A new route without a case fails in `TestEveryChangingRouteIsKnown` and `TestEveryAnswerIsKnown` |
 | Stale sessions | Each event of the table in [Accounts and sessions](#accounts-and-sessions), and expiry, between the first check and the write or the first byte: 401, no data, no change |
 | Write methods and locks | `allWrites` contains the new methods. One test for each row of [Simultaneous requests](#simultaneous-requests) |
+| First admin | Start with each account mode, with defaults and with both overrides. Only the chosen credentials work. Reject incomplete overrides without logging values. VIN-only mode creates no admin. Concurrent starts create exactly one |
+| Admin changes | Change the username and password, restart with different or absent overrides and switch modes. Only the new credentials work, the ID stays the same and no extra admin appears. Recovery rejects unknown and non-admin logins |
+| Account IDs | Generate UUIDv4 IDs independently. Verify login reuse gets a fresh ID and copy and restore preserve IDs and references. In a PostgreSQL hash partition test, verify rows for one account route together and different accounts can share a partition without sharing access |
 | Admin | Sees all reports and tests, cannot edit or delete those of others, sees own reports separately. Nobody can remove the last admin. A user gets 404 on each admin route |
 | Old protected history | In `both`, it opens with its password only, and shows no report of an account with the same VIN. Its password neither opens nor blocks reports of an account. In `accounts`, its routes do not exist |
 | Assignment and deleted account | Only selected reports move. A wrong VIN is refused. Old sessions end. A reused login sees nothing |
@@ -241,15 +268,15 @@ In this order, one PR each. `--access` comes with issue 10, so a release before 
 | # | Content | Needs |
 | --- | --- | --- |
 | 1 | Schema 11 for both databases, copy, backup and restore, migration checks | – |
-| 2 | Store: accounts, codes, sign-in, sessions, last admin, locks | 1 |
+| 2 | Store: UUIDv4 account IDs, first admin creation, codes, sign-in, sessions, last admin, locks | 1 |
 | 3 | Store: `vehicles`, `Vehicle.Owner`, `inSession` for accounts, isolation tests with one VIN | 2 |
-| 4 | Server: sign-in, sign-out, code and password pages, session gate, limits, access log | 2 |
+| 4 | Server: sign-in, sign-out, code page, username and password changes, session gate, limits, access log | 2 |
 | 5 | Server: vehicle page, reports, PDFs, tests, trend and profile with an account session | 3, 4 |
 | 6 | Server: uploads, `.brc`, ZIP and held uploads with an account session | 5 |
 | 7 | My reports with filter, pages and upload. Deletion of own reports and empty vehicles | 6 |
-| 8 | Admin: manage accounts. Command `packtrace admin-code` | 4 |
+| 8 | Admin: manage accounts. Recovery for existing admins with `packtrace admin-code` | 4 |
 | 9 | Admin: all reports, list without owner, assignment, deletion. Numbers in `stats` | 7, 8 |
-| 10 | `--access` in the command and the chart, runbook, updated README and docs pages | 9 |
+| 10 | `--access` in the command and the chart, first admin environment variables and startup, runbook, updated README and docs pages | 9 |
 | 11 | After a separate decision: schema 12, removal of vehicle passwords and VIN routes | 10 and D8 |
 
 #87 and #93 do not depend on this. They change the pages of the VIN access, which stay in `vin` and `both`.
@@ -264,7 +291,7 @@ None of these is decided. "Recommended" is the opinion of this proposal.
 | D2 | What can VIN access do in `both`? | **a)** Everything as today. No user loses a function, but new reports without an owner can appear. **b)** Read only. The number of old reports only falls, but owners without an account cannot upload | a, with a short transition |
 | D3 | What happens to the reports of a deleted account? | **a)** They stay for admins until assigned or deleted. Nothing is lost by mistake, but data of a former user stays until somebody acts. **b)** They are deleted with the account. Best for privacy, but final. **c)** The admin selects a or b at each deletion. One more path to test | a, as suggested in #98 |
 | D4 | How does an old report get an owner? | **a)** Only an admin assigns it. Manual work for each history. **b)** Also a signed-in user who knows the vehicle password. Less work, but a previous owner can claim the reports of the present one, and open histories have no password | a |
-| D5 | How does a user get the first password? | **a)** One-time code, valid for 24 hours. The admin never knows the password. **b)** The admin sets a password. One table less, but two people know it, and it can stay unchanged | a |
+| D5 | How do accounts after the first admin get their first password? | **a)** One-time code, valid for 24 hours. The admin never knows the password. **b)** The admin sets a password. One table less, but two people know it, and it can stay unchanged | a |
 | D6 | How long does an account session last? | **a)** 30 minutes, as for a vehicle. Safe on shared devices, but many sign-ins. **b)** 12 hours, fixed. An open browser on a shared device stays signed in for that time. **c)** Extended with each request. Comfortable, but page views then write to the database | b |
 | D7 | What can an admin do with reports of other accounts? | **a)** Read them, and assign them to another account. This corrects a wrong assignment, but moves a report without its owner. **b)** Read only. A wrong assignment can then be corrected only after the deletion of the account. **c)** Also edit and delete. Helps with support, but changes data without the owner | a |
 | D8 | When do vehicle passwords end? | **a)** Never. The old code and its tests stay forever. **b)** With schema 12, after at least one release in which the maintainer runs `accounts` and `stats` shows no old history. **c)** Together with schema 11. No transition | b. Then `accounts` also becomes the only mode |
