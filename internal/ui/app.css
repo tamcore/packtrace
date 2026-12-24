@@ -88,7 +88,8 @@ input[type=radio]{width:22px;height:22px;flex:none;margin:1px 0 0;padding:0;acce
 input[type=checkbox]{width:22px;height:22px;flex:none;margin:1px 0 0;padding:0;accent-color:var(--green)}
 .tag{display:inline-block;margin-left:6px;padding:0 8px;border:1px solid var(--green);border-radius:99px;color:var(--green);font-size:12px}
 .download{margin:22px 0 12px}.next{margin-top:38px}.actions{display:flex;flex-wrap:wrap;gap:24px;margin-top:22px}
-.capacities{margin:26px 0 14px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:end}.pair label::first-letter{text-transform:uppercase}
+.capacities{margin:26px 0 14px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:end}.pair label::first-letter{text-transform:uppercase}.pair:has(.error){align-items:start}
+.choice{margin-top:26px}.choice .option>div{flex:1}.choice .hint{margin-top:2px}.error{margin:0 0 12px;font-size:14px;font-weight:620;color:light-dark(#9c2f12,#ffb59e)}:is(.error,.problems a)::first-letter{text-transform:uppercase}.problems a{display:block;color:inherit;text-decoration:underline}[aria-invalid]{border:2px solid light-dark(#9c2f12,#ffb59e)}
 .limits table{margin-top:18px}p>.tag{margin-left:0}
 details+.metrics,.trend{margin-top:22px}.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:12px 34px}
 figure{margin:0;min-width:0}figure h3{display:flex;align-items:center;gap:6px}.chart{display:block;margin-top:14px;overflow:visible}

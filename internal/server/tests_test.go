@@ -12,6 +12,7 @@ import (
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/store"
+	"github.com/tamcore/packtrace/internal/ui"
 )
 
 const (
@@ -31,10 +32,9 @@ func minimal() url.Values {
 
 // matchingForm is an entry with the same capacity kind, method and window as a projection of Packtrace.
 func matchingForm() url.Values {
-	method, window := battery.OwnMethod()
 	form := minimal()
-	for k, v := range map[string]string{fieldMethod: method, "window": window, fieldOdometer: "6000", "health": "87.5",
-		"usable_current": "70", "usable_new": "80", "net_current": "72.5"} {
+	for k, v := range map[string]string{methodAnswer: ui.ChoiceOwn, windowAnswer: ui.ChoiceOwn, fieldOdometer: "6000",
+		fieldHealth: "87.5", "usable_current": "70", fieldUsableNew: "80", "net_current": "72.5"} {
 		form.Set(k, v)
 	}
 	return form
@@ -101,14 +101,17 @@ func TestRejectedTestKeepsInput(t *testing.T) {
 		"line break":     {fieldProvider, "a\nb", "printable characters"},
 		"long provider":  {fieldProvider, strings.Repeat("x", 81), "at most 80"},
 		"long method":    {fieldMethod, strings.Repeat("🔋", 161), "at most 160"},
-		"not a number":   {"health", "NaN", "state of health as a number"},
-		"exponent":       {"net_new", "7e1", "net capacity as a number"},
-		"comma":          {"gross_current", "75,5", "gross capacity as a number"},
-		"zero":           {"usable_new", "0", "between 0.1 and 1000"},
+		"not a number":   {fieldHealth, "NaN", "state of health as a number"},
+		"exponent":       {"net_new", "7e1", "net capacity when new as a number"},
+		"comma":          {"gross_current", "1,234", "gross capacity at the test as a number"},
+		"zero":           {fieldUsableNew, "0", "between 0.1 and 1000"},
 		"odometer parts": {fieldOdometer, "12.5", "odometer reading as a whole number"},
 		"huge odometer":  {fieldOdometer, "99999999999999999999", "odometer reading as a whole number"},
 	} {
 		form := matchingForm()
+		if s[0] == fieldMethod {
+			form.Set(methodAnswer, ui.ChoiceOther)
+		}
 		form.Set(s[0], s[1])
 		body := check(t, h, confirmForm(c, testsPath, form), 422).Body.String()
 		if !strings.Contains(body, s[2]) || !strings.Contains(body, `role="alert"`) ||
@@ -223,7 +226,7 @@ func TestContradictoryTestIsKept(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	form := matchingForm()
-	form.Set("health", "99")
+	form.Set(fieldHealth, "99")
 	form.Set("net_current", "60")
 	contains(t, page(t, h, c, entered(t, h, c, form)), "do not fit the entered state of health of 99%",
 		"net 60 kWh is below usable 70 kWh", "Packtrace changed nothing")

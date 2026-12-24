@@ -44,38 +44,59 @@
 {{end}}
 
 {{define "test-form"}}
-{{$f := .Test.Form}}
 <h1>{{if .Test.ID}}Edit battery test{{else}}Enter a battery test{{end}}</h1>
-<p>Copy the values from the certificate of a workshop or test provider. Leave a field empty if the certificate does not state it. They stay marked: {{entered}}.</p>
-{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+<p>Copy the values from the certificate of a workshop or test provider. <b>Only the test date and the provider are required.</b> Leave everything else empty if the certificate does not state it. The values stay marked: {{entered}}.</p>
+{{with .Test.Problems}}<aside class="problems" role="alert" tabindex="-1" autofocus><b>Not saved. Correct {{if eq (len .) 1}}this value{{else}}these {{len .}} values{{end}}:</b>
+<ul>{{range .}}<li><a href="#{{.Field}}">{{.Reason}}.</a></li>{{end}}</ul></aside>{{end}}
 <form class="card" action="/tests{{with .Test.ID}}/{{.}}{{end}}" method="post">
 <input type="hidden" name="binding" value="{{.Binding}}">
 {{if .Test.ID}}<input type="hidden" name="revision" value="{{.Test.Revision}}">{{end}}
-<label for="date">Test date</label>
-<input id="date" name="date" type="date" required min="2000-01-01" value="{{$f.Get "date"}}">
-<label for="provider">Provider</label>
-<input id="provider" name="provider" required maxlength="80" autocomplete="off" value="{{$f.Get "provider"}}">
-<label for="odometer">Odometer <em>km, optional</em></label>
-<input id="odometer" name="odometer" type="number" min="0" max="2000000" step="1" value="{{$f.Get "odometer"}}">
-<label for="method">Method <em>optional</em></label>
-<input id="method" name="method" maxlength="160" autocomplete="off" list="methods" aria-describedby="method-hint" value="{{$f.Get "method"}}">
-<datalist id="methods"><option value="{{ownMethod}}"></option></datalist>
-<label for="window">Charge window <em>optional</em></label>
-<input id="window" name="window" maxlength="80" autocomplete="off" list="windows" aria-describedby="method-hint" value="{{$f.Get "window"}}">
-<datalist id="windows"><option value="{{ownWindow}}"></option></datalist>
-<p class="hint" id="method-hint">Packtrace compares capacities only if both fields have the same text as its own projection: “{{ownMethod}}” and “{{ownWindow}}”. Enter these only if the certificate describes that method.</p>
+{{with .Test.Input "date" "date-hint"}}<label for="date">Test date <em>required</em></label>
+<input id="date" name="date" type="date" required min="2000-01-01" value="{{.Text}}" {{template "described" .}}>
+{{template "problem" .}}
+<p class="hint" id="date-hint">The day of the test, from the year 2000, not in the future.</p>{{end}}
+{{with .Test.Input "provider" "provider-hint"}}<label for="provider">Provider <em>required</em></label>
+<input id="provider" name="provider" required maxlength="80" autocomplete="off" value="{{.Text}}" {{template "described" .}}>
+{{template "problem" .}}
+<p class="hint" id="provider-hint">The workshop or test provider, at most 80 characters.</p>{{end}}
+{{with .Test.Input "odometer" "odometer-hint"}}<label for="odometer">Odometer <em>km, optional</em></label>
+<input id="odometer" name="odometer" type="number" min="0" max="2000000" step="1" value="{{.Text}}" {{template "described" .}}>
+{{template "problem" .}}
+<p class="hint" id="odometer-hint">Whole kilometers, 0 to 2000000.</p>{{end}}
+{{range .Test.Choices}}<fieldset class="choice"><legend>{{.Label}} <em>optional</em></legend>
+<div class="option"><input type="radio" name="{{.Name}}_choice" id="{{.Name}}-none" value="none"{{if eq .Answer "none"}} checked{{end}}>
+<div><label for="{{.Name}}-none">Not stated or unknown</label></div></div>
+<div class="option"><input type="radio" name="{{.Name}}_choice" id="{{.Name}}-own" value="own"{{if eq .Answer "own"}} checked{{end}} aria-describedby="{{.Name}}-own-hint">
+<div><label for="{{.Name}}-own">Same as Packtrace</label>
+<p class="hint" id="{{.Name}}-own-hint">“{{.Own}}”. Select this only if the certificate describes exactly this.</p></div></div>
+<div class="option"><input type="radio" name="{{.Name}}_choice" id="{{.Name}}-other" value="other"{{if eq .Answer "other"}} checked{{end}}>
+<div><label for="{{.Name}}-other">Text from the certificate</label>
+<input id="{{.Name}}" name="{{.Name}}" maxlength="{{.Limit}}" autocomplete="off" aria-label="{{.Label}}, text from the certificate" value="{{.Text}}" {{template "described" .TestInput}}>
+{{template "problem" .TestInput}}
+<p class="hint" id="{{.Name}}-hint">At most {{.Limit}} characters. Packtrace shows this text, but does not compare an entry that has it.</p></div></div>
+</fieldset>
+{{end}}<p class="hint">Packtrace compares the capacity only if you select <b>Same as Packtrace</b> for the method and for the charge window.</p>
 <label for="health">State of health <em>%, optional</em></label>
-<input id="health" name="health" type="number" min="1" max="120" step="any" aria-describedby="health-hint" value="{{$f.Get "health"}}">
-<p class="hint" id="health-hint">Enter the percentage of the certificate. If the vehicle reported it, say so under Method.</p>
+{{template "decimal" .Test.Input "health" "health-hint"}}
+<p class="hint" id="health-hint">1 to 120 %, for example 87.5. Up to 3 digits after a point or 2 after a comma. Enter the percentage of the certificate. If the vehicle reported it, say so under Method.</p>
 <fieldset class="capacities"><legend>Capacities <em>kWh, optional</em></legend>
+<p class="hint" id="capacity-hint">0.1 to 1000 kWh, for example 75.5. Up to 3 digits after a point or 2 after a comma.</p>
 <p class="hint">Gross includes net, and net includes usable. If the certificate does not name the kind, leave the capacity out.</p>
 {{range kinds}}<div class="pair">
-<div><label for="{{.}}-current">{{.}} at the test</label>
-<input id="{{.}}-current" name="{{.}}_current" type="number" min="0.1" max="1000" step="any" value="{{$f.Get (print . "_current")}}"></div>
-<div><label for="{{.}}-new">{{.}} when new</label>
-<input id="{{.}}-new" name="{{.}}_new" type="number" min="0.1" max="1000" step="any" value="{{$f.Get (print . "_new")}}"></div>
+<div><label for="{{.}}_current">{{.}} at the test</label>
+{{template "decimal" $.Test.Input (print . "_current") "capacity-hint"}}</div>
+<div><label for="{{.}}_new">{{.}} when new</label>
+{{template "decimal" $.Test.Input (print . "_new") "capacity-hint"}}</div>
 </div>{{end}}
 </fieldset>
 <button>Save entry <span>→</span></button>
+<a href="{{if .Test.ID}}/tests/{{.Test.ID}}{{else}}/{{end}}">Cancel without saving</a>
 </form>
 {{end}}
+
+{{define "described"}}aria-describedby="{{.Hint}}{{if .Problem}} {{.Name}}-error{{end}}"{{if .Problem}} aria-invalid="true"{{end}}{{end}}
+
+{{define "problem"}}{{with .Problem}}<p class="error" id="{{.Field}}-error">{{.Reason}}.</p>{{end}}{{end}}
+
+{{define "decimal"}}<input id="{{.Name}}" name="{{.Name}}" inputmode="decimal" autocomplete="off" pattern="{{decimals}}" title="A number such as 75.5. Up to 3 digits after a point or 2 after a comma." value="{{.Text}}" {{template "described" .}}>
+{{template "problem" .}}{{end}}
