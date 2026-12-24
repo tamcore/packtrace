@@ -122,6 +122,8 @@ Stop the server before you use `--yes`. The command never works on the live data
 4. It upgrades the copy to the current schema and repeats the checks.
 5. Only then it replaces the live database with that copy and checks it again.
 
+If this version cannot read the live database, because its file is damaged or a newer release has upgraded it, the command moves the file aside after the checks of the backup. It then restores into a new file, and the message names the former one, for example `packtrace.db.unreadable-20260102T030405Z`. Keep it if you want to try a repair or the newer release, and delete it later, because it contains private data. The command moves nothing if another process holds the lock, or if the database has data from before schema 11, see [Start with a new database](#start-with-a-new-database).
+
 A refused backup leaves passwords, sessions, reports and original inputs of the live database unchanged. The verify-only run does steps 1 to 4. The data volume needs free space for one more copy of the backup. The temporary directory is removed at the end. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
 
 Restore does not accept a backup with a newer schema, or one from before schema 11 with reports or entries. For these, use the release that made the backup, see [Start with a new database](#start-with-a-new-database). The restore brings back the passwords and sessions that were valid at backup time. [Account](accounts-design.md) sessions and codes are the exception: the restore removes them, because the account can be changed or deleted since then. If the backup has no account, the next start with [accounts](accounts.md#first-admin) creates the first admin again.

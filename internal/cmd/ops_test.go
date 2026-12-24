@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -189,6 +190,106 @@ func TestRestoreCreatesADatabase(t *testing.T) {
 	}
 	if !inputsKept(t, to, vinA, id) {
 		t.Error("the restored database lacks the report")
+	}
+}
+
+// unusable has databases that this version cannot open, by the way to make them.
+var unusable = map[string]func(file string) error{
+	"damaged header": func(file string) error { return overwrite(file, 0, make([]byte, 200)) },
+	"truncated":      func(file string) error { return os.Truncate(file, 5000) },
+	"newer schema":   func(file string) error { return overwrite(file, 60, []byte{0, 0, 0, 99}) }, // user_version
+}
+
+func overwrite(file string, at int64, data []byte) error {
+	f, err := os.OpenFile(file, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteAt(data, at)
+	return errors.Join(err, f.Close())
+}
+
+func content(t *testing.T, file string) string {
+	t.Helper()
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func ran(line string, more ...string) (int, string) {
+	args := append(strings.Fields(line), more...)
+	var out bytes.Buffer
+	return commands[args[0]](args[1:], &out, &out), out.String()
+}
+
+func TestRestoreReplacesADatabaseThatCannotBeOpened(t *testing.T) {
+	good := t.TempDir()
+	id, _ := seedData(t, good)
+	backupFile, junk := filepath.Join(t.TempDir(), "backup.db"), filepath.Join(t.TempDir(), "junk.db")
+	if code, out := ran("backup", dataFlag, good, "--out", backupFile); code != 0 {
+		t.Fatal(out)
+	}
+	if err := os.WriteFile(junk, []byte("no backup"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for name, spoil := range unusable {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			seedData(t, dir)
+			file := filepath.Join(dir, "packtrace.db")
+			if err := spoil(file); err != nil {
+				t.Fatal(err)
+			}
+			before := content(t, file)
+			if code, out := ran("restore --yes", dataFlag, dir, "--from", junk); code != 1 || content(t, file) != before {
+				t.Error("a refused backup changed the database", out)
+			}
+			code, out := ran("restore --yes", dataFlag, dir, "--from", backupFile)
+			if code != 0 || !strings.Contains(out, "Restored and verified") || !inputsKept(t, dir, vinA, id) {
+				t.Fatal(code, out)
+			}
+			kept, err := filepath.Glob(file + ".unreadable-*Z")
+			if err != nil || len(kept) != 1 || !strings.Contains(out, kept[0]) {
+				t.Fatal("the message must name the former database", kept, out, err)
+			}
+			if content(t, kept[0]) != before {
+				t.Error("the former database changed")
+			}
+		})
+	}
+}
+
+// Only a file that this version cannot read moves away. A lock or old data needs an action of the operator.
+func TestRestoreMovesNoReadableDatabase(t *testing.T) {
+	good, old := t.TempDir(), withOldReport(t)
+	seedData(t, good)
+	backupFile := filepath.Join(t.TempDir(), "backup.db")
+	if code, out := ran("backup", dataFlag, good, "--out", backupFile); code != 0 {
+		t.Fatal(out)
+	}
+	if code, out := ran("restore --yes", dataFlag, old, "--from", backupFile); code != 1 ||
+		!strings.Contains(out, store.ErrOldData.Error()) {
+		t.Error(code, out)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(good, "packtrace.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+	if _, err = db.ExecContext(t.Context(), "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := ran("restore --yes", dataFlag, good, "--from", backupFile); code != 1 ||
+		!strings.Contains(out, "locked") {
+		t.Error(code, out)
+	}
+	for _, dir := range []string{good, old} {
+		if moved, _ := filepath.Glob(filepath.Join(dir, "*unreadable*")); len(moved) != 0 {
+			t.Error("moved", moved)
+		}
 	}
 }
 

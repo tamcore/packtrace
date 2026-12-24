@@ -40,12 +40,7 @@ func parse(name string, args []string, errw io.Writer, define func(*flag.FlagSet
 
 // withStore runs fn on an existing database.
 func withStore(dir string, errw io.Writer, fn func(context.Context, *store.Store) int) int {
-	return opened(openExisting, dir, errw, fn)
-}
-
-func opened(open func(string) (*store.Store, error), dir string, errw io.Writer,
-	fn func(context.Context, *store.Store) int) int {
-	db, err := open(dir)
+	db, err := openExisting(dir)
 	if err != nil {
 		_, _ = fmt.Fprintln(errw, err)
 		return 1
@@ -208,12 +203,24 @@ func restore(args []string, out, errw io.Writer) int {
 			"to replace the database.\n", summary(sum))
 		return 0
 	}
-	return opened(openStore, dir, errw, func(ctx context.Context, db *store.Store) int {
-		sum, err := db.Restore(ctx, file)
-		if err != nil {
-			return fail(errw, "restore failed", err)
-		}
-		_, _ = fmt.Fprintf(out, "Restored and verified: %s.\n", summary(sum))
-		return 0
-	})
+	return replace(dir, file, out, errw)
+}
+
+func replace(dir, file string, out, errw io.Writer) int {
+	ctx := context.Background()
+	db, aside, err := store.OpenToRestore(ctx, dir, file)
+	if aside != "" {
+		_, _ = fmt.Fprintf(out, "This version cannot read the former database. It is now %s. It contains private data. "+
+			"Delete it when you no longer need it.\n", aside)
+	}
+	if err != nil {
+		return fail(errw, "restore failed", err)
+	}
+	defer func() { _ = db.Close() }()
+	sum, err := db.Restore(ctx, file)
+	if err != nil {
+		return fail(errw, "restore failed", err)
+	}
+	_, _ = fmt.Fprintf(out, "Restored and verified: %s.\n", summary(sum))
+	return 0
 }

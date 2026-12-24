@@ -155,6 +155,8 @@ func Open(dir string) (*Store, error) {
 	return &Store{reader{db}, sqliteBackend{}}, nil
 }
 
+var errVersion = errors.New("unsupported schema version")
+
 func migrate(db *sql.DB) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -166,7 +168,7 @@ func migrate(db *sql.DB) error {
 		return err
 	}
 	if n < 0 || n > len(migrations) {
-		return errors.New("unsupported schema version")
+		return errVersion
 	}
 	for i, m := range migrations[n:] {
 		if err = refuseOldData(context.Background(), tx, n+i+1); err != nil {

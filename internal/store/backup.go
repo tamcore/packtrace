@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"modernc.org/sqlite"
@@ -279,6 +280,38 @@ func reproduce(data, a, b, profile []byte) error {
 		return errors.New("recalculation changed the report kind")
 	}
 	return nil
+}
+
+// OpenToRestore opens the database in dir, which the backup shall replace. If this version cannot read the database, it
+// moves the files aside and returns their new name, but only after the backup has passed every check.
+func OpenToRestore(ctx context.Context, dir, backup string) (*Store, string, error) {
+	s, err := Open(dir)
+	if !cannotRead(err) {
+		return s, "", err
+	}
+	if _, err = Verify(ctx, backup, dir); err != nil {
+		return nil, "", err
+	}
+	aside, err := setAside(dir)
+	if err != nil {
+		return nil, aside, err
+	}
+	s, err = Open(dir)
+	return s, aside, err
+}
+
+func setAside(dir string) (string, error) {
+	name := filepath.Join(dir, databaseFile)
+	aside := name + ".unreadable-" + time.Now().UTC().Format("20060102T150405Z")
+	if err := os.Rename(name, aside); err != nil {
+		return "", err
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Rename(name+suffix, aside+suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return aside, err
+		}
+	}
+	return aside, nil
 }
 
 type restorer interface {
