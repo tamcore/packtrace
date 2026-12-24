@@ -122,8 +122,8 @@ func inspect(ctx context.Context, db *sql.DB) (Summary, error) {
 	if sum.Version < 1 || sum.Version > len(migrations) {
 		return sum, errors.New("unsupported schema version")
 	}
-	if err := sameSchema(ctx, db, sum.Version); err != nil {
-		return sum, err
+	if err := sameSchema(ctx, db, sum.Version); err != nil || sum.Version < accountSchema {
+		return sum, err // the upgrade refuses older data
 	}
 	if err := readableResults(ctx, db, &sum); err != nil {
 		return sum, err
@@ -180,17 +180,9 @@ FROM sqlite_master ORDER BY type,name`)
 	return out, rows.Err()
 }
 
-// profileColumn selects the stored profile, or the legacy marker on a schema without one.
-func profileColumn(version int) string {
-	if version < profileSchema {
-		return "'" + legacyProfile + "'"
-	}
-	return "profile"
-}
-
 // readableResults counts the reports and decodes every stored result and profile, whichever version saved it.
 func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
-	rows, err := db.QueryContext(ctx, "SELECT result,"+profileColumn(sum.Version)+" FROM reports")
+	rows, err := db.QueryContext(ctx, "SELECT result,profile FROM reports")
 	if err != nil {
 		return err
 	}
@@ -214,7 +206,7 @@ func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
 // recalculate demands the stored kind only from this build. Another engine version may legitimately differ.
 // The inner query sorts IDs only, because the sources can be large.
 func recalculate(ctx context.Context, db *sql.DB, sum *Summary) error {
-	q := "SELECT result,engine,first_export,second_export," + profileColumn(sum.Version) +
+	const q = "SELECT result,engine,first_export,second_export,profile" +
 		" FROM reports WHERE id IN (SELECT id FROM reports WHERE length(first_export)>0 ORDER BY created DESC LIMIT ?)"
 	rows, err := db.QueryContext(ctx, q, sample)
 	if err != nil {

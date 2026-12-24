@@ -1,10 +1,7 @@
 package store
 
 import (
-	"database/sql"
 	"errors"
-	"net/url"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -142,41 +139,6 @@ func TestSetPassword(t *testing.T) {
 	}
 	if _, err = db.Unlock(ctx, a, "", now); err != nil {
 		t.Fatal("unprotected access not restored", err)
-	}
-}
-
-func TestUpgradeFromOriginalSchema(t *testing.T) {
-	sqliteOnly(t)
-	dir := t.TempDir()
-	dsn := url.URL{Scheme: "file", Path: filepath.Join(dir, "packtrace.db")}
-	raw, err := sql.Open("sqlite", dsn.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = raw.Exec(migrations[0]); err != nil {
-		t.Fatal(err)
-	}
-	a, _ := VehicleFor("TEST0000000000001")
-	id := seedReport(t, raw, a, "x", nil)
-	if err = raw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	db := openDB(t, dir)
-	var version int
-	if err = db.db.pool.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != len(migrations) {
-		t.Fatal(version, err)
-	}
-	if _, _, err = db.Get(t.Context(), a, id, true); err != nil {
-		t.Fatal("history lost", err)
-	}
-	if _, err = db.Unlock(t.Context(), a, "", time.Now()); err != nil {
-		t.Fatal("upgraded vehicle must stay unprotected", err)
-	}
-	if _, err = db.db.pool.Exec("PRAGMA user_version=99"); err != nil || db.Close() != nil {
-		t.Fatal(err)
-	}
-	if _, err = Open(dir); err == nil {
-		t.Fatal("newer schema accepted")
 	}
 }
 

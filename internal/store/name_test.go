@@ -22,21 +22,6 @@ func result(t *testing.T, db *Store, id string) string {
 	return string(b)
 }
 
-// nameAfterUpgrade checks that upgraded reports start unnamed and keep a new name.
-func nameAfterUpgrade(t *testing.T, db *Store, a Vehicle, id string) {
-	t.Helper()
-	e, _, err := db.Get(t.Context(), a, id, false)
-	if err != nil || e.Name != "" || e.Label() != kindRecording {
-		t.Fatal("upgraded report not unnamed", e, err)
-	}
-	if err = db.Rename(t.Context(), session(t, db, a), a, time.Now(), id, tripName); err != nil {
-		t.Fatal(err)
-	}
-	if list, err := db.List(t.Context(), a); err != nil || len(list) != 1 || list[0].Name != tripName {
-		t.Fatal("name not stored", list, err)
-	}
-}
-
 func TestRename(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())

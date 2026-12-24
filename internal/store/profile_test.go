@@ -178,16 +178,6 @@ func TestBackupKeepsProfiles(t *testing.T) {
 	wantPreference(t, target, a, &newer.Variant)
 }
 
-// profileAfterUpgrade checks that an old report has the explicit marker and no model, and that nothing is remembered.
-func profileAfterUpgrade(t *testing.T, db *Store, a Vehicle, id string) {
-	t.Helper()
-	wantProfile(t, db, a, id, battery.Profile{Provenance: battery.Legacy})
-	wantPreference(t, db, a, nil)
-	if got := string(stored(t, db, id)[1]); got != legacyProfile {
-		t.Fatalf("marker %q", got)
-	}
-}
-
 func TestUnknownVehicleSurvivesBackup(t *testing.T) {
 	sqliteOnly(t)
 	ctx := t.Context()

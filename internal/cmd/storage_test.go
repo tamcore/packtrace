@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"bytes"
+	"database/sql"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,5 +150,48 @@ func wantUsableCopy(t *testing.T, dsn string) {
 	}
 	if _, err = db.Unlock(t.Context(), v, "", time.Now()); err != nil {
 		t.Error(err)
+	}
+}
+
+// withOldReport writes what the refusal looks at: a report in the tables of schema 10.
+func withOldReport(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "packtrace.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"reports", "confirmations", "dashboards", "captures", "profile_preferences",
+		"independent_tests"} {
+		if _, err = db.ExecContext(t.Context(), "CREATE TABLE "+table+"(id)"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = db.ExecContext(t.Context(), "INSERT INTO reports VALUES('canary'); PRAGMA user_version=10"); err != nil ||
+		db.Close() != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestOldDatabaseTellsTheOperatorWhatToDo(t *testing.T) {
+	dir := withOldReport(t)
+	for _, line := range []string{statsName, "retention --older-than 9d", "backup --out x.db", "delete --vin " + vinA} {
+		var out, log bytes.Buffer
+		args := strings.Fields(line)
+		if code := commands[args[0]](append(args[1:], dataFlag, dir), &out, &log); code != 1 || out.Len() != 0 ||
+			strings.TrimSpace(log.String()) != store.ErrOldData.Error() {
+			t.Errorf("%s: %d %s %s", line, code, out.String(), log.String())
+		}
+	}
+	if setupCode([]string{"--vin", vinA, dataFlag, dir}, io.Discard) != 1 || runServer([]string{dataFlag, dir}) != 1 {
+		t.Error("started with old data")
+	}
+	broken := t.TempDir()
+	if err := os.WriteFile(filepath.Join(broken, "packtrace.db"), []byte("canary, no database"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openStore(broken); err == nil || err.Error() != "cannot open state directory" {
+		t.Error("another error reached the operator", err)
 	}
 }

@@ -52,4 +52,4 @@ Packtrace does not compare the state of health. If the vehicle itself reported t
 - An entry belongs to the full VIN. The rules for session, [password](passwords.md) and form binding are the same as for reports. Each save and deletion checks again that the session is still open. If you close the vehicle or change the password while a form is on its way, Packtrace changes nothing. Without a password, anyone with the VIN and access to the server can add, change and delete entries.
 - Entries do not appear in reports and PDFs. The [sanitized PDF](operations.md#sanitized-pdf) therefore cannot contain the provider, date or odometer of a test.
 - The access log records the path with the random entry ID, but no entered values.
-- Entries are stored in the table `independent_tests` (schema version 9). The upgrade adds the table and changes no other data. Backup and restore include it. Retention keeps the entries. See [Operator data lifecycle](operations.md).
+- Entries are stored in the table `independent_tests`. Backup and restore include it. Retention keeps the entries. See [Operator data lifecycle](operations.md).

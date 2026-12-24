@@ -43,9 +43,11 @@ var (
 	//go:embed 009.sql
 	independentTests string
 	//go:embed 010.sql
-	captures   string
+	captures string
+	//go:embed 011.sql
+	accounts   string
 	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards, profiles,
-		independentTests, captures}
+		independentTests, captures, accounts}
 )
 
 type Entry struct {
@@ -111,7 +113,8 @@ func init() {
 	})
 }
 
-const dsnOptions = "_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=secure_delete(on)&_txlock=immediate"
+const dsnOptions = "_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=secure_delete(on)" +
+	"&_pragma=foreign_keys(on)&_txlock=immediate"
 
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -157,7 +160,10 @@ func migrate(db *sql.DB) error {
 	if n < 0 || n > len(migrations) {
 		return errors.New("unsupported schema version")
 	}
-	for _, m := range migrations[n:] {
+	for i, m := range migrations[n:] {
+		if err = refuseOldData(context.Background(), tx, n+i+1); err != nil {
+			return err
+		}
 		if _, err = tx.Exec(m); err != nil {
 			return err
 		}
@@ -258,7 +264,7 @@ func (s *Store) Lock(ctx context.Context, token string) error {
 // users go through Import, which also checks the session.
 func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
 	raw []string, name string) (string, error) {
-	id := randomID()
+	id := newReportID()
 	return id, s.exclusive(ctx, v.Key, func(tx *sql.Tx) error { return insert(ctx, tx, id, v, now, r, p, raw, name) })
 }
 
@@ -316,6 +322,9 @@ func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
 func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry, []string, error) {
 	const fields = "SELECT " + entryFields
 	const where = " FROM reports WHERE vehicle=? AND id=?"
+	if err := checkReportID(id); err != nil {
+		return Entry{}, nil, err
+	}
 	if !raw {
 		e, err := entry(s.db.QueryRowContext(ctx, fields+where, v.Key, id), v)
 		return e, nil, err

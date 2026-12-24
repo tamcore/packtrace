@@ -12,9 +12,6 @@ import (
 	"github.com/tamcore/packtrace/internal/battery"
 )
 
-// testSchema is the first schema version with independent tests.
-const testSchema = 9
-
 // ErrStale reports that the entry changed after the form was opened.
 var ErrStale = errors.New("the entry changed")
 
@@ -60,7 +57,7 @@ func (s *Store) AddTest(ctx context.Context, token string, v Vehicle, now time.T
 	}
 	id := randomID()
 	return id, s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		const q = "INSERT INTO independent_tests VALUES(?,?,?,1,?)"
+		const q = "INSERT INTO independent_tests(id,vehicle,created,revision,data) VALUES(?,?,?,1,?)"
 		_, err := tx.ExecContext(ctx, q, id, v.Key, now.UnixNano(), data)
 		return err
 	})
@@ -162,9 +159,6 @@ func (s *Store) clear(ctx context.Context, v Vehicle, statement string) (n int64
 
 // readableTests counts and decodes the independent tests of a database copy.
 func readableTests(ctx context.Context, db *sql.DB, sum *Summary) error {
-	if sum.Version < testSchema {
-		return nil
-	}
 	rows, err := db.QueryContext(ctx, "SELECT data FROM independent_tests")
 	if err != nil {
 		return err

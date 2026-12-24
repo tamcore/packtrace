@@ -80,7 +80,7 @@ Each new report stores a snapshot in the same database statement as the analysis
 | `confirmed` | A user remembered it for the vehicle or accepted the suggestion for this import |
 | `manual` | A user selected it for this import |
 | `unknown` | A user imported [without a vehicle profile](import.md#unknown-vehicle). Only the mapping is stored. Variant and capacity are empty |
-| `legacy` | The report is older than schema 8. No variant, mapping or capacity is stored |
+| `legacy` | The report is older than schema 8. No variant, mapping or capacity is stored. A [database with schema 11](operations.md#start-with-a-new-database) has no such report |
 
 No provenance proves that the profile fits the vehicle. An export that Packtrace can read is not evidence for the pack.
 

@@ -150,7 +150,19 @@ func TestSessionThatEndsBeforeItsLookupIsRefused(t *testing.T) {
 	})
 }
 
-// A session or a setup code from before the move would open the copied history without its password.
+// grantAccount runs a statement for an account of the target, which gets one if it has none.
+func grantAccount(statement string) func(*Store, Vehicle) error {
+	return func(db *Store, _ Vehicle) error {
+		_, err := db.db.pool.Exec(`INSERT INTO accounts SELECT ?,'extra','user','',0,1
+WHERE NOT EXISTS (SELECT 1 FROM accounts)`, newReportID())
+		if err == nil {
+			_, err = db.db.pool.Exec(statement)
+		}
+		return err
+	}
+}
+
+// A session or a code from before the move would open the copied history without its password.
 func TestCopyRefusesATargetThatGrantsAccess(t *testing.T) {
 	for table, grant := range map[string]func(*Store, Vehicle) error{
 		"sessions": func(db *Store, v Vehicle) error {
@@ -161,11 +173,13 @@ func TestCopyRefusesATargetThatGrantsAccess(t *testing.T) {
 			_, err := db.IssueSetupCode(t.Context(), v, time.Now())
 			return err
 		},
+		"account_sessions": grantAccount("INSERT INTO account_sessions SELECT 'x',id,1 FROM accounts LIMIT 1"),
+		"account_codes":    grantAccount("INSERT INTO account_codes SELECT id,'x',1 FROM accounts LIMIT 1"),
 	} {
 		t.Run(table, func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()
 			dsn := postgresOnly(t, dir)
-			oldData(t, dir) // vehicle a has a password
+			fullData(t, dir) // vehicle a has a password
 			before, target := fileSum(t, dir), openDB(t, dir)
 			a, b := vehicles(t)
 			if err := grant(target, a); err != nil {
@@ -187,13 +201,14 @@ func TestCopyRefusesATargetThatGrantsAccess(t *testing.T) {
 			}
 			refused(0)
 			clearTable(t, target, table)
+			put(t, target.db.pool, "DELETE FROM accounts WHERE login='extra'")
 			if _, err := CopyToPostgres(ctx, dir, dsn, true); err != nil {
 				t.Fatal(err)
 			}
 			if err := grant(target, b); err != nil {
 				t.Fatal(err)
 			}
-			refused(4)
+			refused(5)
 		})
 	}
 }

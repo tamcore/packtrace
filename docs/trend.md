@@ -61,7 +61,7 @@ The horizontal axis is the capture time or the odometer.
 
 A report without an odometer reading is not in the chart of the odometer. It stays in the table in both cases.
 
-The entry uses the same session and password rules as a report name. When it is saved, Packtrace checks again that the session is still open. It is stored in the table `captures` (schema version 10). It is part of [backup, restore and deletion](operations.md) and stays when the original files are removed.
+The entry uses the same session and password rules as a report name. When it is saved, Packtrace checks again that the session is still open. It is stored in the table `captures`. It is part of [backup, restore and deletion](operations.md) and stays when the original files are removed.
 
 ## Lowest cell groups
 

@@ -16,7 +16,7 @@ func (s *Store) Confirm(ctx context.Context, token string, v Vehicle, now time.T
 	const query = `INSERT INTO confirmations(report,algorithm,from_s,to_s,created)
 SELECT id,?,?,?,? FROM reports WHERE id=? AND vehicle=?
 ON CONFLICT (report,algorithm,from_s,to_s) DO UPDATE SET created=excluded.created`
-	return s.writeReport(ctx, token, v, now, query, b.Algorithm, b.From, b.To, now.UnixNano(), id, v.Key)
+	return s.writeReport(ctx, token, v, now, id, query, b.Algorithm, b.From, b.To, now.UnixNano(), id, v.Key)
 }
 
 func (s *Store) Confirmed(ctx context.Context, v Vehicle, id string) ([]Bounds, error) {

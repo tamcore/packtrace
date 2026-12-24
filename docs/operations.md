@@ -6,6 +6,19 @@ This page describes SQLite, the default storage. [PostgreSQL](postgresql.md#comm
 
 Every command takes `--data DIR` (default `data`). Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown. This applies to the output of these commands only. The HTTP access log of the server is separate and records the full VIN and the client IP on purpose, see [Storage and deployment](deployment.md). The commands do not clean or expire access logs. Set their retention where you collect them.
 
+## Start with a new database
+
+**This version needs a new database.** Schema 11 gives reports another kind of ID and prepares [accounts](accounts-design.md). It does not convert reports, confirmations, dashboard readings, capture dates, remembered profiles or battery tests from older schemas. If the database has any of them, the server and every command stop with a message and change nothing. This applies to SQLite and [PostgreSQL](postgresql.md#schema-and-upgrades).
+
+1. Stop the server. Keep the old release, because only it can open the old database.
+2. Make a backup with the **old** release: `packtrace backup --data ./data --out ./before-schema-11.db`. The new release refuses the old database for a backup, too. For PostgreSQL use `pg_dump`.
+3. Keep the old data directory. Start the new release with another, empty one, for example `--data ./data-11`. With a container, mount a new volume.
+
+- **To read old reports**, start the old release with the old directory, or restore the backup with it. The new release refuses the backup.
+- **To take a report over**, import its original file again. The report gets a new ID and the time of the new import.
+- **To go back**, start the old release with the old directory. It does not see the reports from the new one.
+- A database without these entries is upgraded. Vehicle passwords, sessions and setup codes in it stay valid.
+
 ## Counts and size by age
 
 ```sh
@@ -46,7 +59,7 @@ packtrace delete --data ./data --vin TEST0000000000001 --scope preference --yes 
 packtrace delete --data ./data --vin TEST0000000000001 --scope tests --yes                         # entered battery tests
 ```
 
-`--scope report` (default) deletes the report, its original inputs, its [stored profile](profiles.md#profile-stored-with-a-report), its interval confirmations, its dashboard readings and its entered capture date. `--scope sources` deletes only the original inputs and keeps the report, its profile and all entries of the user, like retention. The command matches the full VIN digest and the report ID together. A report of another vehicle with the same last four characters is reported as not found and stays unchanged. Each deletion runs in one transaction. An interrupted run changes nothing.
+`--scope report` (default) deletes the report, its original inputs, its [stored profile](profiles.md#profile-stored-with-a-report), its interval confirmations, its dashboard readings and its entered capture date. `--scope sources` deletes only the original inputs and keeps the report, its profile and all entries of the user, like retention. The command matches the full VIN digest and the report ID together. It needs the ID exactly as `packtrace delete` lists it, in lower case. A report of another vehicle with the same last four characters is reported as not found and stays unchanged. Each deletion runs in one transaction. An interrupted run changes nothing.
 
 The [remembered profile](profiles.md#remembered-profile) belongs to the vehicle, not to a report. Deleting the last report of a vehicle also deletes it in the same transaction, so that no vehicle model stays behind. The next import then uses the automatic default. `--scope preference` without `--report` deletes only the remembered profile, also when no report exists. Without `--yes` it prints the profile and changes nothing. Saved reports keep their own profile. Password and setup codes stay in every case.
 
@@ -79,7 +92,7 @@ Stop the server before you use `--yes`. The command never works on the live data
 
 A refused backup leaves passwords, sessions, reports and original inputs of the live database unchanged. The verify-only run does steps 1 to 4. The data volume needs free space for one more copy of the backup. The temporary directory is removed at the end. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
 
-Restore does not accept a backup with a newer schema. A backup from before schema 8 has no profiles. The upgrade marks its reports as `legacy` and remembers nothing. A backup from before schema 9 has no entered battery tests. The restore brings back the passwords and sessions that were valid at backup time.
+Restore does not accept a backup with a newer schema, or one from before schema 11 with reports or entries. For these, use the release that made the backup, see [Start with a new database](#start-with-a-new-database). The restore brings back the passwords and sessions that were valid at backup time.
 
 ## WAL limitations
 
@@ -98,4 +111,4 @@ The file name shows which copy you have:
 | Private | `packtrace-private-saved-<report ID>.pdf` | `packtrace-private-recalculated-<report ID>.pdf` |
 | Sanitized | `packtrace-sanitized-saved.pdf` | `packtrace-sanitized-recalculated.pdf` |
 
-The report ID is random and says nothing about the vehicle. The name of a sanitized copy is the same for all reports, so nobody can link it to a private copy or to a report address. The browser adds a number if the folder already has a file with this name.
+The report ID is a UUID of version 7, for example `019b4c1e-7d2a-7c3b-9f10-2a6d5e8b4c71`. It shows the approximate time of the import, so a private file name and a report address do, too. It says nothing about the vehicle, is no secret and gives no access. It never changes, also not after a backup and a restore. The name of a sanitized copy is the same for all reports, so nobody can link it to a private copy or to a report address. The browser adds a number if the folder already has a file with this name.

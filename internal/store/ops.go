@@ -86,6 +86,9 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 	if scope != ScopeReport && scope != ScopeSources {
 		return 0, errors.New("unknown scope")
 	}
+	if err := checkReportID(id); err != nil {
+		return 0, err
+	}
 	var size int64
 	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, "SELECT "+inputSize+" FROM reports WHERE vehicle=? AND id=?", v.Key, id).
@@ -112,7 +115,7 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 // removeReport deletes a report with everything that a user added to it. The remembered
 // profile goes with the last report, so that nothing about the vehicle model stays behind.
 func removeReport(ctx context.Context, tx *sql.Tx, v Vehicle, id string) error {
-	for _, table := range []string{"confirmations", "dashboards", "captures"} {
+	for _, table := range entryTables {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE report=?", id); err != nil {
 			return err
 		}

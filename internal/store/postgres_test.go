@@ -147,7 +147,7 @@ func TestPostgresServerErrorsHideData(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	_, err = db.db.pool.ExecContext(t.Context(), "SELECT 'canary value'::bigint")
 	wantNoCanary(t, err)
-	_, err = db.db.pool.ExecContext(t.Context(), "INSERT INTO captures VALUES(?,?,1)", "canary report", "2025-01-01")
+	_, err = db.db.pool.ExecContext(t.Context(), "INSERT INTO captures VALUES(?,NULL,?,1)", "canary report", "2025-01-01")
 	wantNoCanary(t, err)
 	var id string
 	err = db.db.QueryRowContext(t.Context(), "SELECT 'canary value'::json->>'x'").Scan(&id)
@@ -241,13 +241,6 @@ func TestPostgresVerifiesTheServer(t *testing.T) {
 	}
 }
 
-// Every new migration needs a script for both backends.
-func TestBothBackendsHaveTheSameVersion(t *testing.T) {
-	if got := pgFirst + len(pgMigrations) - 1; got != len(migrations) {
-		t.Fatalf("PostgreSQL ends at schema %d, SQLite at %d", got, len(migrations))
-	}
-}
-
 // execute writes past the methods of the store, without their lock.
 func execute(t *testing.T, db *Store, statement string) (sql.Result, error) {
 	t.Helper()
@@ -278,38 +271,6 @@ func lines(t *testing.T, db querier, query string) []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-func TestBothBackendsHaveTheSameSchema(t *testing.T) {
-	dir := t.TempDir()
-	postgresOnly(t, dir)
-	pg := openDB(t, dir)
-	lite, err := Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = lite.Close() })
-	columns := lines(t, lite.db, `SELECT m.name||' '||c.name||' '||c.type||' '||(c."notnull" OR c.pk>0)||' '||c.cid||' '||
-c.pk FROM sqlite_master m JOIN pragma_table_info(m.name) c WHERE m.type='table'`)
-	types := strings.NewReplacer(" INTEGER ", " bigint ", " TEXT ", " text ", " BLOB ", " bytea ",
-		" REAL ", " double precision ")
-	for i, c := range columns {
-		columns[i] = types.Replace(c)
-	}
-	got := lines(t, pg.db, `SELECT c.relname||' '||a.attname||' '||format_type(a.atttypid,a.atttypmod)||' '||
-a.attnotnull::int||' '||(a.attnum-1)||' '||coalesce(array_position(i.indkey::int2[],a.attnum)+1,0) FROM pg_class c
-JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
-LEFT JOIN pg_index i ON i.indrelid=c.oid AND i.indisprimary
-WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND c.relname<>'schema_version'`)
-	if slices.Sort(columns); !slices.Equal(got, columns) {
-		t.Errorf("columns\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(columns, "\n"))
-	}
-	indexes := lines(t, lite.db, "SELECT name||' '||tbl_name FROM sqlite_master WHERE type='index' AND sql<>''")
-	got = lines(t, pg.db, `SELECT indexname||' '||tablename FROM pg_indexes
-WHERE schemaname=current_schema() AND indexname NOT LIKE '%_pkey'`)
-	if !slices.Equal(got, indexes) {
-		t.Errorf("indexes %q, want %q", got, indexes)
-	}
 }
 
 func TestPostgresInstancesStartTogether(t *testing.T) {

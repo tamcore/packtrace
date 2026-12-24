@@ -218,7 +218,7 @@ func TestDeletionLeavesNoSimultaneousEntry(t *testing.T) {
 				}
 			})
 	}
-	for _, table := range []string{"reports", "confirmations", "dashboards", "captures"} {
+	for _, table := range append([]string{reportTable}, entryTables...) {
 		if n := rowCount(t, one, table); n != 0 {
 			t.Error(table, "still has rows", n)
 		}

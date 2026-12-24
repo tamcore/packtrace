@@ -83,7 +83,8 @@ func TestOperatorCommands(t *testing.T) {
 	dir := t.TempDir()
 	idA, idB := seedData(t, dir)
 	backupFile := filepath.Join(t.TempDir(), "backup.db")
-	expand := strings.NewReplacer("{a}", vinA, "{b}", vinB, "{ida}", idA, "{idb}", idB, "{file}", backupFile)
+	expand := strings.NewReplacer("{a}", vinA, "{b}", vinB, "{ida}", idA, "{idb}", idB,
+		"{upper}", strings.ToUpper(idA), "{file}", backupFile)
 	var log bytes.Buffer
 	steps := []step{
 		{"stats", 0, "under 30 days"},
@@ -96,9 +97,11 @@ func TestOperatorCommands(t *testing.T) {
 		{"delete --vin {b} --scope tests --yes", 0, "Deleted 1 entered battery tests"},
 		{"delete --vin {b} --scope tests --yes", 1, "no entered battery tests"},
 		{"delete --vin {a} --report {idb} --yes", 1, "not found"},
+		{"delete --vin {a} --report {upper} --yes", 1, "for this vehicle"},
+		{"delete --vin {a} --report other --yes", 1, "for this vehicle"},
 		{"delete --vin {a} --report {ida} --scope sources", 0, "Dry run"},
 		{"retention --older-than 1d", 0, "Dry run: 2 reports"},
-		{"backup --out {file}", 0, "verified: schema 10, 2 reports, 1 entered battery tests"},
+		{"backup --out {file}", 0, "verified: schema 11, 2 reports, 1 entered battery tests"},
 		{"backup --out {file}", 1, "failed"},
 		{"restore --from {file}", 0, "Dry run"},
 		{"delete --vin {a} --report {ida} --scope sources --yes", 0, "Removed"},

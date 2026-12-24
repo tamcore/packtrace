@@ -10,12 +10,6 @@ import (
 	"github.com/tamcore/packtrace/internal/battery"
 )
 
-// legacyProfile is the marker that schema 8 gives to every older report.
-const (
-	profileSchema = 8
-	legacyProfile = `{"Provenance":"legacy"}`
-)
-
 // encodeProfile accepts only a complete profile, so that a new report can never look like a legacy one.
 func encodeProfile(p battery.Profile) (string, error) {
 	if p.Provenance == battery.Legacy {
@@ -53,7 +47,7 @@ func (s *Store) Preference(ctx context.Context, v Vehicle) (*battery.Ref, error)
 // Remember sets the variant for future imports of v in a live session. Stored reports keep their own profile.
 func (s *Store) Remember(ctx context.Context, token string, v Vehicle, now time.Time, r battery.Ref) error {
 	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO profile_preferences VALUES(?,?,?,?)
+		_, err := tx.ExecContext(ctx, `INSERT INTO profile_preferences(vehicle,variant,version,created) VALUES(?,?,?,?)
 ON CONFLICT (vehicle) DO UPDATE SET variant=excluded.variant,version=excluded.version,created=excluded.created`,
 			v.Key, r.ID, r.Version, now.UnixNano())
 		return err

@@ -122,9 +122,12 @@ func change(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, guard stm
 }
 
 // writeReport runs a statement in a live session. It returns sql.ErrNoRows if the statement finds no report.
-func (s *Store) writeReport(ctx context.Context, token string, v Vehicle, now time.Time, query string,
+func (s *Store) writeReport(ctx context.Context, token string, v Vehicle, now time.Time, id, query string,
 	args ...any) error {
 	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		if err := checkReportID(id); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, query, args...)
 		if err != nil {
 			return err

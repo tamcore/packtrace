@@ -153,22 +153,3 @@ func TestBackupKeepsTests(t *testing.T) {
 	wantTests(t, target, a, workshop("2026-05-01"))
 	wantTests(t, target, b)
 }
-
-func TestUpgradeFromSchema8KeepsData(t *testing.T) {
-	sqliteOnly(t)
-	const before = 8
-	dir := t.TempDir()
-	a, _ := vehicles(t)
-	id := seedSchema(t, dir, before, a)
-	db := openDB(t, dir)
-	wantTests(t, db, a)
-	enter(t, db, a, workshop("2026-05-01"))
-	wantTests(t, db, a, workshop("2026-05-01"))
-	if e, raw, err := db.Get(t.Context(), a, id, true); err != nil || e.Kind != kindRecording || len(raw) != 2 {
-		t.Fatal("report lost", err)
-	}
-	if hash, err := db.Credential(t.Context(), a); err != nil || hash == "" {
-		t.Fatal("password lost", err)
-	}
-	assertLegacySession(t, db, a)
-}
