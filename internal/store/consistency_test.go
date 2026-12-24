@@ -201,13 +201,68 @@ var wrongSummaries = map[string]string{
 	"malformed data":  "UPDATE summaries SET data=X'7B'",
 	"another profile": "UPDATE summaries SET profile=json_set(profile,'$.Variant.ID','canary')",
 	"another engine":  "UPDATE summaries SET engine='canary'",
+	// List decodes data without the column intervals.
+	"intervals in data":               intervalsInData,
+	"intervals in data of a snapshot": intervalsInData + ofSnapshots,
+	"intervals in data, lower case":   strings.Replace(intervalsInData, "$.Intervals", "$.intervals", 1),
+	"one interval less": `UPDATE summaries SET intervals=CAST(json_remove(CAST(intervals AS TEXT),'$[0]') AS BLOB)
+WHERE intervals<>CAST('null' AS BLOB)`,
+	"one interval more": `UPDATE summaries SET intervals=CAST(json_insert(CAST(intervals AS TEXT),'$[#]',json('{}'))
+AS BLOB) WHERE intervals<>CAST('null' AS BLOB)`,
+	"interval of a snapshot": "UPDATE summaries SET intervals=CAST('[{}]' AS BLOB)" + ofSnapshots,
+	// The decoder uses the last one of two equal keys.
+	"second kind": `UPDATE summaries SET data=CAST(substr(CAST(data AS TEXT),1,length(CAST(data AS TEXT))-1)||
+',"Kind":"canary"}' AS BLOB)`,
 }
 
-// twoRecordings writes a SQLite database with different recordings of two vehicles with one ending.
+const (
+	intervalsInData = `UPDATE summaries SET data=CAST(json_set(CAST(data AS TEXT),'$.Intervals',
+json('[{"Status":"canary"}]')) AS BLOB)`
+	ofSnapshots = " WHERE intervals=CAST('null' AS BLOB)"
+)
+
+// unusedChanges are changes of a file that List, Past and the trend cannot notice.
+var unusedChanges = map[string]string{
+	"unknown field":      "UPDATE summaries SET data=CAST(json_set(CAST(data AS TEXT),'$.Canary',1) AS BLOB)",
+	"first of two kinds": `UPDATE summaries SET data=CAST('{"Kind":"canary",'||substr(CAST(data AS TEXT),2) AS BLOB)`,
+	"empty lists for null": `UPDATE summaries SET intervals=CAST('[]' AS BLOB),
+data=CAST(json_set(CAST(data AS TEXT),'$.Intervals',json('[]')) AS BLOB)` + ofSnapshots,
+}
+
+func TestSummaryWithTheUsedValuesIsAccepted(t *testing.T) {
+	sqliteOnly(t)
+	for name, statement := range unusedChanges {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			db := twoRecordings(t, dir)
+			a, _ := vehicles(t)
+			before, err := db.List(t.Context(), a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			edit(t, filepath.Join(dir, databaseFile), statement)
+			if _, err = db.Backup(t.Context(), filepath.Join(t.TempDir(), "backup.db")); err != nil {
+				t.Error(err)
+			}
+			after, err := db.List(t.Context(), a)
+			if err != nil || len(after) != 2 {
+				t.Fatal(len(after), err)
+			}
+			for i, e := range after {
+				if e.Kind != before[i].Kind || !slices.Equal(e.Headline(), before[i].Headline()) || len(e.Intervals) != 0 {
+					t.Errorf("%+v\nwant\n%+v", e, before[i])
+				}
+			}
+		})
+	}
+}
+
+// twoRecordings writes a SQLite database with different recordings of two vehicles with one ending, and a snapshot.
 func twoRecordings(t *testing.T, dir string) *Store {
 	t.Helper()
 	db := openLite(t, dir)
 	a, b := vehicles(t)
+	seed(t, db, a, time.Now())
 	for file, v := range map[string]Vehicle{"midtrip.csv": a, "duplicates.csv": b} {
 		r, raw := analyzed(t, file)
 		if _, err := db.Save(t.Context(), v, time.Now(), r, assumed(t), raw, ""); err != nil {

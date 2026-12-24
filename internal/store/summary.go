@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/tamcore/packtrace/internal/battery"
 )
@@ -45,11 +46,6 @@ func encodeSummary(r battery.Report) (data, intervals []byte, err error) {
 	short.Intervals = nil
 	data, err = json.Marshal(short)
 	return data, intervals, err
-}
-
-func decodeSummary(data, intervals []byte) (battery.Report, error) {
-	var r battery.Report
-	return r, errors.Join(json.Unmarshal(data, &r), json.Unmarshal(intervals, &r.Intervals))
 }
 
 // addSummaries must run after the script for version. It has one result at a time in memory.
@@ -100,19 +96,31 @@ type summary struct{ engine, profile, data, intervals []byte }
 // errSummary has no stored value.
 var errSummary = errors.New("the summary of a report is missing or does not match the report")
 
-// matches compares the summary with the report that it belongs to. It compares the decoded values, because another
-// version can encode the same values in another way.
+// decode returns the columns apart from each other, because List shows data alone. An empty list equals none.
+func (s summary) decode() (r battery.Report, intervals []battery.Interval, err error) {
+	err = errors.Join(json.Unmarshal(s.data, &r), json.Unmarshal(s.intervals, &intervals))
+	if len(r.Intervals) == 0 {
+		r.Intervals = nil
+	}
+	return r, intervals, err
+}
+
+// matches compares what the histories decode from the summary with the report that it belongs to. JSON that the decoder
+// ignores does not matter.
 func (s summary) matches(r battery.Report, engine, profile []byte) error {
-	data, intervals, err := encodeSummary(r)
+	var own summary
+	var err error
+	if own.data, own.intervals, err = encodeSummary(r); err != nil {
+		return err
+	}
+	want, wantIntervals, err := own.decode()
 	if err != nil {
 		return err
 	}
-	want, err := decodeSummary(data, intervals)
-	if err != nil {
-		return err
-	}
-	got, err := decodeSummary(s.data, s.intervals)
-	if err != nil || !bytes.Equal(s.engine, engine) || !bytes.Equal(s.profile, profile) || !reflect.DeepEqual(got, want) {
+	got, intervals, err := s.decode()
+	equal := func(a, b battery.Interval) bool { return reflect.DeepEqual(a, b) }
+	if err != nil || !bytes.Equal(s.engine, engine) || !bytes.Equal(s.profile, profile) || !reflect.DeepEqual(got, want) ||
+		!slices.EqualFunc(intervals, wantIntervals, equal) {
 		return errSummary
 	}
 	return nil
