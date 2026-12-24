@@ -5,7 +5,8 @@
 {{else if eq .Page "accounts"}}{{template "accounts" .}}
 {{else if eq .Page "manage"}}{{template "manage" .}}
 {{else if eq .Page "delete"}}{{template "delete-account" .}}
-{{else if or (eq .Page "reports") (eq .Page "unowned")}}{{template "filed" .}}{{end}}
+{{else if or (eq .Page "reports") (eq .Page "unowned")}}{{template "filed" .}}
+{{else if .Move}}{{template "move" .}}{{end}}
 {{end}}
 {{define "sign-in"}}
 <section class="heading"><div><h1>Sign in</h1><p>Your account shows only your own reports.</p></div></section>

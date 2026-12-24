@@ -47,14 +47,14 @@ The new database in step 2 is an action of the operator. The app never deletes o
 
 ## Reports without an owner
 
-Two kinds exist: reports of VIN histories, and reports whose account was deleted. An admin sees both in one list and can assign or delete each report or battery test on its own. One VIN history can contain reports of a previous and of the present owner of the car. So the admin always selects the reports and never moves a whole history unseen.
+Two kinds exist: reports of VIN histories, and reports whose account was deleted. An admin sees both under `/admin/reports?owner=none` and can assign or delete each report or battery test on its own. One VIN history can contain reports of a previous and of the present owner of the car. So the admin always selects the reports and never moves a whole history unseen. The list shows a VIN history with the first 8 characters of its digest, because the server does not know the VIN.
 
 - **No automatic claim.** No VIN, first sign-in, vehicle password or equal file gives an owner. The admin confirms the owner outside the app, as for a setup code today (D4).
 - **VIN histories** store only the digest of the VIN. The admin enters the VIN for the assignment, and the server compares the digest. This prevents a wrong selection and gives the last four characters for the new vehicle.
 
 ## Assignment of single reports
 
-The admin selects reports and tests one by one, and then the account. This works for reports without an owner and for reports of another account (D7). The confirmation page lists each selected entry and the number of entries that stay behind. The assignment is one atomic move, in one transaction under `everything`:
+The admin selects reports and tests one by one, and then the account. This works for reports without an owner and for reports of another account (D7). The selection opens from a report or a battery test and lists the entries at the same place, at most 500 reports and 500 tests. The confirmation page lists each selected entry and the number of entries that stay behind. The assignment is one atomic move, in one transaction under `everything`:
 
 1. Check the session of the admin with `asAdmin`, and that the target account exists.
 2. Find the vehicle of the account with the same `vin_digest`, or create it with the next [number](accounts-design.md#my-reports).
@@ -67,7 +67,7 @@ The admin selects reports and tests one by one, and then the account. This works
    `?1` and `?2` are the new owner and vehicle, `?4` and `?5` the old ones.
 4. Set the owner of its rows in `confirmations`, `dashboards` and `captures`. Move each selected battery test like a report.
 5. If the last report has left the source, delete the remembered profile of the source, like today with the last deletion.
-6. End the sessions of the VIN or of the previous owner. The sessions of the target account stay.
+6. End the sessions of the VIN or of the previous owner, also if this is the admin. The sessions of the target account stay.
 
 If one step fails or one entry is not in its old place, nothing changes. At the commit, the foreign keys check the owner of each moved row.
 

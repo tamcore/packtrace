@@ -38,7 +38,8 @@
 {{with .Reasons}}<h3>Not compared</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 <p class="hint">Packtrace calculates no state of health and compares no percentage. A state of health that the vehicle reports is a separate value.</p>
 </section>
-{{if not $.Admin}}<p class="actions"><a href="/tests/{{.ID}}/edit">Edit entry</a> <a href="/tests/{{.ID}}/delete">Delete entry</a></p>{{end}}
+{{if $.Admin}}<p class="actions"><a href="/admin/tests/{{.ID}}/assign">Assign this entry</a></p>
+{{else}}<p class="actions"><a href="/tests/{{.ID}}/edit">Edit entry</a> <a href="/tests/{{.ID}}/delete">Delete entry</a></p>{{end}}
 {{end}}{{end}}
 </section>
 {{end}}

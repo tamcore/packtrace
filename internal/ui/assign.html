@@ -1,0 +1,53 @@
+{{define "move"}}{{with .Move}}
+<a href="{{.Entry}}">← Back to the entry</a>
+{{with $.Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+<section class="review">
+{{if .Confirm}}
+<h1>{{if eq .Confirm "delete"}}Delete these entries?{{else}}Assign these entries?{{end}}</h1>
+<p>From: {{.Place}}</p>
+{{if eq .Confirm "delete"}}<p>Everything that belongs to these entries is removed, also the original files. You cannot undo this.</p>
+{{else}}<p>To: <b>{{.Target.Login}}</b>, to the vehicle of this account with the same VIN. If the account has none, it gets one.</p>
+<p>This account then sees and changes the entries as its own. {{if .Unowned}}They cannot go back to a history without an account. Everyone who has this vehicle open must open it again.{{else}}The earlier owner cannot see them any more and must sign in again.{{end}}</p>
+{{end}}<ul>
+{{range .Reports}}{{if .Chosen}}<li>Report “{{or .Name .ID}}”, imported {{.Created.Format "02 Jan 2006 15:04"}} UTC.{{if .Same}} <b>The account already has an equal recording.</b> Both reports stay.{{end}}</li>
+{{end}}{{end}}{{range .Tests}}{{if .Chosen}}<li>Battery test of {{.Test.Day}} by {{.Test.Provider}}.</li>
+{{end}}{{end}}</ul>
+<p>{{if .Stay}}Entries that stay at their place: {{.Stay}}.{{else}}No entry stays at this place.{{end}}</p>
+<form class="card" action="{{.Entry}}/assign" method="post">
+<input type="hidden" name="binding" value="{{$.Binding}}">
+{{range .Reports}}{{if .Chosen}}<input type="hidden" name="report" value="{{.ID}}">{{end}}{{end}}
+{{range .Tests}}{{if .Chosen}}<input type="hidden" name="test" value="{{.ID}}">{{end}}{{end}}
+<input type="hidden" name="account" value="{{.Target.ID}}"><input type="hidden" name="vin" value="{{.VIN}}">
+<input type="hidden" name="confirm" value="yes">
+<button name="action" value="{{.Confirm}}">{{if eq .Confirm "delete"}}Delete{{else}}Assign{{end}} {{.Count}} {{if eq .Count 1}}entry{{else}}entries{{end}}</button>
+<a href="{{.Entry}}/assign">Cancel</a>
+</form>
+{{else}}
+<h1>{{if .Unowned}}Assign or delete entries{{else}}Assign entries{{end}}</h1>
+<p>Place: {{.Place}}</p>
+<p>Select each entry on its own. A history can have entries of an earlier and of the present owner of the car. Confirm the owner outside this app first. A VIN proves nothing.</p>
+<form class="card" action="{{.Entry}}/assign" method="post">
+<input type="hidden" name="binding" value="{{$.Binding}}">
+<fieldset class="choice"><legend>Reports <em>{{len .Reports}}</em></legend>
+{{range .Reports}}<div class="option"><input type="checkbox" name="report" id="r-{{.ID}}" value="{{.ID}}"{{if .Chosen}} checked{{end}}>
+<div><label for="r-{{.ID}}">{{or .Name "Report without a name"}}</label><p class="hint">Imported {{.Created.Format "02 Jan 2006 15:04"}} UTC · {{.ID}}</p></div></div>
+{{else}}<p>None</p>
+{{end}}</fieldset>
+<fieldset class="choice"><legend>Independent battery tests <em>{{len .Tests}}</em></legend>
+{{range .Tests}}<div class="option"><input type="checkbox" name="test" id="t-{{.ID}}" value="{{.ID}}"{{if .Chosen}} checked{{end}}>
+<div><label for="t-{{.ID}}">{{.Test.Provider}}</label><p class="hint">Test of {{.Test.Day}}</p></div></div>
+{{else}}<p>None</p>
+{{end}}</fieldset>
+{{with .Hidden}}<p>Older entries that are not in this list: {{.}}. Open one of them from <a href="/admin/reports">All reports</a> to select it.</p>
+{{end}}<label for="account">Account</label>
+<select id="account" name="account"><option value="">Select an account</option>
+{{range .Accounts}}<option value="{{.ID}}"{{if eq .ID $.Move.Target.ID}} selected{{end}}>{{.Login}}</option>
+{{end}}</select>
+{{if .AsksVIN}}<label for="vin">VIN of this vehicle <em>only for an assignment</em></label>
+<input id="vin" name="vin" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" value="{{.VIN}}" aria-describedby="vin-hint">
+<p class="hint" id="vin-hint">This history stores no readable VIN. The server compares your entry with it.</p>
+{{end}}<button name="action" value="assign">Check the assignment <span>→</span></button>
+{{if .Unowned}}<button class="secondary" name="action" value="delete">Check the deletion</button>
+{{end}}</form>
+{{end}}</section>
+{{end}}{{end}}

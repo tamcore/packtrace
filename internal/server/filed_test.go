@@ -146,6 +146,10 @@ func adminAnswers(x archive) map[string]*http.Request {
 		"GET /admin/reports/{id}/latest":     see(x.own + "/latest"),
 		"GET /admin/reports/{id}/latest/pdf": see(x.own + "/latest/pdf"),
 		"GET /admin/tests/{id}":              see(x.entry),
+		"GET /admin/reports/{id}/assign":     see(x.own + "/assign"),
+		"GET /admin/tests/{id}/assign":       see(x.entry + "/assign"),
+		"POST /admin/reports/{id}/assign":    x.post(x.own, assignTo(x.admin, "", x.own)),
+		"POST /admin/tests/{id}/assign":      x.post(x.entry, assignTo(x.admin, "", x.entry)),
 	}
 }
 
@@ -155,6 +159,9 @@ func TestOnlyAnAdminOpensThePagesOfAnAdmin(t *testing.T) {
 	for route, r := range adminAnswers(x) {
 		check(t, x.h, r, http.StatusOK)
 		path := r.URL.Path
+		if r.Method != http.MethodGet {
+			continue // see TestOnlyAnAdminMovesEntries
+		}
 		if body := check(t, x.h, visit(path, x.a.cookie), http.StatusNotFound).Body.String(); body != unknownPage {
 			t.Errorf("%s for the owner: %q", route, body)
 		}

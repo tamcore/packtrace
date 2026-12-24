@@ -50,6 +50,7 @@ const (
 	accountSession  = "session of an account"
 	bothSessions    = "end of a session of either kind"
 	ownTest         = "vehicles_test.go checks the owner"
+	assignTest      = "assign_test.go checks the owner"
 	allRows         = "all rows, for the operator"
 	forAdmin        = "all rows, for an admin"
 	noRows          = "no rows"
@@ -72,6 +73,8 @@ var withoutOwner = map[string]string{
 	"AccountHash": accountRow, "AccountForCode": accountRow, addMethod: accountRow, "SetLogin": accountRow,
 	"SetRole": accountRow, "IssueAccountCode": accountRow, "IssueAdminCode": accountRow, useCode: accountRow,
 	"SetAccountPassword": accountSession, "SetOwnLogin": accountSession, "SignOutEverywhere": accountSession,
+	"Assign": assignTest, "DeleteUnowned": assignTest, "SameRecordings": assignTest,
+	"Neighbours":    forAdmin,
 	"DeleteAccount": "all rows of one account, see TestDeletedAccountLeavesItsReportsToTheAdmins",
 }
 

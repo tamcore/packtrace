@@ -164,6 +164,9 @@ func TestEveryChangingRouteIsKnown(t *testing.T) {
 		known[route] = true
 	}
 	addVehicleRoutes(known)
+	for _, route := range moveRoutes {
+		known[route] = true
+	}
 	for route := range withoutSession {
 		known[route] = true
 	}
