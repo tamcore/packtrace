@@ -55,7 +55,7 @@ One PR for each row, with the tests that its row names and the changes of the do
 | 5 | Store: codes, password, login, role, last admin, deletion of an account, **Sign out everywhere** | 3, 4 | One-time codes, checks in one transaction, login changes during the slow check, deleted account |
 | 6 | Store: `vehicles` with number and name, `inSession` for accounts | 3, 4 | A and B with the same VIN, vehicle number |
 | 7 | Server: limits of the counters and of the line for Argon2id, also for the VIN routes | – | Limits |
-| 8 | Server: sign-in with **Remember me**, sign-out, session gate, access log | 4, 7 | Remember me, stale sessions, access log |
+| 8 | Server: sign-in with **Remember me**, sign-out, session gate, access log. Check the form of the login with `LoginFor` before the search for the account | 4, 7 | Remember me, stale sessions, access log, login without a password. A login with NUL or invalid UTF-8 gets the answer of an unknown login on both databases |
 | 9 | Server: page **Account** with password, login and **Sign out everywhere**, page for codes | 5, 8 | One-time codes, stale sessions |
 | 10 | Server: vehicle page, reports, PDFs, tests, trend and profile with an account session | 6, 8 | Every route, A and B with the same VIN |
 | 11 | Server: uploads, `.brc`, ZIP and held uploads with an account session | 10 | Same recording, archives and held uploads |
