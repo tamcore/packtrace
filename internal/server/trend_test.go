@@ -86,7 +86,7 @@ func TestCaptureDateMovesTheReport(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	first, second := imported(t, h, c, fixture(t, "drive.csv")), imported(t, h, c, fixture(t, "midtrip.csv"))
-	contains(t, page(t, h, c, trendPath), "Unknown", "Without a chart")
+	contains(t, page(t, h, c, trendPath), "Unknown", "Missing series", `#captured">Enter the capture date of “`)
 	before, _ := entry(t, db, first)
 	later := time.Now().Add(72 * time.Hour).Format(time.DateOnly)
 	for _, day := range []string{"1999-12-31", "2026-02-30", "soon", later} {
@@ -184,7 +184,8 @@ func TestNativeRecordingCountsOnceWithItsExports(t *testing.T) {
 	imported(t, h, c, wide)
 	body := page(t, h, c, trendPath)
 	contains(t, body, "2026-02-03 10:00:00 to 2026-02-03 11:4",
-		"1 charge window has only one report", "Gateway maximum: 1 report", "Full pack projection: 1 report")
+		"1 charge window has only one report", "<b>Gateway maximum:</b> Only 1 independent report",
+		"<b>Full pack projection:</b> Only 1 independent report")
 	if n := strings.Count(body, "Same recording as “Native”"); n != 6 {
 		t.Error(n, "figures of the two exports name the native recording")
 	}
@@ -209,6 +210,23 @@ func TestNativeRecordingOnTheDateAxis(t *testing.T) {
 	contains(t, page(t, h, c, path), "Start 2026-02-03 10:00:00; end 2026-02-03 11:4", `value="2026-03-05"`)
 	check(t, h, capture(c, path, ""), 303)
 	contains(t, page(t, h, c, trendPath), ", 2026-02-03, ")
+}
+
+func TestTrendNavigationKeepsTheAxisAndStoresNothing(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	path := imported(t, h, c, fixture(t, "drive.csv"))
+	before, _ := entry(t, db, path)
+	for _, query := range []string{"", "?axis=odometer", "?report=" + reportID(path)} {
+		page(t, h, c, trendPath+query)
+	}
+	body := page(t, h, c, trendPath+"?axis=odometer&report="+reportID(path))
+	contains(t, body, `href="?axis=odometer&amp;report=`+reportID(path)+`#selected"`, `aria-current="true">Odometer`,
+		"A capture date does not replace a missing reading", "Only 1 independent report has a value")
+	lacks(t, body, "Enter the capture date", "To enter a date")
+	if after, _ := entry(t, db, path); !reflect.DeepEqual(before, after) {
+		t.Error("a GET request changed the report")
+	}
 }
 
 func TestTrendIsBounded(t *testing.T) {

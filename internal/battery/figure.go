@@ -51,7 +51,29 @@ const (
 	noCharge       = "No displayed charge"
 	unknownVehicle = "Unknown vehicle: nobody verified the signals"
 	unresolvedEnds = "Unresolved charge: the channels disagree"
+	unconfirmed    = "Ambiguous interval without a confirmation"
+	sameRecording  = "Same recording"
 )
+
+// Why is the reason without the details of one report.
+func (c Cell) Why() string {
+	if strings.HasPrefix(c.Reason, sameRecording) {
+		return sameRecording + " as another report"
+	}
+	why, _, _ := strings.Cut(c.Reason, ". ")
+	return strings.TrimSuffix(why, ".")
+}
+
+// Fix is what the user can do in the report to give it a value, or empty.
+func (c Cell) Fix() string {
+	switch c.Reason {
+	case unconfirmed:
+		return "Check and confirm an interval of"
+	case unresolvedEnds:
+		return "Enter the dashboard readings of"
+	}
+	return ""
+}
 
 func excused(reason string) Cell { return Cell{Reason: reason} }
 
@@ -107,7 +129,7 @@ func (r Report) unmeasured() string {
 	hidden := func(open func(Interval) bool) bool { return r.Selected < 0 && slices.ContainsFunc(r.Intervals, open) }
 	switch {
 	case hidden(func(iv Interval) bool { return iv.Status == Ambiguous && !iv.Confirmed }):
-		return "Ambiguous interval without a confirmation"
+		return unconfirmed
 	case hidden(func(iv Interval) bool { return iv.Status == Unresolved || iv.Confirmed }),
 		r.Unresolved && (r.Manual == nil || r.Manual.Reason != ""):
 		return unresolvedEnds

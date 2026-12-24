@@ -129,7 +129,8 @@ func TestTrendNeverMixesProfiles(t *testing.T) {
 	for i, g := range gs {
 		got[i] = strings.Join(append(seriesOf(g, Gateway), g.Note), "|")
 	}
-	want := []string{"manual new|", "other|" + noteVariant, "legacy|" + noteLegacy, "older|" + noteVersion, noteUnknown}
+	want := []string{"manual new|", "other|" + noteVariant + noteFixed, "legacy|" + noteLegacy + noteFixed,
+		"older|" + noteVersion + noteFixed, noteUnknown + noteFixed}
 	if !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}

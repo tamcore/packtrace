@@ -16,11 +16,19 @@ The page uses only the reports of the VIN that is open. It works without JavaScr
 
 Different figures have their own chart with their own shape and color. Packtrace never joins them.
 
-**Profile version.** Reports share a series only if they have the same version of the [vehicle variant and signal mapping](profiles.md#comparable-reports). Each version has its own section, and reports without a stored profile have one too. The first section is that of the newest import. Every other section says why it is not comparable. Reports of an unknown vehicle are listed but are in no series.
+**Profile version.** Reports share a series only if they have the same version of the [vehicle variant and signal mapping](profiles.md#comparable-reports). Each version has its own section, and reports without a stored profile have one too. The first section is that of the newest import. Every other section says why it is not comparable. A saved report keeps its profile. A [remembered profile](import.md) affects future imports only, so it does not make an older report comparable. If you still have the original file, import it again. The new report gets the profile of that import, and the old report stays. Reports of an unknown vehicle are listed but are in no series.
 
 **Which figures.** A report counts with the values that its page shows first, as they were saved. Packtrace does not recalculate it. A recording counts with one interval. If the report opens without figures, the widest interval that you confirmed or completed with dashboard readings counts. Dashboard readings replace the charge window only if the charge channels disagree. The details name the interval, the method version and the Packtrace version. Reports of another algorithm version stay in the series, and the chart then names every version. The same recording can have another status in another version.
 
 **Left out.** The table gives the reason for each figure that is not in a series, for example an ambiguous interval without a confirmation, an unresolved charge or an [inconsistent cross-check](analysis.md#integrated-cross-check).
+
+**Missing series.** If a section has no chart or list for a figure, it says why for the selected axis:
+
+- Too few independent reports have a value. The page counts the reasons, for example copies of one recording or a missing gateway maximum.
+- The reports have different charge windows.
+- Enough reports have a value, but fewer than two have a place on the axis.
+
+Below that, links lead to the next step: the **Capture date** of a report, the interval to confirm, the dashboard readings, the other axis if it has enough places, or the import of a report that fits. The page shows at most 3 links to single reports for each figure. It never suggests a date for a missing odometer reading. You cannot enter an odometer reading for a report, but you can for an independent test. The links change nothing until you save a form.
 
 ### Matching charge windows
 

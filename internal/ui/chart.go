@@ -33,6 +33,7 @@ type TrendPage struct {
 	TestTotal int
 	// TestHidden counts the charts beyond the limit.
 	TestHidden int
+	TestGuide  Guide
 }
 
 // TrendGroup is a group with the charts that have at least two points on the axis.
@@ -42,6 +43,7 @@ type TrendGroup struct {
 	Sparse []Chart // series with too few points for a chart
 	Single int     // charge windows with one report
 	Hidden int     // charge windows beyond the limit
+	Guide  Guide
 }
 
 // Sets returns the sets of comparable cell readings within the limit.
@@ -135,6 +137,7 @@ func NewTrend(groups []battery.Group, distance bool) TrendPage {
 		for _, s := range g.Series {
 			out.add(p.chart(s, low, high))
 		}
+		out.Guide = out.guide(distance)
 		p.Groups[i] = out
 	}
 	return p
@@ -156,15 +159,19 @@ func (p *TrendPage) AddTests(rows []battery.TestRow) {
 			}
 		}
 	})
+	var sparse []Chart
 	for _, s := range series {
 		switch c := p.chart(s, low, high); {
+		case len(c.Points) < 2:
 		case len(c.Dots) < 2:
+			sparse = append(sparse, c)
 		case len(p.Tested) == maxCharts:
 			p.TestHidden++
 		default:
 			p.Tested = append(p.Tested, c)
 		}
 	}
+	p.guideTests(sparse)
 }
 
 // reach is the range of the horizontal axis that covers all rows.
