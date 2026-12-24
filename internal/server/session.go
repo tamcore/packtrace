@@ -66,7 +66,7 @@ func (a appServer) open(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if hash != "" {
-		if status := a.verify(r.Context(), v.Key, hash, r.PostForm.Get("password")); status != 0 {
+		if status := a.verify(r.Context(), visitor, v.Key, hash, r.PostForm.Get("password")); status != 0 {
 			a.intro(w, r, failure[status], status)
 			return
 		}

@@ -272,7 +272,7 @@ func (a appServer) unlock(w http.ResponseWriter, r *http.Request, key string, p 
 		}
 	}
 	if hash != "" {
-		if status := a.verify(r.Context(), owner.Key, hash, r.PostForm.Get("password")); status != 0 {
+		if status := a.verify(r.Context(), visitor, owner.Key, hash, r.PostForm.Get("password")); status != 0 {
 			a.askOwner(w, r, p, failure[status], status)
 			return
 		}

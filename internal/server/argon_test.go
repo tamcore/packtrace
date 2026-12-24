@@ -151,18 +151,18 @@ func TestArgonSlotsReleasedAfterErrors(t *testing.T) {
 }
 
 func TestArgonWaitEndsWithRequest(t *testing.T) {
-	a := appServer{argon: make(chan struct{}, argonSlots)}
+	a := appServer{argon: make(chan struct{}, argonSlots), line: &line{}}
 	for range argonSlots {
 		a.argon <- struct{}{}
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if a.argon2(ctx, func() { t.Fatal("ran without a slot") }) {
+	if a.argon2(ctx, visitor, func() { t.Fatal("ran without a slot") }) {
 		t.Fatal("acquired a slot from a full pool")
 	}
 	<-a.argon
 	ran := false
-	if !a.argon2(t.Context(), func() { ran = true }) || !ran || len(a.argon) != argonSlots-1 {
+	if !a.argon2(t.Context(), visitor, func() { ran = true }) || !ran || len(a.argon) != argonSlots-1 {
 		t.Fatal("slot not acquired or not released", ran, len(a.argon))
 	}
 }

@@ -20,20 +20,22 @@ import (
 type appServer struct {
 	db       *store.Store
 	page     *template.Template
-	limit    *throttle
 	secure   bool
 	argon    chan struct{}
 	profiles battery.Registry
 	waiting  *waiting
 	notices  *notices
+
+	line             *line
+	passwords, codes *throttle // attempts to use them
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
 func New(db *store.Store, secure bool) http.Handler { return handler(db, secure, battery.Shipped) }
 
 func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
-	return appServer{db, ui.New(), &throttle{fails: map[string]window{}}, secure, make(chan struct{}, argonSlots),
-		profiles, newWaiting(), &notices{items: map[string]notice{}}}
+	return appServer{db, ui.New(), secure, make(chan struct{}, argonSlots), profiles, newWaiting(),
+		&notices{items: map[string]notice{}}, &line{}, newThrottle(), newThrottle()}
 }
 
 func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {

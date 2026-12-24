@@ -86,6 +86,9 @@ func TestEndOfTheWaitForAPasswordCheck(t *testing.T) {
 		if len(given(w)) != 0 {
 			t.Errorf("%v: opened a session", reason)
 		}
+		if a.line.total != 0 || a.line.visitors != 0 {
+			t.Errorf("%v: the request keeps its place in the line", reason)
+		}
 	}
 }
 

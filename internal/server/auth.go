@@ -16,10 +16,24 @@ import (
 const (
 	maxFailures   = 5
 	failureWindow = time.Minute
-	minPassword   = 12
-	maxPassword   = 128
+	// maxCounted bounds the keys of one throttle.
+	maxCounted  = 1000
+	minPassword = 12
+	maxPassword = 128
 	// argonSlots bounds concurrent Argon2id work to about 2 x 19 MiB, well inside the chart's memory limit.
 	argonSlots = 2
+	// maxWaiting bounds the requests that wait for a slot. Requests without a session use at most half of the places,
+	// so that they cannot keep out the others.
+	maxWaiting  = 16
+	maxVisitors = maxWaiting / 2
+)
+
+// party says if a request has a session.
+type party bool
+
+const (
+	visitor party = false
+	member  party = true
 )
 
 var (
@@ -28,15 +42,50 @@ var (
 	argonQueued    = func() {}
 )
 
-// argon2 runs f while it holds one of the global Argon2id slots. It reports false when ctx ends first.
-func (a appServer) argon2(ctx context.Context, f func()) bool {
+// line counts the requests that wait for an Argon2id slot.
+type line struct {
+	mu              sync.Mutex
+	total, visitors int
+}
+
+func (l *line) join(who party) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.total >= maxWaiting || who == visitor && l.visitors >= maxVisitors {
+		return false
+	}
+	l.add(who, 1)
+	return true
+}
+
+func (l *line) leave(who party) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.add(who, -1)
+}
+
+func (l *line) add(who party, n int) {
+	l.total += n
+	if who == visitor {
+		l.visitors += n
+	}
+}
+
+// argon2 runs f while it holds a global Argon2id slot. It reports false if the line is full or ctx ends first.
+func (a appServer) argon2(ctx context.Context, who party, f func()) bool {
 	select {
 	case a.argon <- struct{}{}:
 	default:
+		if !a.line.join(who) {
+			note(ctx, overloadPassword, "")
+			return false
+		}
 		argonQueued()
 		select {
 		case a.argon <- struct{}{}:
+			a.line.leave(who)
 		case <-ctx.Done():
+			a.line.leave(who)
 			if clientLeft(ctx, ctx.Err()) {
 				traceOf(ctx).canceled = true
 			} else {
@@ -50,7 +99,8 @@ func (a appServer) argon2(ctx context.Context, f func()) bool {
 	return true
 }
 
-// ponytail: in-memory per-vehicle limit fits the documented single replica; move to SQLite for several replicas.
+// throttle counts the attempts of each key, for example of a vehicle.
+// ponytail: in-memory limit fits the documented single replica; move to the database for several replicas.
 type throttle struct {
 	mu    sync.Mutex
 	fails map[string]window
@@ -61,7 +111,10 @@ type window struct {
 	until time.Time
 }
 
-// reserve counts an attempt before verification and reports false when the window has no attempts left.
+func newThrottle() *throttle { return &throttle{fails: map[string]window{}} }
+
+// reserve counts an attempt before verification. It reports false when the window has no attempts left. It also refuses
+// a new key while maxCounted others are counted.
 func (t *throttle) reserve(key string, now time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -74,7 +127,7 @@ func (t *throttle) reserve(key string, now time.Time) bool {
 	if !ok {
 		f = window{until: now.Add(failureWindow)}
 	}
-	if f.count >= maxFailures {
+	if f.count >= maxFailures || !ok && len(t.fails) >= maxCounted {
 		return false
 	}
 	t.fails[key] = window{f.count + 1, f.until}
@@ -88,25 +141,25 @@ func (t *throttle) reset(key string) {
 }
 
 // verify returns 0 on success, otherwise the HTTP status of the generic failure.
-func (a appServer) verify(ctx context.Context, key, hash, password string) int {
-	if !a.limit.reserve(key, time.Now()) {
+func (a appServer) verify(ctx context.Context, who party, key, hash, password string) int {
+	if !a.passwords.reserve(key, time.Now()) {
 		return http.StatusTooManyRequests
 	}
 	ok := false
-	if !a.argon2(ctx, func() { ok = verifyPassword(hash, password) }) {
+	if !a.argon2(ctx, who, func() { ok = verifyPassword(hash, password) }) {
 		return http.StatusServiceUnavailable
 	}
 	if !ok {
 		return http.StatusUnauthorized
 	}
-	a.limit.reset(key)
+	a.passwords.reset(key)
 	return 0
 }
 
-// hash returns "" when ctx ends before an Argon2id slot is free.
-func (a appServer) hash(ctx context.Context, password string) string {
+// hash returns "" when the request gets no Argon2id slot.
+func (a appServer) hash(ctx context.Context, who party, password string) string {
 	h := ""
-	a.argon2(ctx, func() { h = hashPassword(password) })
+	a.argon2(ctx, who, func() { h = hashPassword(password) })
 	return h
 }
 
@@ -138,14 +191,14 @@ func (a appServer) enroll(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, r, msg, 400)
 		return
 	}
-	key, now := "enroll:"+v.Key, time.Now()
-	if !a.limit.reserve(key, now) {
+	now := time.Now()
+	if !a.codes.reserve(v.Key, now) {
 		a.intro(w, r, busy, http.StatusTooManyRequests)
 		return
 	}
 	token, status, err := a.claim(r.Context(), v, r.PostForm.Get("code"), pw, now)
 	if status == 0 {
-		a.limit.reset(key)
+		a.codes.reset(v.Key)
 		a.waiting.dropVehicle(v.Key)
 		if err = a.revoke(r); err != nil {
 			fail(w, r, storeEndSession, "Cannot set password", err)
@@ -173,7 +226,7 @@ func (a appServer) claim(ctx context.Context, v store.Vehicle, code, pw string, 
 	if !valid {
 		return "", http.StatusUnauthorized, nil
 	}
-	hash := a.hash(ctx, pw)
+	hash := a.hash(ctx, visitor, pw)
 	if hash == "" {
 		return "", http.StatusServiceUnavailable, nil
 	}
@@ -207,7 +260,7 @@ func (a appServer) password(w http.ResponseWriter, r *http.Request) {
 		a.history(w, r, v, "This vehicle has no password.", http.StatusConflict)
 		return
 	}
-	if status := a.verify(r.Context(), v.Key, hash, r.PostForm.Get("current")); status != 0 {
+	if status := a.verify(r.Context(), member, v.Key, hash, r.PostForm.Get("current")); status != 0 {
 		a.history(w, r, v, failure[status], status)
 		return
 	}
@@ -218,7 +271,7 @@ func (a appServer) password(w http.ResponseWriter, r *http.Request) {
 			a.history(w, r, v, msg, 400)
 			return
 		}
-		if next = a.hash(r.Context(), pw); next == "" {
+		if next = a.hash(r.Context(), member, pw); next == "" {
 			a.history(w, r, v, failure[http.StatusServiceUnavailable], http.StatusServiceUnavailable)
 			return
 		}
