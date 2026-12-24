@@ -1,0 +1,127 @@
+suite: access and first admin
+templates:
+  - templates/deployment.yaml
+  - templates/admin-secret.yaml
+set: {goMemoryLimit: ""}
+tests:
+  - it: keeps the access by VIN without a Secret or a variable by default
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].args"
+          value: [serve, --listen, ":8080", --data, /data/packtrace]
+      - notExists: {path: "spec.template.spec.containers[0].env"}
+  - it: creates no Secret by default
+    template: templates/admin-secret.yaml
+    asserts: [{hasDocuments: {count: 0}}]
+  - it: passes the access setting
+    template: templates/deployment.yaml
+    set: {access: accounts}
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].args", content: --access=accounts}
+      - notExists: {path: "spec.template.spec.containers[0].env"}
+  - it: refuses another access setting
+    template: templates/deployment.yaml
+    set: {access: all}
+    asserts: [{failedTemplate: {errorPattern: "/access"}}]
+  - it: generates a password that stays after an uninstall
+    template: templates/admin-secret.yaml
+    set: {admin.generateSecret: true}
+    asserts:
+      - hasDocuments: {count: 1}
+      - isKind: {of: Secret}
+      - equal: {path: metadata.name, value: RELEASE-NAME-packtrace-admin}
+      - equal: {path: "metadata.annotations[\"helm.sh/resource-policy\"]", value: keep}
+      - matchRegex: {path: data.password, pattern: "^[a-zA-Z0-9]{32}$", decodeBase64: true}
+  - it: refers to the generated Secret
+    template: templates/deployment.yaml
+    set: {access: both, admin.generateSecret: true, admin.key: other}
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].env"
+          value:
+            - {name: PACKTRACE_ADMIN_USER, value: admin}
+            - name: PACKTRACE_ADMIN_PASS
+              valueFrom: {secretKeyRef: {name: RELEASE-NAME-packtrace-admin, key: password}}
+  - it: keeps the password of an existing Secret
+    template: templates/admin-secret.yaml
+    set: {admin.generateSecret: true}
+    kubernetesProvider: &cluster
+      scheme:
+        v1/Secret:
+          gvr: {version: v1, resource: secrets}
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata: {name: RELEASE-NAME-packtrace-admin, namespace: NAMESPACE}
+          data: {password: c3ludGhldGljIHBhc3NwaHJhc2U=}
+    asserts:
+      - equal: {path: data.password, value: c3ludGhldGljIHBhc3NwaHJhc2U=}
+  - it: does not take the password of another release
+    template: templates/admin-secret.yaml
+    release: {name: other}
+    set: {admin.generateSecret: true}
+    kubernetesProvider: *cluster
+    asserts:
+      - equal: {path: metadata.name, value: other-packtrace-admin}
+      - matchRegex: {path: data.password, pattern: "^[a-zA-Z0-9]{32}$", decodeBase64: true}
+  - it: uses your own Secret with its key
+    template: templates/deployment.yaml
+    set: {access: both, admin.username: chief, admin.existingSecret: my-admin, admin.key: pass}
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].env"
+          value:
+            - {name: PACKTRACE_ADMIN_USER, value: chief}
+            - name: PACKTRACE_ADMIN_PASS
+              valueFrom: {secretKeyRef: {name: my-admin, key: pass}}
+  - it: creates no Secret beside your own
+    template: templates/admin-secret.yaml
+    set: {admin.existingSecret: my-admin}
+    asserts: [{hasDocuments: {count: 0}}]
+  - it: sets both variables beside PostgreSQL and the memory target of Go
+    template: templates/deployment.yaml
+    set: {postgresql.existingSecret: packtrace-db, access: both, admin.existingSecret: my-admin, goMemoryLimit: 300MiB}
+    asserts:
+      - lengthEqual: {path: "spec.template.spec.containers[0].env", count: 4}
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: PACKTRACE_DATABASE_URL_FILE, value: /etc/packtrace/postgresql/url}
+  - it: refuses a generated and an own Secret together
+    template: templates/deployment.yaml
+    set: {admin.generateSecret: true, admin.existingSecret: my-admin}
+    asserts: [{failedTemplate: {errorPattern: "/admin"}}]
+  - it: refuses a password in the values
+    template: templates/deployment.yaml
+    set: {admin.password: synthetic passphrase}
+    asserts: [{failedTemplate: {errorPattern: "password"}}]
+  - it: refuses a username that no account can have
+    template: templates/deployment.yaml
+    set: {admin.username: "no name"}
+    asserts: [{failedTemplate: {errorPattern: "/admin/username"}}]
+  # helm upgrade --reuse-values takes the defaults of the old chart, which has neither value.
+  - it: renders the default with the values of an older chart
+    template: templates/deployment.yaml
+    set: {access: null, admin: null}
+    asserts:
+      - equal:
+          path: "spec.template.spec.containers[0].args"
+          value: [serve, --listen, ":8080", --data, /data/packtrace]
+      - notExists: {path: "spec.template.spec.containers[0].env"}
+  - it: creates no Secret with the values of an older chart
+    template: templates/admin-secret.yaml
+    set: {access: null, admin: null}
+    asserts: [{hasDocuments: {count: 0}}]
+  - it: takes the default name and key without them
+    template: templates/deployment.yaml
+    set: {admin: {existingSecret: my-admin, username: null, key: null, generateSecret: null}}
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: PACKTRACE_ADMIN_USER, value: admin}
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content:
+            name: PACKTRACE_ADMIN_PASS
+            valueFrom: {secretKeyRef: {name: my-admin, key: password}}
