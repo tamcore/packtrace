@@ -51,6 +51,7 @@ CREATE TABLE accounts (
     role TEXT NOT NULL CHECK (role IN ('admin','user')),
     hash TEXT NOT NULL,                 -- Argon2id, or '' until the first password is set
     bootstrap INTEGER NOT NULL CHECK (bootstrap IN (0,1)), -- 1 while the default password is stored (D11)
+    last_vehicle INTEGER NOT NULL CHECK (last_vehicle >= 0), -- the last number given to a vehicle, never decreases
     created INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX account_login ON accounts(login);
@@ -70,9 +71,12 @@ CREATE TABLE vehicles (
     owner TEXT REFERENCES accounts(id), -- NULL after the account is deleted
     vin_digest TEXT NOT NULL,           -- VehicleFor(vin).Key
     suffix TEXT NOT NULL CHECK (length(suffix)=4),
+    number INTEGER NOT NULL CHECK (number > 0), -- "Vehicle 2", see My reports
+    name TEXT CHECK (name IS NULL OR length(name) BETWEEN 1 AND 80),
     created INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX owner_vehicle ON vehicles(owner, vin_digest);
+CREATE UNIQUE INDEX owner_number ON vehicles(owner, number);
 PRAGMA user_version=11;
 ```
 
@@ -260,7 +264,16 @@ The vehicle ID gives the separation. This is the result for A and B with the sam
 
 `GET /` after sign-in shows the reports and the entered battery tests of all vehicles of the account, newest first, 100 per page, with the upload at the top and a filter for one vehicle. A `.brc` or ZIP file selects its vehicle by its VIN. TXT and CSV files have no VIN, so the user selects a vehicle or adds one with its VIN. A recording without a valid VIN is imported on the page of the vehicle.
 
-A vehicle is shown as "VIN ending 0001" with the date when it was added, because two vehicles of one account can have the same ending. Addresses contain the random ID, never the VIN.
+**Label of a vehicle.** Two vehicles of one account can have the same VIN ending and can be added on the same day. So each vehicle has a number, and the label always shows it: "Vehicle 2 · VIN ending 0001". The owner can add a name: "Family car · Vehicle 2 · VIN ending 0001". The number stays in the label, because two vehicles can have the same name. The list, the filter, the selection for an upload, the review page of a held upload, the vehicle page and the report page use the same label.
+
+- **Number.** Each account counts its vehicles from 1 in the order of creation. In one transaction under the lock of the account, or under `everything` for an assignment, the store increases `accounts.last_vehicle` and writes the result to `vehicles.number`. A VIN that the account already has finds its vehicle and uses no number. Nothing changes a number later.
+- **Name.** Optional, in `vehicles.name`, with the [rules for report names](names.md#rules). Only the owner can set, change or clear it, on the vehicle page with `POST /vehicles/{vehicle}/name` in `inSession`.
+- **Removed vehicle.** The row with its number and name is deleted. `last_vehicle` stays, so the number is never given again and a gap remains. Only the restore of an older backup also brings back the older count. The same VIN added again is a new vehicle with a new ID and the next number.
+- **Assigned reports.** A report shows the label of the vehicle that it belongs to now. The number and the name of the source do not move.
+- **Deleted account.** Its vehicles keep number and name for the admins, like the names of reports (D3). Numbers of different former accounts can be equal, so the list of reports without an owner groups by the vehicle ID and shows the report IDs. Histories of a VIN session have no number and no name.
+- **Who sees it.** Only the owner and an admin. The number and the name appear in no PDF, address, access log or error for another account. The number counts only the vehicles of its own account, so it says nothing about others.
+
+Addresses and the selection use the random vehicle ID, never the number, the name or the VIN. Only the form that adds a vehicle sends its VIN, in the POST body. If the account has more than one vehicle, the selection for a TXT or CSV upload starts empty and must be answered, so that no vehicle is chosen by accident.
 
 The deletion of a report in the browser is new. It has a confirmation page like a battery test and uses `removeReport` in `inSession`. A vehicle without reports and tests can be removed. VIN sessions do not get this function, because everyone who knows the VIN of an unprotected vehicle can have one.
 
@@ -297,7 +310,7 @@ Two kinds exist: reports of VIN histories created in the transition (pre-schema-
 The admin selects reports and tests one by one, and then the account. The confirmation page lists each selected entry and the number of entries that stay behind. The assignment is one transaction under `everything`:
 
 1. Check the session of the admin and the target account.
-2. Find or create the vehicle of the account with the same `vin_digest`.
+2. Find the vehicle of the account with the same `vin_digest`, or create it with the next [number](#my-reports).
 3. For each selected ID, `UPDATE reports SET vehicle=<target> WHERE id=? AND vehicle=<source>`, and the same for `independent_tests`. If one ID is not found there, nothing changes.
 4. End the sessions of the VIN or of the previous owner. The sessions of the target account stay.
 
@@ -333,7 +346,8 @@ Synthetic data only: `TEST0000000000001`, and `TEST0000000010001` with the same 
 | Case | Check |
 | --- | --- |
 | A and B with the same VIN | Each list, page, PDF, trend, comparison, test and profile default contains only its own canary text. Each ID of the other account gives the same 404 as an unknown ID, for `GET` and `POST` |
-| Second VIN with the same ending, several vehicles per account | Lists, filter and uploads never mix them |
+| Second VIN with the same ending, several vehicles per account | Add `TEST0000000000001` and `TEST0000000010001` to one account on the same day, without names. The labels differ by their number in the list, the filter and the selection for an upload, and no page shows a full VIN. The filter for each one shows only its reports and tests. Upload one TXT and one CSV to each: every report is in the selected vehicle and shows its label. Without a selection, nothing is saved. The same with two equal names |
+| Vehicle number and name | Two vehicles added at the same time get different numbers. A VIN that exists uses none. Remove the vehicle with the highest number and add one: the old number does not come back, also not after a restart, a copy and a restore of the present state. An assignment to an account without the VIN uses its next number. Another account cannot read or change the name (404). PDFs and log lines contain neither |
 | Same recording from A and B | Two reports, two stored files, no "already saved" for B. The second upload by A finds the report of A |
 | A deletes the report | The rows, the files, the PDF and the recalculation of B are unchanged |
 | Every route | `webWrites` and `vehicleAnswers` also run with an account session. A new route without a case fails in `TestEveryChangingRouteIsKnown` and `TestEveryAnswerIsKnown` |
@@ -363,10 +377,10 @@ In this order, one PR each. `--access` comes with issue 12, so a release before 
 | --- | --- | --- |
 | 1 | Schema 11 for both databases; UUIDv7 report IDs in every save/import path and report FK, route validation, explicit fresh/reset path, copy, backup and restore; schema comparison/copy must handle native `uuid` beside `TEXT` | – |
 | 2 | Store: UUIDv7 account IDs using the common generator, first admin creation, `bootstrap`, codes, sign-in, sessions, last admin, locks | 1 |
-| 3 | Store: `vehicles`, `Vehicle.Owner`, `inSession` for accounts, isolation tests with one VIN | 2 |
+| 3 | Store: `vehicles` with number and name, `Vehicle.Owner`, `inSession` for accounts, isolation tests with one VIN | 2 |
 | 4 | Server: limits for counters and the line for Argon2id, also for the VIN routes | – |
 | 5 | Server: sign-in, sign-out, session with the default password, code page, username and password changes, session gate, access log | 2, 4 |
-| 6 | Server: vehicle page, reports, PDFs, tests, trend and profile with an account session | 3, 5 |
+| 6 | Server: vehicle page with label and name, reports, PDFs, tests, trend and profile with an account session | 3, 5 |
 | 7 | Server: uploads, `.brc`, ZIP and held uploads with an account session | 6 |
 | 8 | My reports with filter, pages and upload. Deletion of own reports and empty vehicles | 7 |
 | 9 | Admin: manage accounts. Recovery for existing admins with `packtrace admin-code` | 5 |
