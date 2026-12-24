@@ -84,6 +84,26 @@ var vehicleAnswers = map[string]vehicleAnswer{
 		waits(t, h, c)
 		return visit(reviewPath, c)
 	}},
+	"GET /{$}#archive": {newTag, func(t *testing.T, h http.Handler, _ *store.Store, c *http.Cookie, _,
+		_ string) *http.Request {
+		return visit(listed(t, h, dropped(t, zipped(threeTrips(t)...), c)), c)
+	}},
+	"GET /reports/{id}#archive": {"already in the history", func(t *testing.T, h http.Handler, _ *store.Store,
+		c *http.Cookie, _, _ string) *http.Request {
+		src := zipped(native(t).BRC())
+		check(t, h, dropped(t, src, c), 303)
+		return visit(check(t, h, dropped(t, src, c), 303).Header().Get("Location"), c)
+	}},
+	"GET /import#archive": {"started 2026-02-03 10:09:00", func(t *testing.T, h http.Handler, _ *store.Store,
+		c *http.Cookie, _, _ string) *http.Request {
+		check(t, h, dropped(t, zipped(native(t).BRC(), atRest(t, 9)), c), 303)
+		return visit(reviewPath, c)
+	}},
+	"POST /import#archive": {"started 2026-02-03 10:09:00", func(t *testing.T, h http.Handler, _ *store.Store,
+		c *http.Cookie, _, _ string) *http.Request {
+		check(t, h, dropped(t, zipped(native(t).BRC(), atRest(t, 9)), c), 303)
+		return leave(c, importID.FindStringSubmatch(page(t, h, c, reviewPath))[1], "")
+	}},
 	"POST /import": {"Škoda Enyaq", func(t *testing.T, h http.Handler, _ *store.Store, c *http.Cookie, _,
 		_ string) *http.Request {
 		return answer(c, waits(t, h, c), saveAction, "")

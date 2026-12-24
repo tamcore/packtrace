@@ -324,7 +324,7 @@ func TestLandingPageOffersDrop(t *testing.T) {
 	h, _ := app(t)
 	body := check(t, h, httptest.NewRequest("GET", "/", nil), http.StatusOK).Body.String()
 	contains(t, body, `action="/drop" method="post" enctype="multipart/form-data"`, `<label for="recording">`,
-		`aria-describedby="drop-hint"`, "keeps the original file", "history", "location", "fault codes",
+		`aria-describedby="drop-hint"`, "keeps the original file", ".zip", "history", "location", "fault codes",
 		`src="/static/drop.js"`, `role="status"`, `name="vin"`)
 	if strings.Contains(body, "onclick") || strings.Contains(body, "style=") {
 		t.Error("the policy forbids inline code")

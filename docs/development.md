@@ -11,7 +11,7 @@ helm lint --strict charts/packtrace
 helm unittest charts/packtrace
 ```
 
-`go test ./internal/battery -run xxx -fuzz FuzzNative -fuzztime 1m -fuzzminimizetime 10x` tests the decoder for `.brc` files with random input. The tests build such files with `internal/brctest`. Never commit a recording.
+`go test ./internal/battery -run xxx -fuzz FuzzNative -fuzztime 1m -fuzzminimizetime 10x` tests the decoder for `.brc` files with random input. `FuzzUnpack` does the same for ZIP archives. The tests build such files with `internal/brctest`. Never commit a recording.
 
 ## Tests with PostgreSQL
 

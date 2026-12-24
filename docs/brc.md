@@ -1,6 +1,6 @@
 # Native Car Scanner recordings (.brc)
 
-Packtrace can import the file in which Car Scanner saves a recording, without a CSV export. [Drop it on the start page](#drop-a-recording) or upload it in the form of an open vehicle. Packtrace finds the format from the content, never from the file name, and reads it on the server without any other service. A `.brc` file gives the same signals, intervals, energy and warnings as the CSV of the same recording.
+Packtrace can import the file in which Car Scanner saves a recording, without a CSV export. [Drop it on the start page](#drop-a-recording) or upload it in the form of an open vehicle. A [ZIP archive](#drop-a-zip-archive) can hold several recordings. Packtrace finds the format from the content, never from the file name, and reads it on the server without any other service. A `.brc` file gives the same signals, intervals, energy and warnings as the CSV of the same recording.
 
 **Only format version 2 is supported.** The vendor publishes no description of the format. The description below comes from recordings of one vehicle, made with one installation of the app with English labels, compared with their CSV exports. If Packtrace rejects a file, export the recording as CSV, open the vehicle and upload the CSV there. The start page takes no CSV.
 
@@ -22,12 +22,62 @@ Drop one `.brc` file anywhere on the start page, or select it there and use **Sa
 - **Before the password or the VIN**, the file is only in memory, for at most 10 minutes. See [the rules for held uploads](import.md#review-page).
 - TXT and CSV exports contain no VIN. Open the vehicle first to import them.
 
+## Drop a ZIP archive
+
+Car Scanner and phones can export several recordings as one ZIP archive. Drop it or select it like a single file, also in the form of an open vehicle. Packtrace recognizes the archive and each recording by the content. Names and folders have no effect.
+
+| Content | Result |
+| --- | --- |
+| One recording | The same as for the single `.brc` file. Its report opens |
+| Several recordings of one vehicle | One report for each recording. The history opens and marks the new reports |
+| Recordings that the history already has | The history marks them as **Already saved**. Nothing is saved twice |
+| Equal recordings in one archive | One report. The page tells you the number |
+| A CSV or TXT export, a photo or another file | Not imported. The page tells you the number and kind, never a name |
+| System files, for example `__MACOSX/`, `._*`, `.DS_Store`, `Thumbs.db` and `desktop.ini` | Ignored and counted |
+
+- **One vehicle.** Each recording must be intact and contain the same full VIN, also a recording that gives no report. If the VINs differ, if one of several recordings has none, or if one is damaged or has an unsupported version, Packtrace saves nothing and tells you the position. Import the recordings of each vehicle separately, for example one `.brc` file at a time. Packtrace never uses the VIN of another recording. If the archive has only one recording and this has no VIN, Packtrace asks for it as usual.
+- **All or nothing.** All reports are saved together. If one save fails, none is saved.
+- **An intact recording that gives no report**, for example because it is too short for a measurement, stops the import before anything is saved. Packtrace names its position, for example "Recording 2 of 3", its start time and the reason. You can then confirm that Packtrace imports the others without it, or cancel. The position follows the order in the archive.
+- **One question.** If the [vehicle profile](import.md) is not clear for some recordings, you answer once for all of them. Recordings with a clear profile keep the automatic result. The password is also asked only once.
+- **What is kept:** the original bytes of each recording that gives a report. The archive, its names and all other files are not kept.
+- A report name in the form of an open vehicle applies to all reports of the archive.
+- The marks belong to the result page. They stay after a reload, for at most 30 minutes and until the server restarts or you import another archive. The reports stay in the history.
+- The history shows for each `.brc` report when the shown figures start, or the [capture date](trend.md) that you entered. [Battery over time](trend.md) places each recording of an archive at its own time.
+
+### Limits and rejected archives
+
+Packtrace reads archives only in memory and extracts no file. It counts what is really in the archive, not the sizes that the archive declares.
+
+| Limit | Value |
+| --- | --- |
+| Upload | 16 MiB, as for every import |
+| Content after unpacking | 16 MiB for one file and for all files together, also those that are not imported. The time to unpack and analyze an archive has the same bound as for a single upload |
+| Files and folders | 100 |
+| Path of an entry | 1024 bytes |
+
+An archive that waits for a password or an answer counts with its unpacked size in the [limits for held uploads](import.md#review-page).
+
+Packtrace rejects the whole archive and saves nothing in these cases:
+
+- it is encrypted or uses another compression than Deflate or none
+- it contains another archive, a link or a special file
+- a path is absolute, contains `..`, a backslash, a drive letter or a zero byte, or two entries have the same path. Upper and lower case do not make a difference
+- it is damaged or incomplete, or has a wrong checksum or size
+- the fields before a file and in the directory of the archive contradict each other, for example the name, the compression, the encryption or the size
+- it has a gap, or data that the directory does not list. This also applies to data in a folder entry or behind the end of a compressed file
+- it contains no recording
+- it says that a part is on another disk, or the 64-bit end record has more data than its defined fields
+
+These variants are accepted: streamed archives, the ZIP64 format, and a ZIP64 disk count of 0 if the ordinary end record is complete. Packtrace does not compare these fields: comments, extra fields other than the ZIP64 sizes, program versions, times, the compression level, the internal file attributes, and the UTF-8 mark of a name that has only ASCII characters.
+
+To recover, upload the `.brc` files one at a time, or make a new archive that contains only `.brc` files of one vehicle. Split a large archive into smaller ones.
+
 ## Private data in the file
 
 A `.brc` file contains the VIN, the name of the vehicle in the app, the type and network address of the adapter, fault codes and possibly the location. A CSV contains less.
 
 - Packtrace skips the vehicle name, the adapter, the fault codes and the location. They do not appear in a report, a log or an error, and are not saved outside the original file.
-- Packtrace uses the VIN to find the vehicle. It shows only the last four characters and never puts the VIN into an address or an error. The [access log](deployment.md) contains the VIN of an open vehicle as before. A drop adds no VIN to it before the vehicle is open.
+- Packtrace uses the VIN to find the vehicle. It shows only the last four characters and never puts the VIN into an address or an error. The [access log](deployment.md) contains the full VIN in its field `vin` for each request of an open vehicle. A session that a drop opens is logged like every other session. For the drop itself, a request before the correct password, and a rejected or mixed upload, Packtrace writes no VIN of the file to the log. It writes no file name and no name from an archive.
 - The original file stays unchanged in the database for recalculation, like every upload. [Retention, deletion and backups](operations.md) work in the same way.
 - The name of the connection profile is a [hint for the profile matching](import.md#matching-rule), like the same line in a TXT snapshot. It is not saved or shown.
 

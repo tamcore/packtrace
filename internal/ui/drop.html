@@ -1,10 +1,10 @@
 {{define "drop"}}
 <form class="card drop" id="drop" action="/drop" method="post" enctype="multipart/form-data" data-once data-limit="16777216">
 <h2>Drop a recording</h2>
-<p>Drop a native Car Scanner recording anywhere on this page, or select it here. Packtrace saves the report and opens it.</p>
-<label for="recording">Recording <em>.brc, up to 16 MiB</em></label>
-<input id="recording" type="file" name="start" accept=".brc,application/octet-stream" required aria-describedby="drop-hint">
-<p class="hint" id="drop-hint">Packtrace reads the VIN in the file and adds the report to the history of this vehicle. It keeps the original file, which also contains the address of the adapter, fault codes and possibly the location. A CSV export contains less.</p>
+<p>Drop a native Car Scanner recording, or a ZIP archive with several, anywhere on this page. You can also select it here. Packtrace saves the reports and opens them.</p>
+<label for="recording">Recording or archive <em>.brc or .zip, up to 16 MiB</em></label>
+<input id="recording" type="file" name="start" accept=".brc,.zip,application/octet-stream,application/zip" required aria-describedby="drop-hint">
+<p class="hint" id="drop-hint">Packtrace reads the VIN in the file and adds the report to the history of this vehicle. The recordings in an archive must come from one vehicle. Packtrace keeps the original file of each recording, which also contains the address of the adapter, fault codes and possibly the location. A CSV export contains less.</p>
 <button>Save and open report <span>→</span></button>
 <p class="hint" data-status role="status"></p>
 <progress aria-label="Upload" hidden></progress>
@@ -18,7 +18,7 @@
 <form class="card" action="/drop/open" method="post" data-once>
 <input type="hidden" name="id" value="{{.Drop.ID}}">
 {{if .Drop.Suffix}}
-<p>The recording belongs to the vehicle with the VIN ···· {{.Drop.Suffix}}. This vehicle has a password.</p>
+<p>{{if gt .Drop.Count 1}}The {{.Drop.Count}} recordings belong{{else}}The recording belongs{{end}} to the vehicle with the VIN ···· {{.Drop.Suffix}}. This vehicle has a password.</p>
 <label for="password">Vehicle password</label>
 <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
 {{else}}

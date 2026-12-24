@@ -118,7 +118,7 @@ func TestImportNeedsLiveSession(t *testing.T) {
 		tokens[name] = token
 	}
 	for name, token := range tokens {
-		_, err := db.Import(ctx, token, a, now, r, assumed(t), raw, "")
+		_, err := importOne(ctx, db, token, a, now, r, assumed(t), raw, "")
 		if valid := name == "valid"; valid != (err == nil) || !valid && !errors.Is(err, ErrDenied) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -142,7 +142,7 @@ func importer(t *testing.T, db *Store, v Vehicle, raw []string) func(name string
 	}
 	return func(name string) string {
 		t.Helper()
-		id, err := db.Import(t.Context(), token, v, now, r, assumed(t), raw, name)
+		id, err := importOne(t.Context(), db, token, v, now, r, assumed(t), raw, name)
 		if err != nil {
 			t.Error(err)
 		}

@@ -26,6 +26,9 @@ var review string
 //go:embed tests.html
 var tests string
 
+//go:embed batch.html
+var batch string
+
 //go:embed drop.html
 var drop string
 
@@ -51,7 +54,43 @@ type Review struct {
 	Minutes int
 	// Nameless marks a recording without a valid VIN.
 	Nameless bool
+	// Match is empty if the profile is no question.
 	battery.Match
+	// Chosen is the last answer, which was not sufficient.
+	Chosen string
+	// Asked names the recordings of a batch that need the profile.
+	Asked string
+	// Faults cannot be imported. The user confirms them with Left, and LeftOut names them. Usable counts the others.
+	Faults        []Fault
+	Left, LeftOut string
+	Usable        int
+	Notes         []string
+}
+
+// Fault is a recording of an archive that gives no report.
+type Fault struct {
+	Place, Total    int
+	Started, Reason string
+}
+
+// Batch is the result of an archive.
+type Batch struct {
+	New, Known []string // report IDs
+	Faults     []Fault
+	battery.Extras
+}
+
+// Has says how a report belongs to the batch. A page without a batch has nil.
+func (b *Batch) Has(id string) string {
+	switch {
+	case b == nil:
+		return ""
+	case slices.Contains(b.New, id):
+		return "New"
+	case slices.Contains(b.Known, id):
+		return "Already saved"
+	}
+	return ""
 }
 
 // TestPage shows, edits or deletes one independent test. Form holds the text of every field as entered.
@@ -77,6 +116,7 @@ type Comparison struct{ ID, Label, Text string }
 type Drop struct {
 	ID, Suffix string
 	Minutes    int
+	Count      int // recordings
 }
 
 type View struct {
@@ -95,11 +135,12 @@ type View struct {
 	Variants []battery.Variant
 	Test     *TestPage
 	Tests    []store.TestEntry
+	Batch    *Batch
 }
 
 // Lost reports that the remembered profile cannot read the upload under review.
 func (v View) Lost() bool {
-	return v.Next.Remembered && !slices.ContainsFunc(v.Review.Fits,
+	return v.Next.Remembered && len(v.Review.Mappings) > 0 && !slices.ContainsFunc(v.Review.Fits,
 		func(f battery.Fit) bool { return f.Ref == v.Next.Ref })
 }
 
@@ -116,7 +157,7 @@ func New() *template.Template {
 		},
 		"version": func() string { return version.Version },
 		"exact":   func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
-	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend))
+	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

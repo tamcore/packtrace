@@ -1,0 +1,17 @@
+{{define "batch"}}{{with .}}
+<section class="card batch" role="status">
+<h2>{{with len .New}}{{if eq . 1}}1 new report{{else}}{{.}} new reports{{end}}{{else}}No new report{{end}}</h2>
+{{with len .Known}}<p>{{if eq . 1}}1 recording was{{else}}{{.}} recordings were{{end}} already in the history. Packtrace did not save {{if eq . 1}}it{{else}}them{{end}} again.</p>{{end}}
+{{with .Faults}}<h3>Left out</h3><ul>{{range .}}<li>{{template "fault" .}}</li>{{end}}</ul>{{end}}
+{{range .Notes}}<p>{{.}}</p>{{end}}
+</section>
+{{end}}{{end}}
+{{define "fault"}}<b>Recording {{.Place}} of {{.Total}}{{with .Started}}, started {{.}}{{end}}:</b> {{.Reason}}{{end}}
+{{define "faults"}}
+{{with .Faults}}<h3>{{if eq (len .) 1}}This recording{{else}}These recordings{{end}} cannot be imported</h3>
+<ul>{{range .}}<li>{{template "fault" .}}</li>{{end}}</ul>
+<p class="hint">Packtrace does not keep a recording that it leaves out.</p>{{end}}
+{{if .Left}}<div class="option"><input type="checkbox" id="without" name="without" value="{{.Left}}"{{if not .Mappings}} required{{end}}>
+<div><label for="without">Import the other {{if gt .Usable 1}}{{.Usable}} recordings{{else}}recording{{end}} and leave out {{.LeftOut}}.</label></div></div>{{end}}
+{{range .Notes}}<p class="hint">{{.}}</p>{{end}}
+{{end}}

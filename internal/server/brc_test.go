@@ -77,7 +77,7 @@ func TestNativeUpload(t *testing.T) {
 	if len(reports(t, db, siblingVIN)) != 0 {
 		t.Fatal("the report belongs to another vehicle")
 	}
-	noCanary(t, "log", strings.ReplaceAll(log.String(), `"vin":"`+testVIN+`"`, ""))
+	onlySessionVIN(t, &log)
 }
 
 func TestNativeReview(t *testing.T) {
@@ -121,8 +121,8 @@ func TestNativeFailedImports(t *testing.T) {
 func TestFormTellsWhatNativeFilesContain(t *testing.T) {
 	h, _ := app(t)
 	body := page(t, h, login(t, h, testVIN), "/")
-	contains(t, body, `accept=".txt,.csv,.brc,application/octet-stream" required aria-describedby="brc-hint"`,
-		`id="brc-hint"`, "VIN", "network address", "fault codes", "location", "original file",
+	contains(t, body, `accept=".txt,.csv,.brc,.zip,application/octet-stream,application/zip" required`,
+		`aria-describedby="brc-hint"`, `id="brc-hint"`, "VIN", "network address", "fault codes", "location", "original file",
 		"A CSV export contains less")
 	if strings.Index(body, `id="brc-hint"`) > strings.Index(body, "Generate report") {
 		t.Error("the note must come before the upload button")

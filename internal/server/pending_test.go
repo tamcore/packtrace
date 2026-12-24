@@ -71,11 +71,11 @@ func TestPendingUploadLifetime(t *testing.T) {
 
 func TestPendingUploadLimits(t *testing.T) {
 	w, end := newWaiting(), time.Now().Add(time.Hour)
-	big := pending{files: []string{strings.Repeat("x", waitingBytes/2)}}
+	big := pending{parts: []part{{files: []string{strings.Repeat("x", waitingBytes/2)}}}}
 	if !w.hold("a", big, end) || !w.hold("b", big, end) {
 		t.Fatal("rejected uploads inside the limit")
 	}
-	if w.hold("c", pending{files: []string{"x"}}, end) || !w.hold("a", big, end) {
+	if w.hold("c", pending{parts: []part{{files: []string{"x"}}}}, end) || !w.hold("a", big, end) {
 		t.Fatal("size limit")
 	}
 	w = newWaiting()
@@ -118,10 +118,11 @@ func TestVisitorsCannotFillWaitingRoom(t *testing.T) {
 		t.Fatal("visitors must leave places for open vehicles")
 	}
 	w = newWaiting()
-	half := []string{strings.Repeat("x", anonymousBytes/2)}
-	if !w.hold("a", pending{anonymous: true, files: half}, end) ||
-		!w.hold("b", pending{anonymous: true, files: half}, end) ||
-		w.hold("c", pending{anonymous: true, files: []string{"x"}}, end) || !w.hold("d", pending{files: half}, end) {
+	half := []part{{files: []string{strings.Repeat("x", anonymousBytes/2)}}}
+	if !w.hold("a", pending{anonymous: true, parts: half}, end) ||
+		!w.hold("b", pending{anonymous: true, parts: half}, end) ||
+		w.hold("c", pending{anonymous: true, parts: []part{{files: []string{"x"}}}}, end) ||
+		!w.hold("d", pending{parts: half}, end) {
 		t.Fatal("size limit")
 	}
 	_, db := app(t)
