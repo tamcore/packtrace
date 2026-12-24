@@ -62,6 +62,10 @@ var withoutOwner = map[string]string{
 	"SignIn": accountSession, "SignedIn": accountSession, "SignOut": accountSession,
 	"SessionEnd": bothSessions, "Ready": noRows, "Close": noRows, "Name": noRows,
 	"Stats": allRows, "Expire": allRows, "Backup": allRows, "Restore": allRows,
+	"AccountHash": accountRow, "AccountForCode": accountRow, addMethod: accountRow, "SetLogin": accountRow,
+	"SetRole": accountRow, "IssueAccountCode": accountRow, "IssueAdminCode": accountRow, useCode: accountRow,
+	"SetAccountPassword": accountSession, "SetOwnLogin": accountSession, "SignOutEverywhere": accountSession,
+	"DeleteAccount": "all rows of one account, see TestDeletedAccountLeavesItsReportsToTheAdmins",
 }
 
 type reads map[string]func() (bool, error)

@@ -1,6 +1,6 @@
 # Accounts: test plan and implementation issues
 
-**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 to 4 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
+**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 to 5 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
 
 ## Test plan
 
@@ -52,7 +52,7 @@ One PR for each row, with the tests that its row names and the changes of the do
 | 2 | Consistency check, summary and removal of sessions and codes in backup, restore and copy | 1 | Consistency, migration, copy, backup |
 | 3 | `Vehicle.Owner` and the owner condition in every statement, still without accounts | 1 | Owner in every statement |
 | 4 | Store: accounts, first admin, sign-in, both kinds of sessions, clean-up, warning for the default password | 1 | First admin, remember me, login changes during the slow check |
-| 5 | Store: codes, password, login, role, last admin, deletion of an account, **Sign out everywhere** | 3, 4 | One-time codes, checks in one transaction, login changes during the slow check, deleted account |
+| 5 | Store: creation of accounts by an admin, codes, password, login, role, last admin, deletion of an account, **Sign out everywhere** | 3, 4 | One-time codes, checks in one transaction, login changes during the slow check, deleted account |
 | 6 | Store: `vehicles` with number and name, `inSession` for accounts | 3, 4 | A and B with the same VIN, vehicle number |
 | 7 | Server: limits of the counters and of the line for Argon2id, also for the VIN routes | – | Limits |
 | 8 | Server: sign-in with **Remember me**, sign-out, session gate, access log. Check the form of the login with `LoginFor` before the search for the account | 4, 7 | Remember me, stale sessions, access log, login without a password. A login with NUL or invalid UTF-8 gets the answer of an unknown login on both databases |

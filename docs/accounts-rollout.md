@@ -1,6 +1,6 @@
 # Accounts: rollout and operation
 
-**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 to 4 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
+**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 to 5 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
 
 ## First admin with Helm
 
@@ -78,7 +78,9 @@ If one step fails or one entry is not in its old place, nothing changes. At the 
 
 ## Deleted accounts
 
-The confirmation page shows the number of reports and tests. One transaction under `everything` sets the owner to `NULL` in all seven tables with an owner, deletes the sessions and the code, and then deletes the account. Only admins see the reports until one of them assigns or deletes them (D3). A new account with the same login has another ID and sees nothing of them. `retention` removes the original files of these reports like all others.
+The confirmation page shows the number of reports and tests. One transaction under `everything` sets the owner to `NULL` in all seven tables with an owner, deletes the sessions and the code, and then deletes the account. It changes the reports one by one, because SQLite keeps all changed pages of one statement in memory. Only admins see the reports until one of them assigns or deletes them (D3). A new account with the same login has another ID and sees nothing of them. `retention` removes the original files of these reports like all others.
+
+**After you remove an admin**, by deletion or by a new role, issue new codes for all accounts whose code is still open. The removed admin can know these codes, and each one works for up to 24 hours. A new code replaces the old one.
 
 ## Backup and restore
 
