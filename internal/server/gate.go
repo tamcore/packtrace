@@ -16,6 +16,7 @@ type gateKey struct{}
 // If it is live now, it was also live while the handler read the data of the vehicle, so one lookup covers all reads.
 type sessionGate struct {
 	http.ResponseWriter
+	r             *http.Request
 	check         func() error // nil while the request uses no session
 	started, shut bool
 }
@@ -43,7 +44,7 @@ func (g *sessionGate) WriteHeader(status int) {
 	if errors.Is(err, sql.ErrNoRows) {
 		err = store.ErrDenied
 	}
-	writeFailed(g.ResponseWriter, err, "Could not check the session")
+	writeFailed(g.ResponseWriter, g.r, storeSession, err, "Could not check the session")
 }
 
 func (g *sessionGate) Write(b []byte) (int, error) {
@@ -58,7 +59,7 @@ func (g *sessionGate) Write(b []byte) (int, error) {
 
 func (a appServer) gated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		g := &sessionGate{ResponseWriter: w}
+		g := &sessionGate{ResponseWriter: w, r: r}
 		next.ServeHTTP(g, r.WithContext(context.WithValue(r.Context(), gateKey{}, g)))
 	})
 }

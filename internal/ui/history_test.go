@@ -29,7 +29,9 @@ func historyPage(t *testing.T, v View) string {
 	t.Helper()
 	v.Suffix = "0001"
 	w := httptest.NewRecorder()
-	Render(w, New(), v, 200)
+	if err := Render(w, New(), v, 200); err != nil {
+		t.Fatal(err)
+	}
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}

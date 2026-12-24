@@ -82,7 +82,7 @@ func (a appServer) dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err = a.db.SetDashboard(r.Context(), session(r), v, time.Now(), e.ID, selection(e), d)
-	if writeFailed(w, err, "Could not save dashboard readings") {
+	if writeFailed(w, r, storeReadings, err, "Could not save dashboard readings") {
 		return
 	}
 	back(w, r, e.ID, n)

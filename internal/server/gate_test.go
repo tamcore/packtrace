@@ -250,14 +250,14 @@ func TestLiveSessionGetsItsAnswer(t *testing.T) {
 
 func TestGateStaysShutWhenTheCheckFails(t *testing.T) {
 	w := httptest.NewRecorder()
-	g := &sessionGate{ResponseWriter: w, check: func() error { return errors.New("database is closed") }}
+	g := &sessionGate{ResponseWriter: w, r: fetch("/"), check: func() error { return errors.New("database is closed") }}
 	for range 2 {
 		if n, err := g.Write([]byte(canaryName)); n != len(canaryName) || err != nil {
 			t.Fatal(n, err)
 		}
 		g.WriteHeader(http.StatusOK)
 	}
-	if w.Code != 500 || w.Body.String() != "Could not check the session\n" {
+	if w.Code != 500 || !strings.HasPrefix(w.Body.String(), "Could not check the session\n") {
 		t.Fatal(w.Code, w.Body)
 	}
 }

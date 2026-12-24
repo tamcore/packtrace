@@ -30,16 +30,16 @@ const (
 // so a protected vehicle still needs its password or an open session.
 func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 	if msg, status := parseUpload(w, r); status != 0 {
-		a.intro(w, msg, status)
+		a.intro(w, r, msg, status)
 		return
 	}
 	files, err := readFiles(r)
 	if err != nil || len(files) != 1 {
-		a.intro(w, "Select one recording or one ZIP archive.", http.StatusBadRequest)
+		a.intro(w, r, "Select one recording or one ZIP archive.", http.StatusBadRequest)
 		return
 	}
 	if _, native, err := battery.EmbeddedVIN(files[0]); err == nil && !native && !battery.IsArchive(files[0]) {
-		a.intro(w, noRecording, http.StatusUnprocessableEntity)
+		a.intro(w, r, noRecording, http.StatusUnprocessableEntity)
 		return
 	}
 	p, err := a.load(files)
@@ -48,7 +48,7 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 		id, err = p.identify()
 	}
 	if err != nil {
-		a.intro(w, err.Error(), http.StatusUnprocessableEntity)
+		a.intro(w, r, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	if open, ok := a.vehicle(r); ok {
@@ -64,7 +64,7 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 	hash, err := a.db.Credential(r.Context(), owner)
 	switch {
 	case err != nil:
-		http.Error(w, "Cannot open vehicle", 500)
+		fail(w, r, storeCredential, "Cannot open vehicle", err)
 	case hash != "":
 		p.owner, p.vehicle = owner, owner.Key
 		a.park(w, r, p)
@@ -99,17 +99,17 @@ func (a appServer) admit(w http.ResponseWriter, r *http.Request, v store.Vehicle
 	p, err := a.evaluate(r, v, p, "")
 	if err != nil {
 		a.unpark(w, r)
-		a.intro(w, err.Error(), http.StatusUnprocessableEntity)
+		a.intro(w, r, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	token, err := a.db.Unlock(r.Context(), v, hash, time.Now())
 	if errors.Is(err, store.ErrDenied) {
 		a.unpark(w, r)
-		a.intro(w, denied, http.StatusUnauthorized)
+		a.intro(w, r, denied, http.StatusUnauthorized)
 		return
 	}
 	if err != nil {
-		http.Error(w, "Cannot open vehicle", 500)
+		fail(w, r, storeUnlock, "Cannot open vehicle", err)
 		return
 	}
 	a.startSession(w, r, token)
@@ -163,7 +163,8 @@ func (a appServer) park(w http.ResponseWriter, r *http.Request, p pending) {
 	token := rand.Text()
 	p.id, p.anonymous = rand.Text(), true
 	if !a.waiting.hold(dropKey(token), p, time.Now().Add(reviewTime)) {
-		a.intro(w, tooManyDrops, http.StatusServiceUnavailable)
+		note(r.Context(), overloadParked, nil)
+		a.intro(w, r, tooManyDrops, http.StatusServiceUnavailable)
 		return
 	}
 	a.setCookie(w, r, dropCookie, token, int(reviewTime.Seconds()))
@@ -191,14 +192,14 @@ func (a appServer) unpark(w http.ResponseWriter, r *http.Request) {
 
 func (a appServer) ask(w http.ResponseWriter, r *http.Request) {
 	if _, p, ok := a.parked(r); ok {
-		a.askOwner(w, p, "", http.StatusOK)
+		a.askOwner(w, r, p, "", http.StatusOK)
 		return
 	}
-	a.intro(w, nothingWaits, http.StatusGone)
+	a.intro(w, r, nothingWaits, http.StatusGone)
 }
 
-func (a appServer) askOwner(w http.ResponseWriter, p pending, msg string, status int) {
-	ui.Render(w, a.page, ui.View{Error: msg,
+func (a appServer) askOwner(w http.ResponseWriter, r *http.Request, p pending, msg string, status int) {
+	a.render(w, r, ui.View{Error: msg,
 		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Count: p.natives(), Minutes: int(reviewTime.Minutes())}}, status)
 }
 
@@ -206,12 +207,12 @@ func (a appServer) askOwner(w http.ResponseWriter, p pending, msg string, status
 func (a appServer) reply(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
 	if r.ParseForm() != nil {
-		a.intro(w, "Invalid request", http.StatusBadRequest)
+		a.intro(w, r, "Invalid request", http.StatusBadRequest)
 		return
 	}
 	key, p, ok := a.parked(r)
 	if !ok || p.id != r.PostForm.Get("id") {
-		a.intro(w, nothingWaits, http.StatusGone)
+		a.intro(w, r, nothingWaits, http.StatusGone)
 		return
 	}
 	if r.PostForm.Get("action") == "cancel" {
@@ -223,7 +224,7 @@ func (a appServer) reply(w http.ResponseWriter, r *http.Request) {
 	if owner.Key == "" {
 		var msg string
 		if owner, msg = named(r); msg != "" {
-			a.askOwner(w, p, msg, http.StatusBadRequest)
+			a.askOwner(w, r, p, msg, http.StatusBadRequest)
 			return
 		}
 		p.confirmed = true
@@ -247,26 +248,26 @@ func named(r *http.Request) (store.Vehicle, string) {
 func (a appServer) unlock(w http.ResponseWriter, r *http.Request, key string, p pending, owner store.Vehicle) {
 	open, isOpen := a.vehicle(r)
 	if isOpen && open.Key != owner.Key {
-		a.askOwner(w, p, otherOpen, http.StatusConflict)
+		a.askOwner(w, r, p, otherOpen, http.StatusConflict)
 		return
 	}
 	hash := ""
 	if !isOpen {
 		var err error
 		if hash, err = a.db.Credential(r.Context(), owner); err != nil {
-			http.Error(w, "Cannot open vehicle", 500)
+			fail(w, r, storeCredential, "Cannot open vehicle", err)
 			return
 		}
 	}
 	if hash != "" {
 		if status := a.verify(r.Context(), owner.Key, hash, r.PostForm.Get("password")); status != 0 {
-			a.askOwner(w, p, failure[status], status)
+			a.askOwner(w, r, p, failure[status], status)
 			return
 		}
 	}
 	// The upload can have ended during the check, for example because of a new password.
 	if !a.waiting.take(key, p.id) {
-		a.intro(w, nothingWaits, http.StatusGone)
+		a.intro(w, r, nothingWaits, http.StatusGone)
 		return
 	}
 	if isOpen {

@@ -33,7 +33,10 @@ func render(t *testing.T, p battery.Point) string {
 	t.Helper()
 	w := httptest.NewRecorder()
 	known := battery.Profile{Variant: battery.Shipped.Default} // a total needs a profile that declares it
-	Render(w, New(), View{Suffix: "0001", Entry: &store.Entry{Kind: "Snapshot", End: p, Profile: known}}, 200)
+	v := View{Suffix: "0001", Entry: &store.Entry{Kind: "Snapshot", End: p, Profile: known}}
+	if err := Render(w, New(), v, 200); err != nil {
+		t.Fatal(err)
+	}
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}

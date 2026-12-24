@@ -38,7 +38,7 @@ func TestAccessLogRecordsRouteStatusAndVIN(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	cookie := rec.Result().Cookies()[0]
+	cookie := given(rec)[0]
 
 	req = httptest.NewRequest("GET", "/reports/abc123?x=secret", nil)
 	req.AddCookie(cookie)

@@ -77,7 +77,9 @@ func confirmed(t *testing.T, names ...string) store.Entry {
 
 func htmlOf(e store.Entry) string {
 	w := httptest.NewRecorder()
-	ui.Render(w, ui.New(), ui.View{Suffix: "0001", Entry: &e}, 200)
+	if err := ui.Render(w, ui.New(), ui.View{Suffix: "0001", Entry: &e}, 200); err != nil {
+		panic(err)
+	}
 	return html.UnescapeString(w.Body.String())
 }
 

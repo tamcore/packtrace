@@ -53,27 +53,28 @@ func redact(err error) error {
 	case errors.Is(err, driver.ErrBadConn), pgconn.SafeToRetry(err):
 		return driver.ErrBadConn
 	}
-	return errors.New(explain(err))
+	return explain(err)
 }
 
-func explain(err error) string {
+func explain(err error) serverError {
 	if e, ok := errors.AsType[*pgconn.PgError](err); ok {
-		text := "SQLSTATE " + e.Code
+		state := "SQLSTATE " + e.Code
+		text := state
 		if hint := hints[e.Code]; hint != "" {
 			text = hint + ", " + text
 		}
 		if e.ConstraintName != "" {
 			text += ", constraint " + e.ConstraintName
 		}
-		return text
+		return serverError{text, state}
 	}
 	if untrusted(err) {
-		return "the server certificate is not trusted or belongs to another host"
+		return serverError{text: "the server certificate is not trusted or belongs to another host"}
 	}
 	if _, ok := errors.AsType[*net.DNSError](err); ok {
-		return "the host name does not resolve"
+		return serverError{text: "the host name does not resolve"}
 	}
-	return "no usable connection, check the host, the port and sslmode"
+	return serverError{text: "no usable connection, check the host, the port and sslmode"}
 }
 
 func untrusted(err error) bool {
@@ -89,7 +90,7 @@ type connector struct{ driver.Connector }
 func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 	conn, err := c.Connector.Connect(ctx)
 	if err != nil {
-		text := errors.New(explain(err))
+		text := explain(err)
 		if err = redact(err); err == driver.ErrBadConn {
 			err = text // a retry of the pool would lose the reason
 		}

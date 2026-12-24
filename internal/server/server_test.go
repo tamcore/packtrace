@@ -95,7 +95,7 @@ func login(t *testing.T, h http.Handler, vin string) *http.Cookie {
 	req := httptest.NewRequest("POST", "/open", strings.NewReader("vin="+vin))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := check(t, h, req, 303)
-	return w.Result().Cookies()[0]
+	return given(w)[0]
 }
 
 func visit(path string, c *http.Cookie) *http.Request {

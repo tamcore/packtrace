@@ -37,6 +37,7 @@ func (a appServer) argon2(ctx context.Context, f func()) bool {
 		select {
 		case a.argon <- struct{}{}:
 		case <-ctx.Done():
+			note(ctx, overloadPassword, nil)
 			return false
 		}
 	}
@@ -119,65 +120,67 @@ func newPassword(form url.Values) (string, string) {
 func (a appServer) enroll(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
 	if r.ParseForm() != nil {
-		a.intro(w, "Invalid request", 400)
+		a.intro(w, r, "Invalid request", 400)
 		return
 	}
 	v, ok := store.VehicleFor(r.PostForm.Get("vin"))
 	if !ok {
-		a.intro(w, badVIN, 400)
+		a.intro(w, r, badVIN, 400)
 		return
 	}
 	annotate(r, slog.String("vin", v.VIN))
 	pw, msg := newPassword(r.PostForm)
 	if msg != "" {
-		a.intro(w, msg, 400)
+		a.intro(w, r, msg, 400)
 		return
 	}
 	key, now := "enroll:"+v.Key, time.Now()
 	if !a.limit.reserve(key, now) {
-		a.intro(w, busy, http.StatusTooManyRequests)
+		a.intro(w, r, busy, http.StatusTooManyRequests)
 		return
 	}
-	token, status := a.claim(r.Context(), v, r.PostForm.Get("code"), pw, now)
+	token, status, err := a.claim(r.Context(), v, r.PostForm.Get("code"), pw, now)
 	if status == 0 {
 		a.limit.reset(key)
 		a.waiting.dropVehicle(v.Key)
-		if a.revoke(r) != nil {
-			status = http.StatusInternalServerError
+		if err = a.revoke(r); err != nil {
+			fail(w, r, storeEndSession, "Cannot set password", err)
+			return
 		}
 	}
 	if status == http.StatusInternalServerError {
-		http.Error(w, "Cannot set password", status)
+		fail(w, r, storeEnroll, "Cannot set password", err)
 		return
 	}
 	if status != 0 {
-		a.intro(w, failure[status], status)
+		a.intro(w, r, failure[status], status)
 		return
 	}
 	a.grant(w, r, token)
 }
 
-// claim consumes code and stores pw. It returns 0 or the HTTP status of the failure.
-func (a appServer) claim(ctx context.Context, v store.Vehicle, code, pw string, now time.Time) (string, int) {
+// claim consumes code and stores pw. It returns 0 or the HTTP status of the failure, with the error of a status 500.
+func (a appServer) claim(ctx context.Context, v store.Vehicle, code, pw string, now time.Time) (string, int,
+	error) {
 	valid, err := a.db.SetupCodeValid(ctx, v, code, now)
 	if err != nil {
-		return "", http.StatusInternalServerError
+		return "", http.StatusInternalServerError, err
 	}
 	if !valid {
-		return "", http.StatusUnauthorized
+		return "", http.StatusUnauthorized, nil
 	}
 	hash := a.hash(ctx, pw)
 	if hash == "" {
-		return "", http.StatusServiceUnavailable
+		return "", http.StatusServiceUnavailable, nil
 	}
 	token, err := a.db.Enroll(ctx, v, code, hash, now)
 	if errors.Is(err, store.ErrDenied) {
-		return "", http.StatusUnauthorized
+		return "", http.StatusUnauthorized, nil
 	}
 	if err != nil {
-		return "", http.StatusInternalServerError
+		return "", http.StatusInternalServerError, err
 	}
-	return token, 0
+	return token, 0, nil
 }
 
 func (a appServer) password(w http.ResponseWriter, r *http.Request) {
@@ -193,7 +196,7 @@ func (a appServer) password(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := a.db.Credential(r.Context(), v)
 	if err != nil {
-		http.Error(w, "Cannot change password", 500)
+		fail(w, r, storeCredential, "Cannot change password", err)
 		return
 	}
 	if hash == "" {
@@ -217,7 +220,7 @@ func (a appServer) password(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	token, err := a.db.SetPassword(r.Context(), session(r), v, time.Now(), hash, next)
-	if writeFailed(w, err, "Cannot change password") {
+	if writeFailed(w, r, storePassword, err, "Cannot change password") {
 		return
 	}
 	a.waiting.dropVehicle(v.Key)

@@ -210,7 +210,7 @@ func TestArchiveNeedsOneVehicle(t *testing.T) {
 		w := check(t, h, dropped(t, zipped(files...)), http.StatusUnprocessableEntity)
 		contains(t, w.Body.String(), want, "Nothing was saved")
 		noCanary(t, want, w.Body.String())
-		if len(w.Result().Cookies()) != 0 {
+		if len(given(w)) != 0 {
 			t.Error(want, "opened a vehicle")
 		}
 	}

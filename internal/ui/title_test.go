@@ -40,7 +40,9 @@ func TestEveryStateHasItsOwnPrivateTitle(t *testing.T) {
 		for prefix, msg := range map[string]string{"": "", "Error: ": private} {
 			v.Error = msg
 			w := httptest.NewRecorder()
-			Render(w, New(), v, 200)
+			if err := Render(w, New(), v, 200); err != nil {
+				t.Fatal(err)
+			}
 			found := titleTag.FindStringSubmatch(html.UnescapeString(w.Body.String()))
 			if found == nil || found[1] != prefix+want+" · Packtrace" || seen[found[1]] {
 				t.Errorf("title %q, want %q once", found, prefix+want)
@@ -53,7 +55,9 @@ func TestEveryStateHasItsOwnPrivateTitle(t *testing.T) {
 
 func TestSkipLinkComesFirst(t *testing.T) {
 	w := httptest.NewRecorder()
-	Render(w, New(), View{}, 200)
+	if err := Render(w, New(), View{}, 200); err != nil {
+		t.Fatal(err)
+	}
 	_, body, _ := strings.Cut(w.Body.String(), "<body>")
 	if !strings.HasPrefix(strings.TrimSpace(body), `<a class="skip" href="#main">Skip to main content</a>`) ||
 		strings.Count(body, `<main id="main" tabindex="-1">`) != 1 {

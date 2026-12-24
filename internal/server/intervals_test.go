@@ -147,7 +147,7 @@ func TestShortRestTellsWhatToRecord(t *testing.T) {
 		w := check(t, h, req, http.StatusUnprocessableEntity)
 		contains(t, w.Body.String(), "too small for a measurement",
 			"Record a longer drive or charge, or export a snapshot of all sensors")
-		if len(w.Result().Cookies()) != 0 {
+		if len(given(w)) != 0 {
 			t.Error("the failed import opened a vehicle")
 		}
 	}
