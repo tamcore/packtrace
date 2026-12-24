@@ -77,18 +77,27 @@ The Helm chart allows one replica only. If you run several yourself, the proxy m
 
 ### Backup and restore
 
+Set `schema` to the schema of this installation. Without `search_path` in the connection string it is `public`.
+
 ```sh
-pg_dump --format=custom --file=packtrace.dump "$(cat url)"
-pg_restore --clean --if-exists --single-transaction --dbname="$(cat url)" packtrace.dump
+schema=public
+pg_dump --format=custom --schema="$schema" --file=packtrace.dump "$(cat url)"
 ```
 
-These commands show the connection string in the process list. On a shared host use a [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html). `pg_dump` does not know `default_query_exec_mode` and `search_path`. Use `--schema` for a schema. Stop the server before a restore. A dump contains the original inputs with coordinates, all reports, password hashes and active sessions with the full VIN. Encrypt it and restrict access. A restore brings back the passwords and sessions from the time of the dump. Test your restore: the checks of `packtrace backup` do not apply to a dump.
+Stop the server before a restore. `pg_restore` does not create the schema, so create it first in a new database.
 
-[Account](accounts-design.md) sessions and codes in a dump can belong to an account that was changed or deleted later. After each `pg_restore`, delete them before you start the server. `packtrace restore` does this for SQLite. No version creates accounts yet.
-
-```sql
-DELETE FROM account_sessions; DELETE FROM account_codes;
+```sh
+schema=public
+pg_restore --clean --if-exists --single-transaction --strict-names --schema="$schema" \
+  --dbname="$(cat url)" packtrace.dump &&
+psql --set=ON_ERROR_STOP=1 --single-transaction --dbname="$(cat url)" \
+  --command="DELETE FROM \"$schema\".account_sessions" \
+  --command="DELETE FROM \"$schema\".account_codes"
 ```
+
+**Start Packtrace only if the last command succeeded.** It deletes the sessions and codes of [accounts](accounts-design.md), because an account can be changed or deleted after the dump. `packtrace restore` does this for SQLite. No version creates accounts yet.
+
+These commands show the connection string in the process list. On a shared host use a [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html). The PostgreSQL tools do not accept `default_query_exec_mode` and `search_path` in the connection string. A dump contains the original inputs with coordinates, all reports, password hashes and active sessions with the full VIN. Encrypt it and restrict access. A restore brings back the passwords and sessions from the time of the dump. Test your restore: the checks of `packtrace backup` do not apply to a dump.
 
 ### What deletion means
 
