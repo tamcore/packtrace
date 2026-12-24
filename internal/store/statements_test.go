@@ -1,0 +1,197 @@
+package store
+
+import (
+	"database/sql"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// The former statements for the statistics and the retention. They needed a temporary file as large as the reports.
+const (
+	groupedStats = `SELECT CASE WHEN created>=? THEN 0 WHEN created>=? THEN 1 WHEN created>=? THEN 2 ELSE 3 END AS b,
+count(*),count(*)-count(inputs_expired),sum(` + inputSize + `),sum(length(result)) FROM reports GROUP BY b`
+	oldReports = " WHERE created<? AND inputs_expired IS NULL"
+)
+
+// mixed saves reports of two vehicles with one or two inputs around every given time. Some have no inputs any more.
+func mixed(t *testing.T, times ...time.Time) *Store {
+	t.Helper()
+	db := openDB(t, t.TempDir())
+	a, b := vehicles(t)
+	r, _ := snapshot(t)
+	size := 0
+	for _, at := range times {
+		for _, step := range []time.Duration{-time.Hour, -1, 0, 1, time.Hour} {
+			for i, v := range []Vehicle{a, b} {
+				size++
+				raw := []string{strings.Repeat("a", size), strings.Repeat("b", 3*size)}[:1+(size/2+i)%2]
+				if _, err := db.Save(t.Context(), v, at.Add(step), r, assumed(t), raw, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	if n, _ := expireAtOnce(t, db, slices.MinFunc(times, time.Time.Compare)); n != 4 {
+		t.Fatal("reports without inputs", n)
+	}
+	return db
+}
+
+func expireAtOnce(t *testing.T, db *Store, before time.Time) (n int, size int64) {
+	t.Helper()
+	err := db.exclusive(t.Context(), everything, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(t.Context(), "SELECT count(*),coalesce(sum("+inputSize+"),0) FROM reports"+oldReports,
+			before.UnixNano()).Scan(&n, &size)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(t.Context(), "UPDATE reports SET "+clearInputs+oldReports, []byte{},
+			time.Now().UnixNano(), before.UnixNano())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n, size
+}
+
+// content describes every report without its random ID.
+func content(t *testing.T, db *Store) []string {
+	t.Helper()
+	rows, err := db.db.QueryContext(t.Context(), `SELECT vehicle,created,result,first_export,second_export,
+second_export IS NULL,inputs_expired IS NULL FROM reports`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var vehicle string
+		var created int64
+		var result, first, second []byte
+		var single, kept bool
+		if err = rows.Scan(&vehicle, &created, &result, &first, &second, &single, &kept); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, fmt.Sprintf("%d %s %s %q %q %v %v", created, vehicle, result, first, second, single, kept))
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestExpireEqualsOneStatement(t *testing.T) {
+	first, cutoff := time.Unix(1_600_000_000, 0), time.Unix(1_700_000_000, 5)
+	for _, before := range []time.Time{first, cutoff, cutoff.Add(1), cutoff.Add(2 * time.Hour)} {
+		one, each := mixed(t, first, cutoff), mixed(t, first, cutoff)
+		start := content(t, each)
+		if !slices.Equal(start, content(t, one)) {
+			t.Fatal("the databases differ at the start")
+		}
+		dry, dryBytes, err := each.Expire(t.Context(), before, false)
+		if err != nil || !slices.Equal(content(t, each), start) {
+			t.Fatal("a dry run changed the reports", err)
+		}
+		n, size, err := each.Expire(t.Context(), before, true)
+		wantN, wantSize := expireAtOnce(t, one, before)
+		if err != nil || n != wantN || size != wantSize || dry != n || dryBytes != size {
+			t.Errorf("%v: %d reports, %d bytes, want %d and %d: %v", before, n, size, wantN, wantSize, err)
+		}
+		if !slices.Equal(content(t, each), content(t, one)) {
+			t.Errorf("%v: another report lost its inputs", before)
+		}
+		if unchanged := slices.Equal(content(t, each), start); unchanged != (n == 0) {
+			t.Errorf("%v: %d reports, unchanged %v", before, n, unchanged)
+		}
+	}
+}
+
+// The index accepts the first report without inputs and refuses the second one.
+func TestExpireIsOneTransaction(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	r, _ := snapshot(t)
+	for i := range 4 {
+		raw := []string{strings.Repeat("a", i+1), "b"}
+		if _, err := db.Save(t.Context(), a, time.Unix(int64(i), 0), r, assumed(t), raw, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const index = "CREATE UNIQUE INDEX one_empty ON reports(first_export)"
+	if _, err := db.db.pool.ExecContext(t.Context(), index); err != nil {
+		t.Fatal(err)
+	}
+	start := content(t, db)
+	if n, size, err := db.Expire(t.Context(), time.Unix(9, 0), true); err == nil || n != 0 || size != 0 {
+		t.Fatal("the second report must fail", n, size, err)
+	}
+	if !slices.Equal(content(t, db), start) {
+		t.Fatal("a failed retention changed a report")
+	}
+}
+
+// Every other write waits for the schema lock, so the number of round trips must not grow with the reports.
+func TestPostgresExpiresWithOneStatement(t *testing.T) {
+	dir := t.TempDir()
+	postgresOnly(t, dir)
+	db := openDB(t, dir)
+	a, _ := vehicles(t)
+	r, _ := snapshot(t)
+	const reports = 50
+	for i := range reports {
+		if _, err := db.Save(t.Context(), a, time.Unix(int64(i), 0), r, assumed(t), []string{"a"}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, statement := range []string{"CREATE SEQUENCE updates",
+		"CREATE FUNCTION counted() RETURNS trigger LANGUAGE plpgsql AS " +
+			"$$BEGIN PERFORM nextval('updates'); RETURN NULL; END$$",
+		"CREATE TRIGGER counted AFTER UPDATE ON reports FOR EACH STATEMENT EXECUTE FUNCTION counted()"} {
+		if _, err := db.db.pool.ExecContext(t.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, _, err := db.Expire(t.Context(), time.Unix(reports, 0), true); err != nil || n != reports {
+		t.Fatal(n, err)
+	}
+	var updates int
+	const made = "SELECT last_value FROM updates WHERE is_called"
+	if err := db.db.QueryRowContext(t.Context(), made).Scan(&updates); err != nil || updates != 1 {
+		t.Fatal(updates, "statements for", reports, "reports", err)
+	}
+}
+
+func TestStatsEqualGroupedStatement(t *testing.T) {
+	now := time.Unix(1_800_000_000, 7)
+	limits := []time.Time{now.Add(-30 * day), now.Add(-90 * day), now.Add(-365 * day), now.Add(-1000 * day)}
+	db := mixed(t, limits...)
+	got, err := db.Stats(t.Context(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.db.QueryContext(t.Context(), groupedStats, limits[0].UnixNano(), limits[1].UnixNano(),
+		limits[2].UnixNano())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	found := 0
+	for ; rows.Next(); found++ {
+		var i int
+		var want Bucket
+		if err = rows.Scan(&i, &want.Reports, &want.WithInputs, &want.InputBytes, &want.ResultBytes); err != nil {
+			t.Fatal(err)
+		}
+		if want.Label = got[i].Label; got[i] != want || want.Reports == 0 {
+			t.Errorf("%+v, want %+v", got[i], want)
+		}
+	}
+	if err = rows.Err(); err != nil || found != len(got) {
+		t.Error(found, "buckets", err)
+	}
+}

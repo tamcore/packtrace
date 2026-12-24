@@ -13,6 +13,8 @@ helm unittest charts/packtrace
 
 `go test ./internal/battery -run xxx -fuzz FuzzNative -fuzztime 1m -fuzzminimizetime 10x` tests the decoder for `.brc` files with random input. `FuzzUnpack` does the same for ZIP archives. The tests build such files with `internal/brctest`. Never commit a recording.
 
+`bash scripts/smoke-container.sh IMAGE [PORT]` starts an image read-only and without a temporary directory, uploads 25 synthetic reports and runs the operator commands. CI does this for every pull request. SQLite keeps temporary data in memory, so a statement must not sort or change many large rows at once: `GROUP BY` and `ORDER BY` without an index on the inputs or the result, or one `UPDATE` of all reports, need as much memory as these rows.
+
 ## Tests with PostgreSQL
 
 The tests use SQLite and need no service. If `PACKTRACE_TEST_DATABASE_URL` names a PostgreSQL server, the same tests of the packages `store`, `server` and `cmd` use it instead. Each test gets its own schema and drops it at the end. Tests of files, backups and old SQLite schemas stay on SQLite. CI runs both.

@@ -20,7 +20,7 @@ import (
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/version"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 var (
@@ -102,6 +102,14 @@ type Store struct {
 }
 
 const databaseFile = "packtrace.db"
+
+// A container can have no writable directory for temporary files, so SQLite keeps them in memory on every connection.
+func init() {
+	sqlite.RegisterConnectionHook(func(conn sqlite.ExecQuerierContext, _ string) error {
+		_, err := conn.ExecContext(context.Background(), "PRAGMA temp_store=MEMORY", nil)
+		return err
+	})
+}
 
 const dsnOptions = "_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=secure_delete(on)&_txlock=immediate"
 

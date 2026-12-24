@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -58,5 +59,24 @@ func TestReadyNeedsWritableVolume(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(dir, 0700) })
 	if err := db.Ready(t.Context()); err == nil {
 		t.Fatal("ready without a writable volume")
+	}
+}
+
+// scripts/smoke-container.sh covers the behavior, because a test cannot take away the temporary directory of its host.
+func TestTemporaryDataStaysInMemory(t *testing.T) {
+	sqliteOnly(t)
+	dir := t.TempDir()
+	db := openDB(t, dir)
+	backup, err := openReadOnly(filepath.Join(dir, databaseFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = backup.Close() }()
+	for name, pool := range map[string]*sql.DB{"store": db.db.pool, "read-only": backup} {
+		const memory = 2
+		var mode int
+		if err = pool.QueryRowContext(t.Context(), "PRAGMA temp_store").Scan(&mode); err != nil || mode != memory {
+			t.Error(name, mode, err)
+		}
 	}
 }

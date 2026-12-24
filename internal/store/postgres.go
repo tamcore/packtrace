@@ -164,5 +164,11 @@ FROM schema_version`, len(migrations)).Scan(&writable, &current); err != nil {
 	return nil
 }
 
+// expire uses one statement, because all other writes wait for the schema lock during each round trip.
+func (postgresBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+expirable, []byte{}, now, before)
+	return err
+}
+
 // flush has nothing to do. PostgreSQL frees deleted rows with its own vacuum.
 func (postgresBackend) flush(context.Context, *sql.DB) error { return nil }
