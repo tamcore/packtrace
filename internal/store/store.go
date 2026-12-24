@@ -175,7 +175,12 @@ func (s *Store) Close() error { return s.db.pool.Close() }
 
 // Vehicle is the car of an account or a VIN history. A VIN history has no Owner, and its Key is the digest of the VIN.
 // VIN is empty when the session predates schema 4.
-type Vehicle struct{ Key, Suffix, VIN, Owner string }
+type Vehicle struct {
+	Key, Suffix, VIN, Owner string
+	// Name and Number tell the vehicles of an account apart. The name is optional.
+	Name   string
+	Number int
+}
 
 func VehicleFor(input string) (Vehicle, bool) {
 	vin := strings.ToUpper(strings.TrimSpace(input))

@@ -20,6 +20,7 @@ func allWrites(t *testing.T, db *Store, v Vehicle) map[string]func(token string)
 	out := webWrites(t, db, v, now, report, entry, "")
 	maps.Copy(out, accountWrites(t, db, now))
 	maps.Copy(out, accountChanges(t, db, now))
+	maps.Copy(out, vehicleWrites(t, db, now))
 	maps.Copy(out, map[string]func(string) error{
 		"Lock": func(token string) error { return db.Lock(ctx, token) },
 		"Unlock": func(string) error {

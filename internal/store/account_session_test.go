@@ -26,9 +26,22 @@ func wrongSessions(t *testing.T, db *Store, first, second history, vin Vehicle) 
 	}
 	withoutOwner := first.v
 	withoutOwner.Owner = ""
-	return map[string]string{"signed out": closed, "ended": openSession(t, db, first.v.Owner, now),
+	return map[string]string{"signed out": closed, "past its end": openSession(t, db, first.v.Owner, now),
 		"of another account": session(t, db, second.v), "of the VIN": session(t, db, vin),
 		"of the vehicle without its owner": session(t, db, withoutOwner), "that nobody has": "x", "without a token": ""}
+}
+
+// accountVehicleWrites has every method that writes for a web request of an account on its vehicles.
+func accountVehicleWrites(t *testing.T, db *Store, h history, now time.Time) map[string]func(token string) error {
+	t.Helper()
+	out := webWrites(t, db, h.v, now, h.report, h.entry, "")
+	out["NameVehicle"] = func(token string) error { return db.NameVehicle(t.Context(), token, h.v, now, familyCar) }
+	out["AddVehicle"] = func(token string) error {
+		_, car := vehicles(t)
+		_, err := db.AddVehicle(t.Context(), token, h.v.Owner, car, now)
+		return err
+	}
+	return out
 }
 
 func TestEveryWebWriteOfAnAccountNeedsItsSession(t *testing.T) {
@@ -36,12 +49,19 @@ func TestEveryWebWriteOfAnAccountNeedsItsSession(t *testing.T) {
 	vin, _ := vehicles(t)
 	first, second := accountHistory(t, db, "first", vin), accountHistory(t, db, "second", vin)
 	wrong := wrongSessions(t, db, first, second, vin)
+	taken, own := second.v, session(t, db, first.v)
+	taken.Owner = first.v.Owner
 	before, now := state(t, db.db.pool), time.Now()
 	for how, token := range wrong {
-		for name, write := range webWrites(t, db, first.v, now, first.report, first.entry, "") {
+		for name, write := range accountVehicleWrites(t, db, first, now) {
 			if err := write(token); !errors.Is(err, ErrDenied) {
 				t.Errorf("%s with a session %s: %v", name, how, err)
 			}
+		}
+	}
+	for name, write := range webWrites(t, db, taken, now, second.report, second.entry, "") {
+		if err := write(own); !errors.Is(err, ErrDenied) {
+			t.Errorf("%s with the vehicle of another account: %v", name, err)
 		}
 	}
 	wantState(t, db.db.pool, before)
@@ -52,10 +72,10 @@ func TestSessionThatEndsDuringTheWaitStopsEveryWrite(t *testing.T) {
 	one, two := servers(t)
 	vin, _ := vehicles(t)
 	h := accountHistory(t, one, "first", vin)
-	writes := webWrites(t, two, h.v, time.Now(), h.report, h.entry, "")
+	writes := accountVehicleWrites(t, two, h, time.Now())
 	data := func() []string {
-		out := make([]string, 0, len(replacedTables))
-		for _, table := range replacedTables {
+		out := make([]string, 0, len(replacedTables)+2)
+		for _, table := range append([]string{"accounts", "vehicles"}, replacedTables...) {
 			out = append(out, dump(t, one.db.pool, table)...)
 		}
 		return out
