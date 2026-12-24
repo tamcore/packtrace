@@ -55,9 +55,8 @@ func (a appServer) load(files []string) (pending, error) {
 	}
 	p := pending{total: z.Total, extras: z.Extras}
 	for _, rec := range z.Recordings {
-		t, err := part{place: rec.Place}, rec.Err
+		t, err := part{place: rec.Place, files: []string{rec.Data}}, rec.Err
 		if err == nil {
-			t.files = []string{rec.Data}
 			t.match, err = a.profiles.Match(t.files)
 		}
 		if errors.Is(err, battery.ErrDamaged) && len(z.Recordings) > 1 {
@@ -77,14 +76,17 @@ type identity struct {
 	known, native bool
 }
 
-// identify needs the same full VIN in every recording of a batch, also in one that gives no report. It never derives a
-// VIN from another recording.
+// identify needs the same full VIN in every native recording of a batch, also in one that gives no report. It never
+// derives a VIN from another recording. A CSV beside them already has a fault.
 func (p pending) identify() (identity, error) {
 	var id identity
 	for _, t := range p.parts {
 		vin, native, err := battery.EmbeddedVIN(t.files[0])
-		if err != nil || !native {
+		if err != nil {
 			return identity{}, err
+		}
+		if !native {
+			continue
 		}
 		id.native = true
 		v, known := store.VehicleFor(vin)
@@ -173,6 +175,17 @@ func numbered(places []int) string {
 	return "recording " + text[0]
 }
 
+// natives counts the recordings that can name their vehicle.
+func (p pending) natives() int {
+	n := 0
+	for _, t := range p.parts {
+		if _, native, _ := battery.EmbeddedVIN(t.files[0]); native {
+			n++
+		}
+	}
+	return n
+}
+
 func (p pending) asks() bool {
 	return slices.ContainsFunc(p.parts, func(t part) bool { return t.asked })
 }
@@ -198,7 +211,7 @@ func (p pending) allowed(confirmed string) bool {
 
 // inquiry describes the open questions of an import. All recordings of a batch share one answer.
 func (a appServer) inquiry(p pending) (*ui.Review, error) {
-	q := &ui.Review{ID: p.id, Nameless: p.nameless, Minutes: int(reviewTime.Minutes()),
+	q := &ui.Review{ID: p.id, Nameless: p.nameless, Export: p.natives() == 0, Minutes: int(reviewTime.Minutes()),
 		Chosen: p.chosen, Faults: p.faults(), Notes: p.extras.Notes()}
 	q.Usable = len(p.parts) - len(q.Faults)
 	left := make([]string, len(q.Faults))
@@ -238,7 +251,8 @@ func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	uploads := make([]store.Upload, 0, len(p.parts))
 	for _, t := range p.parts {
 		if t.fault == "" {
-			uploads = append(uploads, store.Upload{Report: t.result, Profile: t.profile, Raw: t.files, Name: p.name})
+			uploads = append(uploads, store.Upload{Report: t.result, Profile: t.profile, Raw: t.files, Name: p.name,
+				Once: p.total > 0})
 		}
 	}
 	slices.SortStableFunc(uploads, func(a, b store.Upload) int {

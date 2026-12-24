@@ -142,7 +142,7 @@
 <div class="side">
 <section class="card">
 <h2>New report</h2>
-<p>Choose one or two all-sensors snapshots (.txt) in order, one continuous recording (.csv or .brc), or one ZIP archive with .brc recordings of this vehicle. Nothing is uploaded until you use <b>Generate report</b>.</p>
+<p>Choose one or two all-sensors snapshots (.txt) in order, one continuous recording (.csv or .brc), or one ZIP archive with .brc recordings of this vehicle or with one CSV recording. Nothing is uploaded until you use <b>Generate report</b>.</p>
 <form action="/reports" method="post" enctype="multipart/form-data" data-once data-limit="16777216">
 <input type="hidden" name="binding" value="{{.Binding}}">
 <label>Report name <em>optional</em><input name="name" maxlength="80" autocomplete="off" placeholder="For example Road trip 21.12.26"></label>

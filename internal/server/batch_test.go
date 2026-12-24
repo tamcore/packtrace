@@ -71,7 +71,7 @@ func TestArchiveWithOneRecordingOpensReport(t *testing.T) {
 		t.Fatal(repeat)
 	}
 	contains(t, page(t, h, c, repeat), "already in the history")
-	extra := brctest.ZIP(brctest.Named("a.brc", src), brctest.Named("canary.csv", native(t).Long()))
+	extra := brctest.ZIP(brctest.Named("a.brc", src), brctest.Named("canary.csv", "canary;1"))
 	other := check(t, h, dropped(t, extra, c), http.StatusSeeOther).Header().Get("Location")
 	body := page(t, h, c, other)
 	contains(t, body, "1 text file", "already in the history")
@@ -95,7 +95,7 @@ func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 	trips := threeTrips(t)
 	src := brctest.ZIP(brctest.Named("canary/a.brc", trips[2]), brctest.Named("canary/b.brc", trips[0]),
 		brctest.Named("canary/c.brc", trips[2]), brctest.Named("canary/d.brc", trips[1]),
-		brctest.Named("canary.csv", tripAt(t, testVIN, 3).Long()), brctest.Named("__MACOSX/._canary", "\x00"))
+		brctest.Named("canary.csv", "canary;1"), brctest.Named("__MACOSX/._canary", "\x00"))
 	w := check(t, h, dropped(t, src), http.StatusSeeOther)
 	to, c := w.Header().Get("Location"), cookieOf(t, w, cookieName)
 	for range 2 {
@@ -287,13 +287,15 @@ func TestRejectedArchiveStoresNothing(t *testing.T) {
 	secret.Flags = 1
 	whole := zipped(threeTrips(t)...)
 	for want, src := range map[string]string{
-		"unsafe path":   brctest.ZIP(brctest.Named("a.brc", good), brctest.Named("../canary.brc", good)),
-		"same path":     brctest.ZIP(brctest.Named("a.brc", good), brctest.Named("a.brc", good)),
-		"encrypted":     brctest.ZIP(brctest.Named("a.brc", good), secret),
-		"archive.":      zipped(good, whole),
-		"incomplete":    whole[:len(whole)-9],
-		"16 MiB after":  zipped(good, strings.Repeat("\x00", limit)),
-		"no native Car": brctest.ZIP(brctest.Named("canary.csv", native(t).Long())),
+		"unsafe path":    brctest.ZIP(brctest.Named("a.brc", good), brctest.Named("../canary.brc", good)),
+		"same path":      brctest.ZIP(brctest.Named("a.brc", good), brctest.Named("a.brc", good)),
+		"encrypted":      brctest.ZIP(brctest.Named("a.brc", good), secret),
+		"archive.":       zipped(good, whole),
+		"incomplete":     whole[:len(whole)-9],
+		"16 MiB after":   zipped(good, strings.Repeat("\x00", limit)),
+		"no Car Scanner": brctest.ZIP(brctest.Named("canary.csv", "canary;1")),
+		"2 different CSV recordings": brctest.ZIP(brctest.Named("canary.csv", native(t).Long()),
+			brctest.Named("b.csv", native(t).Wide(";"))),
 	} {
 		for _, req := range append(everyUpload(t, c, src), dropped(t, src)) {
 			w := check(t, h, req, http.StatusUnprocessableEntity)

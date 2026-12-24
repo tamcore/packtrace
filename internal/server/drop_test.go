@@ -22,6 +22,7 @@ const (
 	claimPath     = "/drop/open"
 	fieldPassword = "password"
 	fieldConfirm  = "confirm"
+	confirmed     = "yes"
 )
 
 // dropped posts a file to the landing page form, as a drop and the file picker do.
@@ -240,8 +241,8 @@ func TestDropWithoutVIN(t *testing.T) {
 		c, id := parked(t, h, nativeFor(t, vin).BRC())
 		contains(t, page(t, h, c, dropPath), "no valid VIN", `name="vin"`, `name="confirm"`)
 		check(t, h, claim(c, id, url.Values{fieldVIN: {siblingVIN}}), http.StatusBadRequest)
-		check(t, h, claim(c, id, url.Values{fieldVIN: {"bad"}, fieldConfirm: {"yes"}}), http.StatusBadRequest)
-		manual := url.Values{fieldVIN: {siblingVIN}, fieldConfirm: {"yes"}}
+		check(t, h, claim(c, id, url.Values{fieldVIN: {"bad"}, fieldConfirm: {confirmed}}), http.StatusBadRequest)
+		manual := url.Values{fieldVIN: {siblingVIN}, fieldConfirm: {confirmed}}
 		foreign := claim(c, id, manual)
 		foreign.AddCookie(login(t, h, testVIN))
 		check(t, h, foreign, http.StatusConflict)

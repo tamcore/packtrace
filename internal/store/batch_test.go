@@ -36,6 +36,30 @@ func trips(t *testing.T, minutes ...int) []Upload {
 	return out
 }
 
+// A repeated CSV of an archive is known. The same CSV on its own stays a new report.
+func TestImportOnceFindsEveryRecording(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	a, b := vehicles(t)
+	raw := []string{brctest.FromLong(shortDrive, time.Date(2026, 2, 3, 10, 0, 0, 0, time.UTC)).Long()}
+	r, err := battery.Analyze(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := Upload{Report: r, Profile: assumed(t), Raw: raw}
+	once := u
+	once.Once = true
+	for i, c := range []struct {
+		v     Vehicle
+		u     Upload
+		known bool
+	}{{a, u, false}, {a, once, true}, {a, u, false}, {b, once, false}, {b, once, true}} {
+		saved, err := db.Import(t.Context(), session(t, db, c.v), c.v, time.Now(), []Upload{c.u})
+		if err != nil || saved[0].Known != c.known {
+			t.Error(i, saved, err)
+		}
+	}
+}
+
 func TestImportBatch(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())

@@ -14,7 +14,7 @@ Requires Go 1.27. SQLite, the UI and the PDF renderer ship in the binary.
 go run ./cmd/packtrace serve --listen 127.0.0.1:8080 --data ./data
 ```
 
-Open [localhost:8080](http://127.0.0.1:8080/). Try the synthetic identifier `TEST0000000000001` and the synthetic examples below. Their readings illustrate the calculations. Enter your own VIN for real uploads. TXT and CSV files contain no VIN, so confirm the vehicle before each import. A native `.brc` recording contains the VIN: [drop it on the start page](docs/brc.md#drop-a-recording) to save and open its report.
+Open [localhost:8080](http://127.0.0.1:8080/). Try the synthetic identifier `TEST0000000000001` and the synthetic examples below. Their readings illustrate the calculations. Enter your own VIN for real uploads. TXT and CSV files contain no VIN, so confirm the vehicle before each import. A ZIP archive with one CSV, as a phone exports it, works on the start page too. A native `.brc` recording contains the VIN: [drop it on the start page](docs/brc.md#drop-a-recording) to save and open its report.
 
 | Example | Upload | Result |
 | --- | --- | --- |

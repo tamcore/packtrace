@@ -15,9 +15,9 @@ An export that fits the shipped Škoda Enyaq variant needs no extra step. A full
 
 **Vehicle profile** in the upload form changes this for one import. **Show matches and ask** always opens the review page. A selected variant or **Unknown** applies directly, with the provenance `manual` or `unknown`, also when it differs from the remembered profile. If the export has more channels than the selected variant, the report shows the [warning about extra channels](profiles.md#vehicle-variants).
 
-The start page takes only `.brc` files and ZIP archives, see [Drop a recording](brc.md#drop-a-recording). **New report** in an open vehicle takes one of these: one or two TXT snapshots, one CSV or `.brc` recording, or one ZIP archive with `.brc` recordings of this vehicle.
+The start page takes only `.brc` files and ZIP archives, see [Drop a recording](brc.md#drop-a-recording). A ZIP archive with [one CSV recording](brc.md#a-csv-recording-in-an-archive), as a phone exports it, works too. **New report** in an open vehicle takes one of these: one or two TXT snapshots, one CSV or `.brc` recording, or one ZIP archive with `.brc` recordings of this vehicle or with one CSV recording.
 
-While an upload runs, the page says so and ignores a second submission. It shows no percentage. If the upload fails, the next page gives the reason and has the form for another try. If you stop an upload in the browser, the form is available again. Without support for the Navigation API in the browser, reload the page first. A stopped upload can still be saved. You can repeat a `.brc` file or an archive, because Packtrace does not save an [equal recording twice](brc.md#drop-a-recording). It saves a repeated CSV or TXT export as a new report, so check the history first.
+While an upload runs, the page says so and ignores a second submission. It shows no percentage. If the upload fails, the next page gives the reason and has the form for another try. If you stop an upload in the browser, the form is available again. Without support for the Navigation API in the browser, reload the page first. A stopped upload can still be saved. You can repeat a `.brc` file or an archive, because Packtrace does not save an [equal recording twice](brc.md#drop-a-recording). It saves a repeated CSV or TXT export without an archive as a new report, so check the history first.
 
 ## Matching rule
 
