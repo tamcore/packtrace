@@ -2,7 +2,6 @@ package server
 
 import (
 	"crypto/sha256"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -32,9 +31,7 @@ func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 	}
 	v, err := a.db.Lookup(r.Context(), c.Value, time.Now())
 	if err != nil {
-		if g, ok := r.Context().Value(gateKey{}).(*sessionGate); ok && !errors.Is(err, sql.ErrNoRows) {
-			g.lost = err
-		}
+		lose(r, err)
 		return store.Vehicle{}, false
 	}
 	a.uses(r, c.Value)
@@ -84,19 +81,23 @@ func (a appServer) open(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, storeUnlock, "Cannot open vehicle", err)
 		return
 	}
-	a.grant(w, r, token)
+	a.grant(w, r, token, vehicleLifetime)
 }
 
-func (a appServer) grant(w http.ResponseWriter, r *http.Request, token string) {
-	a.startSession(w, r, token)
+func (a appServer) grant(w http.ResponseWriter, r *http.Request, token string, lifetime int) {
+	a.startSession(w, r, token, lifetime)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-// startSession hands the session to the browser and removes an upload that waited there for a vehicle.
-func (a appServer) startSession(w http.ResponseWriter, r *http.Request, token string) {
+// vehicleLifetime is the lifetime of the cookie in seconds.
+const vehicleLifetime = int(store.TTL / time.Second)
+
+// startSession hands the session to the browser and removes an upload that waited there for a vehicle. With the
+// lifetime 0 the browser keeps the cookie until it closes.
+func (a appServer) startSession(w http.ResponseWriter, r *http.Request, token string, lifetime int) {
 	a.uses(r, token)
 	a.unpark(w, r)
-	a.setCookie(w, r, cookieName, token, int(store.TTL.Seconds()))
+	a.setCookie(w, r, cookieName, token, lifetime)
 }
 
 func (a appServer) setCookie(w http.ResponseWriter, r *http.Request, name, value string, maxAge int) {
@@ -104,16 +105,23 @@ func (a appServer) setCookie(w http.ResponseWriter, r *http.Request, name, value
 		SameSite: http.SameSiteStrictMode, Secure: a.secure || r.TLS != nil, MaxAge: maxAge})
 }
 
+// revoke ends the session of the browser, of either kind.
 func (a appServer) revoke(r *http.Request) error {
-	if c, err := r.Cookie(cookieName); err == nil {
-		a.waiting.drop(binding(r))
-		return a.db.Lock(r.Context(), c.Value)
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return nil
 	}
-	return nil
+	a.waiting.drop(binding(r))
+	if err = a.db.Lock(r.Context(), c.Value); err != nil || !a.accounts {
+		return err
+	}
+	return a.db.SignOut(r.Context(), c.Value)
 }
 
 func (a appServer) close(w http.ResponseWriter, r *http.Request) {
-	a.vehicle(r) // adds the VIN to the access log
+	if _, ok := a.account(r); !ok { // adds the account or the VIN to the access log
+		a.vehicle(r)
+	}
 	if err := a.revoke(r); err != nil {
 		fail(w, r, storeEndSession, "Cannot end session", err)
 		return
@@ -152,7 +160,7 @@ func writeFailed(w http.ResponseWriter, r *http.Request, op cause, err error, ms
 	case err == nil:
 		return false
 	case errors.Is(err, store.ErrDenied):
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		http.Error(w, ended(r), http.StatusUnauthorized)
 	default:
 		fail(w, r, op, msg, err)
 	}

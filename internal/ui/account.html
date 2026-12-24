@@ -1,0 +1,21 @@
+{{define "sign-in"}}
+<section class="heading"><div><h1>Sign in</h1><p>Your account shows only your own reports.</p></div></section>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+<section class="card">
+<form action="/sign-in" method="post">
+<label for="login">Username</label>
+<input id="login" name="login" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32">
+<label for="password">Password</label>
+<input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
+<div class="option"><input type="checkbox" id="remember" name="remember" value="yes" aria-describedby="remember-hint">
+<div><label for="remember">Remember me</label></div></div>
+<p class="hint" id="remember-hint">Keeps you signed in on this device for 30 days, also after you close the browser. Do not use it on a shared device. Without it, you are signed out after 12 hours at the latest.</p>
+<button>Sign in <span>→</span></button>
+</form>
+<p class="hint">An admin of this server creates the accounts.</p>
+</section>
+{{end}}
+{{define "mine"}}
+<section class="heading"><div><h1>My reports</h1><p>You are signed in as {{.User.Login}}.</p></div></section>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{end}}

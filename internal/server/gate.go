@@ -20,6 +20,27 @@ type sessionGate struct {
 	check         func() error // nil while the request uses no session
 	lost          error        // the session lookup failed, so nobody knows if a vehicle is open
 	started, shut bool
+	user          store.Account // of an account session
+}
+
+func gateOf(r *http.Request) *sessionGate {
+	g, _ := r.Context().Value(gateKey{}).(*sessionGate)
+	return g
+}
+
+// lose keeps the error of a session lookup, so that the answer does not pretend that no session is open.
+func lose(r *http.Request, err error) {
+	if g := gateOf(r); g != nil && !errors.Is(err, sql.ErrNoRows) {
+		g.lost = err
+	}
+}
+
+// ended tells how to get a new session.
+func ended(r *http.Request) string {
+	if g := gateOf(r); g != nil && g.user.ID != "" {
+		return "Sign in again"
+	}
+	return "Open the vehicle again"
 }
 
 func (g *sessionGate) WriteHeader(status int) {
@@ -60,16 +81,17 @@ func (g *sessionGate) Write(b []byte) (int, error) {
 
 func (a appServer) gated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		g := &sessionGate{ResponseWriter: w, r: r}
-		next.ServeHTTP(g, r.WithContext(context.WithValue(r.Context(), gateKey{}, g)))
+		g := &sessionGate{ResponseWriter: w}
+		g.r = r.WithContext(context.WithValue(r.Context(), gateKey{}, g))
+		next.ServeHTTP(g, g.r)
 	})
 }
 
 // unread answers a request that would act without a vehicle although its session lookup failed. All other handlers
 // only write an answer then, which the gate replaces.
 func unread(w http.ResponseWriter, r *http.Request) bool {
-	g, ok := r.Context().Value(gateKey{}).(*sessionGate)
-	if !ok || g.lost == nil {
+	g := gateOf(r)
+	if g == nil || g.lost == nil {
 		return false
 	}
 	w.WriteHeader(http.StatusInternalServerError)
@@ -78,7 +100,7 @@ func unread(w http.ResponseWriter, r *http.Request) bool {
 
 // uses ties the answer of r to a session.
 func (a appServer) uses(r *http.Request, token string) {
-	if g, ok := r.Context().Value(gateKey{}).(*sessionGate); ok {
+	if g := gateOf(r); g != nil {
 		g.check = func() error {
 			_, err := a.db.SessionEnd(r.Context(), token, time.Now())
 			return err

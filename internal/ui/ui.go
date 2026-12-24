@@ -35,6 +35,9 @@ var drop string
 //go:embed password.html
 var password string
 
+//go:embed account.html
+var account string
+
 //go:embed password.js
 var passwordScript string
 
@@ -151,6 +154,9 @@ type View struct {
 	Test     *TestPage
 	Tests    []store.TestEntry
 	Batch    *Batch
+	// User is empty without an account session. Accounts says that the server has accounts.
+	User             store.Account
+	Accounts, SignIn bool
 }
 
 // Lost reports that the remembered profile cannot read the upload under review.
@@ -172,7 +178,8 @@ func New() *template.Template {
 		"decimals": func() string { return battery.Decimals },
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
-	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password))
+	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password +
+		account))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

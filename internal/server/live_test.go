@@ -99,6 +99,8 @@ var withoutSession = map[string]string{
 	"POST /open":      "opens a session with the VIN and the password",
 	"POST /close":     "ends its own session only",
 	"POST /enroll":    "needs a setup code, which it uses up in the same transaction",
+	"POST /sign-in":   "opens a session with the username and the password",
+	"POST /sign-out":  "ends its own session only",
 	"POST /drop":      "authorizes after the upload and saves with the session that it opened or found",
 	"POST /drop/open": "authorizes after the form and saves with the session that it opened or found",
 }
