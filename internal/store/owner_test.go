@@ -46,6 +46,9 @@ func vinHistory(t *testing.T, db *Store, v Vehicle) history {
 const (
 	vehiclePassword = "vehicle password, which only a VIN history has"
 	vehicleSession  = "session of a VIN history"
+	accountRow      = "account, no vehicle data"
+	accountSession  = "session of an account"
+	bothSessions    = "end of a session of either kind"
 	allRows         = "all rows, for the operator"
 	noRows          = "no rows"
 )
@@ -54,9 +57,11 @@ const (
 var withoutOwner = map[string]string{
 	"Credential": vehiclePassword, "SetupCodeValid": vehiclePassword, "IssueSetupCode": vehiclePassword,
 	"Enroll": vehiclePassword, "SetPassword": vehiclePassword,
-	"Unlock": vehicleSession, "Lookup": vehicleSession, "SessionEnd": vehicleSession, "Lock": vehicleSession,
+	"Unlock": vehicleSession, "Lookup": vehicleSession, "Lock": vehicleSession,
+	"CreateFirstAdmin": accountRow, "DefaultPasswordWarning": accountRow, "AccountCredential": accountRow,
+	"SignIn": accountSession, "SignedIn": accountSession, "SignOut": accountSession,
+	"SessionEnd": bothSessions, "Ready": noRows, "Close": noRows, "Name": noRows,
 	"Stats": allRows, "Expire": allRows, "Backup": allRows, "Restore": allRows,
-	"Ready": noRows, "Close": noRows, "Name": noRows,
 }
 
 type reads map[string]func() (bool, error)

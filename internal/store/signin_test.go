@@ -318,6 +318,9 @@ func TestSimultaneousSignInsWithManyEndedSessions(t *testing.T) {
 	for i := range accounts {
 		accounts[i], _ = account(t, db, otherLogin+string(rune('a'+i)), passB)
 	}
+	v, _ := vehicles(t)
+	vin, now := session(t, db, v), time.Now()
+	kept := signIn(t, db, accounts[0], passB, true, now)
 	for range rounds {
 		tasks := make([]func(), 0, 2*len(accounts))
 		for i, who := range accounts {
@@ -336,9 +339,17 @@ func TestSimultaneousSignInsWithManyEndedSessions(t *testing.T) {
 		}
 		together(tasks...)
 	}
-	signIn(t, db, accounts[0], passB, false, time.Now())
-	if n := rowCount(t, db, "account_sessions"); n != len(accounts)+1 {
-		t.Error(n, "sessions, want", len(accounts)+1)
+	live := slices.Concat(tokens, []string{kept, signIn(t, db, accounts[1], passB, false, now)})
+	for _, token := range live {
+		if _, err := db.SignedIn(t.Context(), token, now); err != nil {
+			t.Error("a live session ended:", err)
+		}
+	}
+	if n := rowCount(t, db, "account_sessions"); n != len(live) {
+		t.Error(n, "sessions, want", len(live))
+	}
+	if _, err := db.Lookup(t.Context(), vin, now); err != nil || rowCount(t, db, "sessions") != 1 {
+		t.Error("the session of a vehicle changed:", err)
 	}
 }
 
