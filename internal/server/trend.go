@@ -31,14 +31,9 @@ func (a appServer) trend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	past, total, err := a.db.Past(r.Context(), v, trendReports)
-	samples := make([]battery.Sample, len(past))
-	for i, p := range past {
-		var failed error
-		samples[i], failed = a.sampled(r.Context(), v, p)
-		err = errors.Join(err, failed)
-	}
-	tests, failed := a.db.Tests(r.Context(), v)
-	if err = errors.Join(err, failed); err != nil {
+	samples, failed := a.samples(r.Context(), v, past)
+	tests, unread := a.db.Tests(r.Context(), v)
+	if err = errors.Join(err, failed, unread); err != nil {
 		fail(w, r, storeTrend, "History unavailable", err)
 		return
 	}
@@ -57,6 +52,17 @@ func (a appServer) trend(w http.ResponseWriter, r *http.Request) {
 	page := pageOf(r, v)
 	page.Trend = &t
 	a.render(w, r, page, 200)
+}
+
+func (a appServer) samples(ctx context.Context, v store.Vehicle, past []store.Past) ([]battery.Sample, error) {
+	out := make([]battery.Sample, len(past))
+	var err error
+	for i, p := range past {
+		var failed error
+		out[i], failed = a.sampled(ctx, v, p)
+		err = errors.Join(err, failed)
+	}
+	return out, err
 }
 
 // sampled returns the figures that the report page shows first, with the confirmations and dashboard readings of the

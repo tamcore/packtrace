@@ -267,3 +267,26 @@ func TestTestsNeedDatabase(t *testing.T) {
 	}
 	check(t, h, confirmForm(c, testsPath, minimal()), 500)
 }
+
+// The page of a test uses the same figures and dates as Battery over time.
+func TestTestComparisonUsesTheEntriesOfTheUser(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	const row = "60;[8C.BMS] State of charge Display;99.25;%\n"
+	drive := fixture(t, "drive.csv")
+	doubtful := strings.Replace(drive, row, row+"60;[8C.BMS] State of charge Display;98;%\n", 1)
+	path := imported(t, h, c, doubtful)
+	test := entered(t, h, c, matchingForm())
+	contains(t, page(t, h, c, test), "No comparison", "1 report: The report has no capacity estimate")
+	check(t, h, confirmForm(c, path+"/intervals", firstOf(t, doubtful, "false")), 303)
+	body := page(t, h, c, test)
+	contains(t, body, "Packtrace: 71.1 kWh usable capacity", "The user confirmed the interval",
+		`href="`+path+`?interval=0"`, "The report has no capture time")
+	check(t, h, capture(c, path, "2000-02-01"), 303)
+	contains(t, page(t, h, c, test), "2 days after the test. The user entered the capture date")
+	pair := check(t, h, upload(t, c, fixture(t, "conflict-start.txt"), fixture(t, "conflict-end.txt")), 303).
+		Header().Get("Location")
+	contains(t, page(t, h, c, test), "1 report: The report has no capacity estimate")
+	check(t, h, confirmForm(c, pair+"/dashboard", dashboardForm("100", "12")), 303)
+	contains(t, page(t, h, c, test), "72.7 kWh usable capacity", "dashboard readings of the user", `href="`+pair+`"`)
+}

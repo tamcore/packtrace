@@ -255,15 +255,25 @@ func (s Sample) same(o Sample, f Figure) bool {
 	if s.File != "" && s.File == o.File {
 		return true
 	}
-	a, dated := s.Moment()
-	b, other := o.Moment()
-	if dated && other && a.Sub(b).Abs() > sameTime {
+	if s.otherTime(o) {
 		return false
 	}
 	single := (f == Gateway || f == Lowest) && s.moment() != "" && s.moment() == o.moment()
 	slack := s.slack(o.Report)
 	return single || s.sameInterval(o.Report) || s.CSV && o.CSV && allIn(s.measured, o.measured, slack) &&
 		allIn(o.measured, s.measured, slack)
+}
+
+// otherTime reports that the capture times are too far apart for one recording. It compares two entries of the user or
+// two exports. An entry beside an export proves nothing, because a user enters a date if the export states a wrong one.
+func (s Sample) otherTime(o Sample) bool {
+	layout, a, b := time.DateTime, s.captured(), o.captured()
+	if s.Corrected != "" && o.Corrected != "" {
+		layout, a, b = time.DateOnly, s.Corrected, o.Corrected
+	}
+	x, errA := time.Parse(layout, a)
+	y, errB := time.Parse(layout, b)
+	return errA == nil && errB == nil && x.Sub(y).Abs() > sameTime
 }
 
 // Name tells reports with the same label apart.
@@ -282,7 +292,9 @@ func (s Sample) twins(all []Sample) []string {
 }
 
 func (g *Group) compare() {
-	slices.SortStableFunc(g.Rows, datedFirst)
+	slices.SortStableFunc(g.Rows, func(a, b Row) int {
+		return cmp.Or(first(a.Corrected != "", b.Corrected != ""), datedFirst(a, b))
+	})
 	for f := range figureCount {
 		g.once(f)
 	}
@@ -302,17 +314,22 @@ func (g *Group) compare() {
 func datedFirst(a, b Row) int {
 	_, known := a.Moment()
 	_, other := b.Moment()
+	return first(known, other)
+}
+
+// first sorts the one that is true before the other.
+func first(a, b bool) int {
 	switch {
-	case known == other:
+	case a == b:
 		return 0
-	case known:
+	case a:
 		return -1
 	}
 	return 1
 }
 
-// once keeps a recording that was imported more than once as one value: the first row, which has a capture time if
-// any copy has one, and is the newest import otherwise.
+// once keeps a recording that was imported more than once as one value: the first row. That is a copy with a date from
+// the user, or else one with a capture time, and the newest import among equal ones.
 func (g *Group) once(f Figure) {
 	for i := range g.Rows {
 		c := &g.Rows[i].Cells[f]

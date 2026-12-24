@@ -31,7 +31,7 @@ func fromResult(t *testing.T, db *store.Store, v store.Vehicle, p store.Past) ba
 			t.Fatal(err)
 		}
 	}
-	return p.Reduced()
+	return p.Report
 }
 
 func TestHistoryPagesUseTheSavedValues(t *testing.T) {
@@ -48,17 +48,16 @@ func TestHistoryPagesUseTheSavedValues(t *testing.T) {
 	if err != nil || len(past) != 6 {
 		t.Fatal(len(past), err)
 	}
-	selected, complete := 0, make([]store.Entry, len(past))
+	selected, complete := 0, make([]battery.Sample, len(past))
 	for i, p := range past {
 		if completed(confirmedBy(p)) >= 0 {
 			selected++
 		}
 		got, err := appServer{db: db}.sampled(t.Context(), v, p)
-		if want := fromResult(t, db, v, p); err != nil || !reflect.DeepEqual(got.Report, want) {
+		complete[i] = got
+		complete[i].Report = fromResult(t, db, v, p)
+		if want := complete[i].Reduced(); err != nil || !reflect.DeepEqual(got.Report, want) {
 			t.Errorf("%s: %v\n%+v\nwant\n%+v", p.Label(), err, got.Report, want)
-		}
-		if complete[i], _, err = db.Get(t.Context(), v, p.ID, false); err != nil {
-			t.Fatal(err)
 		}
 	}
 	if selected == 0 {
@@ -67,9 +66,13 @@ func TestHistoryPagesUseTheSavedValues(t *testing.T) {
 	sameComparisons(t, db, v, complete)
 }
 
-func sameComparisons(t *testing.T, db *store.Store, v store.Vehicle, complete []store.Entry) {
+func sameComparisons(t *testing.T, db *store.Store, v store.Vehicle, complete []battery.Sample) {
 	t.Helper()
-	list, err := db.List(t.Context(), v)
+	past, _, err := db.Past(t.Context(), v, trendReports)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := appServer{db: db}.samples(t.Context(), v, past)
 	if err != nil {
 		t.Fatal(err)
 	}

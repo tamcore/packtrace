@@ -3,6 +3,7 @@ package battery
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -129,6 +130,44 @@ func TestSnapshotPairsNeedEqualCounters(t *testing.T) {
 		gs := Trend([]Sample{past(t, "log", 1, logged(0, drain(100, 172))), past(t, "ends", 2, pair(100, to))})
 		if got := seriesOf(gs[0], Gateway); !slices.Equal(got, []string{want}) {
 			t.Errorf("%g: %q", to, got)
+		}
+	}
+}
+
+// The user corrects a wrong clock on one copy. The copies stay one recording, and the corrected one represents it.
+func TestEnteredDateDoesNotSplitARecording(t *testing.T) {
+	const wrong, right = "2000-02-01 10:00:00", "2026-12-12"
+	drive := func(captured string) Report {
+		r := logged(0, drain(100, 172))
+		if captured != "" {
+			r = at(r, captured)
+		}
+		return r
+	}
+	scan := at(Report{End: drain(100, 100).point(1)}, wrong)
+	for name, c := range map[string]struct {
+		a, b           Report
+		dayA, dayB     string
+		want           int
+		representative string
+	}{
+		"one of two equal exports":  {drive(wrong), drive(wrong), right, "", 1, "a"},
+		"CSV beside a wrong clock":  {drive(""), drive(wrong), right, "", 1, "a"},
+		"one snapshot":              {scan, scan, right, "", 1, "a"},
+		"both with the same day":    {drive(wrong), drive("2001-05-05 10:00:00"), right, right, 1, "b"},
+		"both with different days":  {drive(wrong), drive(wrong), right, "2025-01-01", 2, ""},
+		"exports on different days": {drive(wrong), drive("2026-12-12 10:00:00"), "", "", 2, ""},
+	} {
+		for _, newestFirst := range []bool{false, true} {
+			a, b := past(t, "a", 1, c.a), past(t, "b", 2, c.b)
+			if newestFirst {
+				a.Imported, b.Imported = b.Imported, a.Imported
+			}
+			a.Corrected, b.Corrected = c.dayA, c.dayB
+			got := seriesOf(Trend([]Sample{a, b})[0], Gateway)[0]
+			if n := len(strings.Fields(got)); n != c.want || c.dayB == "" && c.want == 1 && got != c.representative {
+				t.Errorf("%s, a newest %t: %q counts", name, newestFirst, got)
+			}
 		}
 	}
 }

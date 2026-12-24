@@ -92,7 +92,13 @@ func TestResetRowHidesNet(t *testing.T) {
 
 func bounds(t *testing.T, latest string) url.Values {
 	t.Helper()
-	r, err := battery.Analyze([]string{fixture(t, "duplicates.csv")})
+	return firstOf(t, fixture(t, "duplicates.csv"), latest)
+}
+
+// firstOf returns the form that confirms the first interval of a recording.
+func firstOf(t *testing.T, recording, latest string) url.Values {
+	t.Helper()
+	r, err := battery.Analyze([]string{recording})
 	if err != nil {
 		t.Fatal(err)
 	}
