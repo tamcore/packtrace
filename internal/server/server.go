@@ -231,14 +231,27 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		ui.Render(w, a.page, a.view(r, v, e, latest), 200)
 		return
 	}
-	data, err := report.PDF(e, r.URL.Query().Get("sanitized") == "1")
+	sanitized := r.URL.Query().Get("sanitized") == "1"
+	data, err := report.PDF(e, sanitized)
 	if err != nil {
 		http.Error(w, "Could not generate PDF", 500)
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", `attachment; filename="packtrace-`+e.ID+`.pdf"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+fileName(e.ID, latest, sanitized)+`"`)
 	_, _ = w.Write(data)
+}
+
+// fileName tells the copies of a report apart. The sanitized name must not identify the report.
+func fileName(id string, latest, sanitized bool) string {
+	analysis := "saved"
+	if latest {
+		analysis = "recalculated"
+	}
+	if sanitized {
+		return "packtrace-sanitized-" + analysis + ".pdf"
+	}
+	return "packtrace-private-" + analysis + "-" + id + ".pdf"
 }
 
 func (a appServer) ready(w http.ResponseWriter, r *http.Request) {
