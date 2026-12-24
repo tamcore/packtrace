@@ -16,7 +16,10 @@ Select **Enter a battery test** on the history page. Only the date and the provi
 | Gross, net and usable capacity, at the test and when new | 0.1 to 1000 kWh |
 
 - Texts can contain only printable characters. Packtrace shows a web address as plain text, not as a link. You cannot upload a certificate.
-- Numbers have at most 4 digits before and 3 digits after the decimal point.
+- For the method and the charge window you select one of three answers: **Not stated or unknown**, **Same as Packtrace**, or **Text from the certificate** with your own text. Nothing is preselected. Without an answer, an empty text means "not stated", and a text counts as the text from the certificate. Packtrace rejects a text beside one of the other two answers.
+- Numbers have at most 4 digits before and 3 digits after the decimal point. A decimal comma also works with 1 or 2 digits after it. Packtrace rejects `1,234`, because this comma can separate thousands.
+- If Packtrace rejects a value, it saves nothing and keeps your input. A list at the top names each problem and links to its field. The field shows the same message.
+- **Cancel without saving** changes nothing.
 - The test date is the calendar day at the place of the test and has no time zone. Packtrace does not know your time zone. It accepts each day that has started somewhere on earth (UTC+14). A date can therefore be up to one day ahead of your local date.
 - If an entry changed after you opened its form, for example in another tab, Packtrace rejects the older form and changes nothing.
 - **Delete entry** opens a page that asks for confirmation. You cannot undo a deletion. All steps work without JavaScript.
@@ -34,7 +37,7 @@ Packtrace never corrects a value and never calculates a state of health from the
 
 The page of an entry compares it with the capacity estimate that each original report shows. A comparison needs the same capacity kind, method and charge window on both sides. It names the difference in energy, in days and in kilometers, and says that no uncertainty is known. Differences keep the decimals of both values. The page calls two values equal only if they are identical. It gives no percentage.
 
-- A report with a full-pack projection estimates **usable** capacity. Its method is `linear projection of the pack counters` and its window is `displayed 0 to 100%`. The entry needs a usable capacity at the test and exactly these two texts. The form suggests them. Use them only if the certificate describes that method.
+- A report with a full-pack projection estimates **usable** capacity. Its method is `linear projection of the pack counters` and its window is `displayed 0 to 100%`. The entry needs a usable capacity at the test and the answer **Same as Packtrace** for both. Select it only if the certificate describes that method. Packtrace never selects it for you: similar words are not compared, and it rejects its own words as a text from the certificate.
 - A gateway maximum is never compared, because [what it covers is undocumented](analysis.md#reference-and-channel-limits).
 - The date of a report is its [capture time](analysis.md#test-conditions), never the import time. The capture time has no known time zone, so the number of days can be wrong by one. If the capture time or an odometer reading is missing, the page says that the difference is unknown.
 

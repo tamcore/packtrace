@@ -26,6 +26,10 @@ const (
 
 	FirstTestDate = "2000-01-01"
 
+	// Decimals is the pattern of a number in the form. It excludes signs, exponents, hexadecimal numbers, NaN and
+	// infinity, which strconv accepts, and a comma that can separate thousands.
+	Decimals = `\d{1,4}(\.\d{1,3}|,\d{1,2})?`
+
 	// healthTolerance allows for rounded capacities and a rounded percentage on a certificate.
 	healthTolerance = 1.0 // percentage points
 	// firstTimeZone is the offset of the time zone in which each calendar day starts first.
@@ -62,27 +66,49 @@ func (t IndependentTest) pairs() [3]kindPair {
 // LatestTestDate is the calendar day in the time zone that is furthest ahead, so no user is refused the local day.
 func LatestTestDate(now time.Time) string { return now.UTC().Add(firstTimeZone).Format(time.DateOnly) }
 
+// Problem is a value that an entry cannot have. Field is its name in the form, for example gross_new.
+type Problem struct{ Field, Reason string }
+
 // Check validates a stored entry. It does not use the clock, so that a restore gives the same result on every day.
 func (t IndependentTest) Check() error {
-	if _, err := time.Parse(time.DateOnly, t.Date); err != nil || t.Date < FirstTestDate {
-		return errors.New("enter a valid test date from the year 2000 or later")
+	if p := t.Problems(); len(p) > 0 {
+		return errors.New(p[0].Reason)
 	}
-	if t.Provider == "" {
-		return errors.New("enter the provider of the test")
-	}
-	if t.Odometer != nil && (*t.Odometer < 0 || *t.Odometer > MaxOdometer) {
-		return fmt.Errorf("enter an odometer reading between 0 and %d km", MaxOdometer)
-	}
-	if !within(t.Health, MinHealth, MaxHealth) {
-		return fmt.Errorf("enter a state of health between %d and %d %%", MinHealth, MaxHealth)
-	}
-	for _, p := range t.pairs() {
-		if !within(p.Current, MinCapacity, MaxCapacity) || !within(p.New, MinCapacity, MaxCapacity) {
-			return fmt.Errorf("enter each %s capacity between %.1f and %d kWh", p.kind, MinCapacity, MaxCapacity)
+	return nil
+}
+
+// Problems lists every value that Check refuses.
+func (t IndependentTest) Problems() []Problem {
+	var out []Problem
+	refuse := func(bad bool, field, format string, args ...any) {
+		if bad {
+			out = append(out, Problem{field, fmt.Sprintf(format, args...)})
 		}
 	}
-	return cmp.Or(checkEntry("provider", t.Provider, MaxProvider), checkEntry("method", t.Method, MaxMethod),
-		checkEntry("charge window", t.Window, MaxWindow))
+	_, err := time.Parse(time.DateOnly, t.Date)
+	refuse(err != nil || t.Date < FirstTestDate, "date", "enter a valid test date from the year 2000 or later")
+	refuse(t.Provider == "", "provider", "enter the provider of the test")
+	refuse(t.Odometer != nil && (*t.Odometer < 0 || *t.Odometer > MaxOdometer), "odometer",
+		"enter an odometer reading between 0 and %d km", MaxOdometer)
+	refuse(!within(t.Health, MinHealth, MaxHealth), "health", "enter a state of health between %d and %d %%", MinHealth,
+		MaxHealth)
+	for _, p := range t.pairs() {
+		const reason = "enter a %s capacity %s between %.1f and %d kWh"
+		refuse(!within(p.Current, MinCapacity, MaxCapacity), string(p.kind)+"_current", reason, p.kind, "at the test",
+			MinCapacity, MaxCapacity)
+		refuse(!within(p.New, MinCapacity, MaxCapacity), string(p.kind)+"_new", reason, p.kind, "when new", MinCapacity,
+			MaxCapacity)
+	}
+	for _, s := range [...]struct {
+		field, label, text string
+		limit              int
+	}{{"provider", "provider", t.Provider, MaxProvider}, {"method", "method", t.Method, MaxMethod},
+		{"window", "charge window", t.Window, MaxWindow}} {
+		if err := checkEntry(s.label, s.text, s.limit); err != nil {
+			out = append(out, Problem{s.field, err.Error()})
+		}
+	}
+	return out
 }
 
 func within(v *float64, low, high float64) bool { return v == nil || *v >= low && *v <= high }

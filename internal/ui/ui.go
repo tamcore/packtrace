@@ -107,6 +107,8 @@ type TestPage struct {
 	Compared []Comparison
 	// Reasons says why the other reports are not compared.
 	Reasons []string
+	// Problems are the refused values of Form in the order of the page.
+	Problems []battery.Problem
 }
 
 const (
@@ -158,16 +160,15 @@ func (v View) Lost() bool {
 func shade(n int) string { return fmt.Sprintf("s%d", n+battery.MaxShade) }
 
 func New() *template.Template {
-	ownMethod, ownWindow := battery.OwnMethod()
 	funcs := template.FuncMap{"shade": shade, "mv": func(v float64) float64 { return v * 1000 },
 		"qualityNote": func() string { return battery.QualityNote },
 		"entered":     func() string { return battery.EnteredLabel },
-		"ownMethod":   func() string { return ownMethod }, "ownWindow": func() string { return ownWindow },
 		"kinds": func() []battery.CapacityKind {
 			return []battery.CapacityKind{battery.Gross, battery.Net, battery.Usable}
 		},
-		"version": func() string { return version.Version },
-		"exact":   func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
+		"decimals": func() string { return battery.Decimals },
+		"version":  func() string { return version.Version },
+		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password))
 }
 

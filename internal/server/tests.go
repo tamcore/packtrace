@@ -23,9 +23,8 @@ func (a appServer) testRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /tests/{id}/delete", a.deleteTest)
 }
 
-func (a appServer) testPage(w http.ResponseWriter, r *http.Request, v store.Vehicle, p ui.TestPage, msg string,
-	status int) {
-	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: msg, Test: &p}, status)
+func (a appServer) testPage(w http.ResponseWriter, r *http.Request, v store.Vehicle, p ui.TestPage, status int) {
+	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Test: &p}, status)
 }
 
 func (a appServer) newTest(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +33,7 @@ func (a appServer) newTest(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	a.testPage(w, r, v, ui.TestPage{Mode: ui.TestForm}, "", 200)
+	a.testPage(w, r, v, ui.TestPage{Mode: ui.TestForm}, 200)
 }
 
 // showTest answers the entry, its edit form and the confirmation step of a deletion.
@@ -61,7 +60,7 @@ func (a appServer) showTest(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Compared, p.Reasons = compare(e.IndependentTest, reports)
 	}
-	a.testPage(w, r, v, p, "", 200)
+	a.testPage(w, r, v, p, 200)
 }
 
 // compare sets the entry beside every report as the history shows it, and counts the reasons against it.
@@ -96,9 +95,9 @@ func (a appServer) addTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	t, err := parseTest(r.PostForm, now)
-	if err != nil {
-		a.testPage(w, r, v, ui.TestPage{Mode: ui.TestForm, Form: r.PostForm}, rejected(err), 422)
+	t, problems := parseTest(r.PostForm, now)
+	if len(problems) > 0 {
+		a.testPage(w, r, v, ui.TestPage{Mode: ui.TestForm, Form: r.PostForm, Problems: problems}, 422)
 		return
 	}
 	id, err := a.db.AddTest(r.Context(), session(r), v, now, t)
@@ -114,14 +113,14 @@ func (a appServer) updateTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, revision, now := r.PathValue("id"), postedRevision(r), time.Now()
-	t, err := parseTest(r.PostForm, now)
-	if err != nil {
+	t, problems := parseTest(r.PostForm, now)
+	if len(problems) > 0 {
 		// The page of an entry that does not belong to the vehicle must stay "not found".
 		if _, missing := a.db.Test(r.Context(), v, id); testFailed(w, r, missing) {
 			return
 		}
-		p := ui.TestPage{Mode: ui.TestForm, Form: r.PostForm, ID: id, Revision: revision}
-		a.testPage(w, r, v, p, rejected(err), 422)
+		p := ui.TestPage{Mode: ui.TestForm, Form: r.PostForm, ID: id, Revision: revision, Problems: problems}
+		a.testPage(w, r, v, p, 422)
 		return
 	}
 	if testFailed(w, r, a.db.UpdateTest(r.Context(), session(r), v, now, id, revision, t)) {
@@ -159,8 +158,6 @@ func postedRevision(r *http.Request) int {
 	}
 	return n
 }
-
-func rejected(err error) string { return "Not saved: " + err.Error() + "." }
 
 // testFailed answers a failed access to an entry and reports whether it did.
 func testFailed(w http.ResponseWriter, r *http.Request, err error) bool {

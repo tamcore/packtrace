@@ -4,7 +4,7 @@ package ui
 // contains text of the user or data of the vehicle.
 func (v View) Title() string {
 	title := v.state() + " · Packtrace"
-	if v.Error != "" {
+	if v.Error != "" || v.Test != nil && len(v.Test.Problems) > 0 {
 		return "Error: " + title
 	}
 	return title
