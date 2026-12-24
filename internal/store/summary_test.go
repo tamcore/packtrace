@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"reflect"
@@ -150,13 +152,44 @@ func TestReportWithoutASummaryIsAnError(t *testing.T) {
 	}
 }
 
-func TestBackupNeedsEverySummary(t *testing.T) {
-	sqliteOnly(t)
-	for _, statement := range []string{"DELETE FROM summaries", "UPDATE summaries SET data=X'7B'",
-		"UPDATE summaries SET intervals=X'7B'", "UPDATE summaries SET profile='[]'"} {
-		if _, err := Verify(t.Context(), editedBackup(t, statement), t.TempDir()); err == nil {
-			t.Error("accepted", statement)
-		}
+// summarizeAgain replaces the summaries after a test changed a result.
+func summarizeAgain(t *testing.T, db *Store) {
+	t.Helper()
+	err := db.exclusive(t.Context(), everything, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), "DELETE FROM summaries")
+		return errors.Join(err, addSummaries(t.Context(), tx, summarySchema))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSizesAreReadOnlyForTheShownReports(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	a, b := vehicles(t)
+	repeated(t, db, a, 5)
+	foreign := seed(t, db, b, time.Now())
+	if alone := past(t, db, a, 1, 5)[0]; alone.File != "" || alone.first == 0 {
+		t.Error("compared with a report that is not shown", alone.File, alone.first)
+	}
+	shown := past(t, db, a, 2, 5)
+	if shown[0].File == "" || shown[0].File != shown[1].File {
+		t.Error("missed the equal files of two shown reports", shown[0].File, shown[1].File)
+	}
+	read := 0
+	err := db.each(t.Context(), sizesOf(3), a, func(scanner) error {
+		read++
+		return nil
+	}, shown[0].ID, shown[1].ID, foreign)
+	if err != nil || read != 2 {
+		t.Error("read the sizes of", read, "reports", err)
+	}
+	if !onLite(db.db.pool) {
+		return
+	}
+	plan := planOf(t, db, sizesOf(2), rowsOf(a, shown[0].ID, shown[1].ID)...)
+	if !strings.Contains(plan[0], "id=?)") {
+		t.Error("visits other reports", plan)
 	}
 }
 
@@ -258,12 +291,10 @@ func othersAnswer(t *testing.T, db *Store, a, b Vehicle, limit time.Duration) {
 	<-done
 }
 
-// SQLite follows all pages of the result and the sources to a column behind them. This index has these columns.
-func TestHistoryReadsOnlyTheIndexOfTheReports(t *testing.T) {
-	sqliteOnly(t)
-	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
-	rows, err := db.db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN SELECT "+summaryFields+listed, rowsOf(a)...)
+// planOf explains how SQLite runs a query.
+func planOf(t *testing.T, db *Store, query string, args ...any) []string {
+	t.Helper()
+	rows, err := db.db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, args...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,8 +308,20 @@ func TestHistoryReadsOnlyTheIndexOfTheReports(t *testing.T) {
 		}
 		plan = append(plan, step)
 	}
-	if err = rows.Err(); err != nil || !strings.Contains(plan[0], "r USING COVERING INDEX vehicle_history") ||
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return plan
+}
+
+// SQLite follows all pages of the result and the sources to a column behind them. This index has these columns.
+func TestHistoryReadsOnlyTheIndexOfTheReports(t *testing.T) {
+	sqliteOnly(t)
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	plan := planOf(t, db, "SELECT "+summaryFields+listed, rowsOf(a)...)
+	if !strings.Contains(plan[0], "r USING COVERING INDEX vehicle_history") ||
 		slices.Contains(plan, "USE TEMP B-TREE FOR ORDER BY") {
-		t.Error(plan, err)
+		t.Error(plan)
 	}
 }

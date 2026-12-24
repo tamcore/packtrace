@@ -103,7 +103,7 @@ Stop the server before you use `--yes`. The command never works on the live data
 
 1. It copies the backup into a private temporary directory `restore-*` inside the data directory.
 2. It checks the integrity of the copy and compares all tables, indexes and triggers with the schema of its version. A file with missing or additional parts is refused.
-3. It checks the ID and decodes the stored result, profile and summary of every report, recalculates up to three recent reports and checks every entered battery test. It also refuses a row whose report is missing, or whose owner is not the one of its report or vehicle. Another tool can cause this in a file.
+3. It checks the ID and decodes the stored result and profile of every report, compares its summary with them, recalculates up to three recent reports and checks every entered battery test. It also refuses a row whose report is missing, or whose owner is not the one of its report or vehicle. Another tool can cause this in a file.
 4. It upgrades the copy to the current schema and repeats the checks.
 5. Only then it replaces the live database with that copy and checks it again.
 

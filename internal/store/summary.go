@@ -1,11 +1,13 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/tamcore/packtrace/internal/battery"
 )
@@ -26,19 +28,28 @@ const (
 
 // summarize saves what the histories need of the report id beside its result.
 func summarize(ctx context.Context, tx *sql.Tx, id string, r battery.Report) error {
-	short := r.Reduced()
-	intervals, err := json.Marshal(short.Intervals)
-	if err != nil {
-		return err
-	}
-	short.Intervals = nil
-	data, err := json.Marshal(short)
+	data, intervals, err := encodeSummary(r)
 	if err != nil {
 		return err
 	}
 	const query = `INSERT INTO summaries(report,engine,profile,data,intervals)
 SELECT id,engine,profile,?,? FROM reports WHERE id=?`
 	return found(tx.ExecContext(ctx, query, data, intervals, id))
+}
+
+func encodeSummary(r battery.Report) (data, intervals []byte, err error) {
+	short := r.Reduced()
+	if intervals, err = json.Marshal(short.Intervals); err != nil {
+		return nil, nil, err
+	}
+	short.Intervals = nil
+	data, err = json.Marshal(short)
+	return data, intervals, err
+}
+
+func decodeSummary(data, intervals []byte) (battery.Report, error) {
+	var r battery.Report
+	return r, errors.Join(json.Unmarshal(data, &r), json.Unmarshal(intervals, &r.Intervals))
 }
 
 // addSummaries must run after the script for version. It has one result at a time in memory.
@@ -83,28 +94,28 @@ func reportIDs(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	return ids, rows.Err()
 }
 
-// readableSummaries demands a summary for every report.
-func readableSummaries(ctx context.Context, db *sql.DB, version int) error {
-	if version < summarySchema {
-		return nil
-	}
-	rows, err := db.QueryContext(ctx, "SELECT s.data,s.intervals,s.profile"+fromSummaries)
+// summary is a row of summaries, or empty without one.
+type summary struct{ engine, profile, data, intervals []byte }
+
+// errSummary has no stored value.
+var errSummary = errors.New("the summary of a report is missing or does not match the report")
+
+// matches compares the summary with the report that it belongs to. It compares the decoded values, because another
+// version can encode the same values in another way.
+func (s summary) matches(r battery.Report, engine, profile []byte) error {
+	data, intervals, err := encodeSummary(r)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var data, intervals, profile []byte
-		if err = rows.Scan(&data, &intervals, &profile); err != nil {
-			return err
-		}
-		_, err = decodeProfile(profile)
-		var r battery.Report
-		if errors.Join(err, json.Unmarshal(data, &r), json.Unmarshal(intervals, &r.Intervals)) != nil {
-			return errors.New("the summary of a report is missing or malformed")
-		}
+	want, err := decodeSummary(data, intervals)
+	if err != nil {
+		return err
 	}
-	return rows.Err()
+	got, err := decodeSummary(s.data, s.intervals)
+	if err != nil || !bytes.Equal(s.engine, engine) || !bytes.Equal(s.profile, profile) || !reflect.DeepEqual(got, want) {
+		return errSummary
+	}
+	return nil
 }
 
 // List returns the reports of v without their intervals, the newest import first. Get has the complete result.

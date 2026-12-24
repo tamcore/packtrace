@@ -317,6 +317,7 @@ func TestBackupAcceptsReportsFromOlderEngines(t *testing.T) {
 	if _, err := db.db.pool.ExecContext(ctx, refused, []byte("now refused"), rejected); err != nil {
 		t.Fatal(err)
 	}
+	summarizeAgain(t, db)
 	out := filepath.Join(t.TempDir(), "backup.db")
 	sum, err := db.Backup(ctx, out)
 	if err != nil || sum.Recalculated != 0 || sum.Changed != 2 {

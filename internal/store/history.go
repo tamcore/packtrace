@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
@@ -120,9 +121,21 @@ func (s *Store) addReadings(ctx context.Context, v Vehicle, ps []Past, index map
 	})
 }
 
+// sizesOf selects the lengths of the sources of n reports.
+func sizesOf(n int) string {
+	return "SELECT id,length(first_export),coalesce(length(second_export),-1) FROM reports" + ofVehicle +
+		" AND id IN (?" + strings.Repeat(",?", n-1) + ")"
+}
+
 func (s *Store) addSizes(ctx context.Context, v Vehicle, ps []Past, index map[string]int) error {
-	const query = "SELECT id,length(first_export),coalesce(length(second_export),-1) FROM reports" + ofVehicle
-	return s.each(ctx, query, v, func(row scanner) error {
+	if len(ps) == 0 {
+		return nil
+	}
+	ids := make([]any, len(ps))
+	for i, p := range ps {
+		ids[i] = p.ID
+	}
+	return s.each(ctx, sizesOf(len(ps)), v, func(row scanner) error {
 		var id string
 		var first, other int
 		err := row.Scan(&id, &first, &other)
@@ -130,7 +143,7 @@ func (s *Store) addSizes(ctx context.Context, v Vehicle, ps []Past, index map[st
 			ps[i].first, ps[i].other = first, other
 		}
 		return err
-	})
+	}, ids...)
 }
 
 func (s *Store) each(ctx context.Context, query string, v Vehicle, use func(scanner) error, more ...any) error {
