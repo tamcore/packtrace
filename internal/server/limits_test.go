@@ -43,7 +43,7 @@ func TestCounterHoldsLimitedKeys(t *testing.T) {
 
 func TestArgonLineIsBounded(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		a := appServer{argon: make(chan struct{}, argonSlots), line: &line{}}
+		a := appServer{argon: make(chan struct{}, argonSlots), line: passwordLine()}
 		var ran, refused atomic.Int32
 		open := make(chan struct{})
 		ctx, cancel := context.WithCancel(t.Context())
@@ -90,7 +90,7 @@ func TestArgonLineIsBounded(t *testing.T) {
 }
 
 func TestArgonSlotIsFreeAfterPanic(t *testing.T) {
-	a := appServer{argon: make(chan struct{}, argonSlots), line: &line{}}
+	a := appServer{argon: make(chan struct{}, argonSlots), line: passwordLine()}
 	func() {
 		defer func() { _ = recover() }()
 		a.argon2(t.Context(), visitor, func() { panic("synthetic") })

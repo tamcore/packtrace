@@ -48,10 +48,16 @@ spec:
             {{- if .Values.secureCookies }}
             - --secure-cookies
             {{- end }}
-          {{- if include "packtrace.postgresqlSecret" . }}
+          {{- if or (include "packtrace.postgresqlSecret" .) .Values.goMemoryLimit }}
           env:
+            {{- if include "packtrace.postgresqlSecret" . }}
             - name: PACKTRACE_DATABASE_URL_FILE
               value: {{ printf "/etc/packtrace/postgresql/%s" (include "packtrace.postgresqlKey" .) }}
+            {{- end }}
+            {{- with .Values.goMemoryLimit }}
+            - name: GOMEMLIMIT
+              value: {{ . | quote }}
+            {{- end }}
           {{- end }}
           ports:
             - name: http

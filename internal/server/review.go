@@ -166,6 +166,11 @@ func (a appServer) accept(w http.ResponseWriter, r *http.Request, v store.Vehicl
 		a.question(w, r, v, p, "Select a profile.", http.StatusUnprocessableEntity)
 		return
 	}
+	if !a.enter(w, r, member) {
+		a.question(w, r, v, p, stillWaits, http.StatusServiceUnavailable)
+		return
+	}
+	defer a.uploads.leave(member)
 	done, err := a.answer(p, want)
 	if err != nil {
 		a.question(w, r, v, p, err.Error(), http.StatusUnprocessableEntity)

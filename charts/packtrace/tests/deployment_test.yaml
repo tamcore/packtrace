@@ -41,7 +41,14 @@ tests:
       - exists: {path: "spec.template.spec.containers[0].livenessProbe"}
       - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /readyz}
       - equal: {path: "spec.template.spec.containers[0].readinessProbe.timeoutSeconds", value: 3}
-      - equal: {path: "spec.template.spec.containers[0].resources.limits.memory", value: 256Mi}
+      - equal: {path: "spec.template.spec.containers[0].resources.limits.memory", value: 384Mi}
+  - it: keeps the memory of Go below the limit of the container
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].env", value: [{name: GOMEMLIMIT, value: 300MiB}]}
+  - it: leaves out the memory target of Go
+    set: {goMemoryLimit: ""}
+    asserts:
+      - notExists: {path: "spec.template.spec.containers[0].env"}
   - it: uses the appVersion as image tag
     asserts:
       - equal: {path: "spec.template.spec.containers[0].image", value: ghcr.io/tamcore/packtrace:latest}

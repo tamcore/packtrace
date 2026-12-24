@@ -86,6 +86,11 @@ func (g *sessionGate) Write(b []byte) (int, error) {
 	return g.ResponseWriter.Write(b)
 }
 
+// SetReadDeadline passes the limit for a slow upload to the connection.
+func (g *sessionGate) SetReadDeadline(t time.Time) error {
+	return http.NewResponseController(g.ResponseWriter).SetReadDeadline(t)
+}
+
 func (a appServer) gated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		g := &sessionGate{ResponseWriter: w, accounts: a.accounts}

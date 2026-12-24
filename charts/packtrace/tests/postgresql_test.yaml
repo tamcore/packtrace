@@ -6,7 +6,7 @@ tests:
   - it: uses SQLite on a volume by default
     template: templates/deployment.yaml
     asserts:
-      - notExists: {path: "spec.template.spec.containers[0].env"}
+      - notContains: {path: "spec.template.spec.containers[0].env", content: {name: PACKTRACE_DATABASE_URL_FILE}, any: true}
       - contains: {path: "spec.template.spec.containers[0].args", content: --data}
   - it: reads the connection string from a mounted Secret
     template: templates/deployment.yaml
@@ -14,7 +14,9 @@ tests:
     asserts:
       - equal:
           path: "spec.template.spec.containers[0].env"
-          value: [{name: PACKTRACE_DATABASE_URL_FILE, value: /etc/packtrace/postgresql/url}]
+          value:
+            - {name: PACKTRACE_DATABASE_URL_FILE, value: /etc/packtrace/postgresql/url}
+            - {name: GOMEMLIMIT, value: 300MiB}
       - contains:
           path: "spec.template.spec.containers[0].volumeMounts"
           content: {name: postgresql, mountPath: /etc/packtrace/postgresql, readOnly: true}
@@ -66,7 +68,7 @@ tests:
     template: templates/deployment.yaml
     set: {postgresql: null}
     asserts:
-      - notExists: {path: "spec.template.spec.containers[0].env"}
+      - notContains: {path: "spec.template.spec.containers[0].env", content: {name: PACKTRACE_DATABASE_URL_FILE}, any: true}
       - contains: {path: "spec.template.spec.containers[0].args", content: /data/packtrace}
       - equal: {path: "spec.template.spec.volumes[0].persistentVolumeClaim.claimName", value: RELEASE-NAME-packtrace}
   - it: keeps the claim with the values of an older chart

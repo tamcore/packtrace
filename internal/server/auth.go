@@ -39,16 +39,20 @@ var (
 	argonQueued    = func() {}
 )
 
-// line counts the requests that wait for an Argon2id slot.
+// line counts requests up to a limit. Requests without a session have their own, lower limit.
 type line struct {
-	mu              sync.Mutex
-	total, visitors int
+	most, mostVisitors int
+	mu                 sync.Mutex
+	total, visitors    int
 }
+
+func passwordLine() *line { return &line{most: maxWaiting, mostVisitors: maxVisitors} }
+func uploadLine() *line   { return &line{most: uploadSlots, mostVisitors: visitorUploads} }
 
 func (l *line) join(who party) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.total >= maxWaiting || who == visitor && l.visitors >= maxVisitors {
+	if l.total >= l.most || who == visitor && l.visitors >= l.mostVisitors {
 		return false
 	}
 	l.add(who, 1)

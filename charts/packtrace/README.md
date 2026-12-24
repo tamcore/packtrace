@@ -25,7 +25,8 @@ For private GHCR packages, run `helm registry login ghcr.io` before the install,
 | `persistence.accessModes` | `[ReadWriteOnce]` | Only `ReadWriteOnce` and `ReadWriteOncePod` are allowed. `ReadWriteOncePod` also blocks a second pod on the same node, if the storage driver supports it. |
 | `persistence.storageClassName`, `size` | cluster default, `1Gi` | Avoid network filesystems for SQLite. Use encrypted storage. |
 | `postgresql.existingSecret`, `key` | empty, `url` | Secret with a PostgreSQL connection string. See [PostgreSQL](#postgresql). |
-| `resources` | 50m/64Mi requests, 256Mi limit | |
+| `resources` | 50m/64Mi requests, 384Mi memory limit | Room for the [largest simultaneous uploads](../../docs/deployment.md#memory-and-simultaneous-uploads). With a lower limit, large uploads can end the process. |
+| `goMemoryLimit` | `300MiB` | `GOMEMLIMIT` of the Go runtime, in the units of Go (`MiB`, not `Mi`). Change it together with `resources.limits.memory` and keep it at about 80 % of it. Empty leaves it out. |
 | `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | `/readyz` returns 503 when a save would fail, for example on a full volume. Kubernetes then stops routing traffic but does not restart the pod. `/healthz` only shows that the process responds. |
 | `secureCookies` | `false` | Pass `--secure-cookies`. Enable when TLS terminates at the ingress or gateway. |
 | `ingress.enabled` | `false` | See below. |

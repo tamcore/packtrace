@@ -29,6 +29,12 @@ const (
 // drop imports native recordings from the start page. The VIN in a file only finds the vehicle. It proves nothing,
 // so a protected vehicle still needs its password or an open session.
 func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
+	who := a.party(r)
+	if !a.enter(w, r, who) {
+		a.intro(w, r, tooManyUploads, http.StatusServiceUnavailable)
+		return
+	}
+	defer a.uploads.leave(who)
 	if msg, status := parseUpload(w, r); status != 0 {
 		a.intro(w, r, msg, status)
 		return
@@ -279,6 +285,11 @@ func (a appServer) unlock(w http.ResponseWriter, r *http.Request, key string, p 
 			return
 		}
 	}
+	if !a.enter(w, r, party(isOpen)) {
+		a.askOwner(w, r, p, stillWaits, http.StatusServiceUnavailable)
+		return
+	}
+	defer a.uploads.leave(party(isOpen))
 	// The upload can have ended during the check, for example because of a new password.
 	if !a.waiting.take(key, p.id) {
 		a.intro(w, r, nothingWaits, http.StatusGone)
