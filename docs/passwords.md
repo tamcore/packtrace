@@ -4,7 +4,7 @@ This page applies to the access by VIN, which is the default. With `--access acc
 
 Vehicles stay open with the VIN alone until the owner sets a password. Knowledge of a VIN is not sufficient to set one, so a stranger cannot lock out the owner.
 
-1. The operator confirms the owner out of band and runs `packtrace setup-code --data ./data --vin <VIN>`. The command prints a one-time code that is valid for 24 hours. A new code replaces the previous one. It can run while the server runs.
+1. The operator confirms the owner out of band and runs `packtrace setup-code --data ./data --vin <VIN>`. The command prints a one-time code that is valid for 24 hours. A new code replaces the previous one. It can run while the server runs, and also before its first start. It then creates the database and says so, because the code works only for a server with the same `--data`.
 2. The owner closes the vehicle if it is open, selects **Set or reset a password** on the start page and enters the VIN, the code and a password of 12 to 128 characters. The page hides the code like a password, because an unused code can replace the password. Upper or lower case and hyphens in the code do not matter.
 3. The app consumes the code, stores the password hash and ends all sessions of that vehicle, including sessions opened before protection. The browser that sets the password gets a new session.
 

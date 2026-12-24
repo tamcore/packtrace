@@ -148,8 +148,47 @@ func TestOperatorUsage(t *testing.T) {
 	if commands["stats"]([]string{dataFlag, "/dev/null/x"}, &out, &out) != 1 {
 		t.Error("unusable data directory accepted")
 	}
+	seedData(t, dir)
 	if Run([]string{"stats", dataFlag, dir}) != 0 {
 		t.Error("stats not dispatched")
+	}
+}
+
+// A wrong --data must not look like an empty history or a good backup.
+func TestCommandsNeedAnExistingDatabase(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "backup.db")
+	for _, line := range []string{statsName, "admin-code", "retention --older-than 2d", "retention --older-than 2d --yes",
+		"backup --out " + file, "delete --vin " + vinA, "delete --vin " + vinA + " --scope tests --yes"} {
+		for _, dir := range []string{t.TempDir(), filepath.Join(t.TempDir(), "missing")} {
+			args := strings.Fields(line)
+			var out, errw bytes.Buffer
+			code := commands[args[0]](append(args[1:], dataFlag, dir), &out, &errw)
+			if code != 1 || out.Len() != 0 || !strings.Contains(errw.String(), dir) ||
+				!strings.Contains(errw.String(), dataFlag) {
+				t.Errorf("%s: %d %q %q", line, code, out.String(), errw.String())
+			}
+			if entries, err := os.ReadDir(dir); len(entries) != 0 || err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("%s: created %v %v", line, entries, err)
+			}
+		}
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Error("wrote a backup of nothing", err)
+	}
+}
+
+func TestRestoreCreatesADatabase(t *testing.T) {
+	from, to, file := t.TempDir(), filepath.Join(t.TempDir(), "new"), filepath.Join(t.TempDir(), "backup.db")
+	id, _ := seedData(t, from)
+	for _, args := range [][]string{{"backup", "--out", file, dataFlag, from},
+		{"restore", "--from", file, "--yes", dataFlag, to}} {
+		var out bytes.Buffer
+		if code := commands[args[0]](args[1:], &out, &out); code != 0 {
+			t.Fatal(args[0], code, out.String())
+		}
+	}
+	if !inputsKept(t, to, vinA, id) {
+		t.Error("the restored database lacks the report")
 	}
 }
 

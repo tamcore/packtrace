@@ -118,6 +118,12 @@ func init() {
 const dsnOptions = "_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=secure_delete(on)" +
 	"&_pragma=foreign_keys(on)&_txlock=immediate"
 
+// Exists reports whether dir has a database. It is also true if nobody can tell, so that Open names the failure.
+func Exists(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, databaseFile))
+	return !errors.Is(err, os.ErrNotExist)
+}
+
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err

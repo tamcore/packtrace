@@ -38,8 +38,14 @@ func parse(name string, args []string, errw io.Writer, define func(*flag.FlagSet
 	return *dir, true
 }
 
+// withStore runs fn on an existing database.
 func withStore(dir string, errw io.Writer, fn func(context.Context, *store.Store) int) int {
-	db, err := openStore(dir)
+	return opened(openExisting, dir, errw, fn)
+}
+
+func opened(open func(string) (*store.Store, error), dir string, errw io.Writer,
+	fn func(context.Context, *store.Store) int) int {
+	db, err := open(dir)
 	if err != nil {
 		_, _ = fmt.Fprintln(errw, err)
 		return 1
@@ -202,7 +208,7 @@ func restore(args []string, out, errw io.Writer) int {
 			"to replace the database.\n", summary(sum))
 		return 0
 	}
-	return withStore(dir, errw, func(ctx context.Context, db *store.Store) int {
+	return opened(openStore, dir, errw, func(ctx context.Context, db *store.Store) int {
 		sum, err := db.Restore(ctx, file)
 		if err != nil {
 			return fail(errw, "restore failed", err)

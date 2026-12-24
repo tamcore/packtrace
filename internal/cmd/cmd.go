@@ -54,6 +54,7 @@ func setupCode(args []string, out io.Writer) int {
 		fmt.Fprintln(os.Stderr, "Enter a 17-character VIN without I, O or Q.")
 		return 2
 	}
+	created := missing(*dir) // an operator can issue a code before the first start of the server
 	db, err := openStore(*dir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -68,6 +69,10 @@ func setupCode(args []string, out io.Writer) int {
 	}
 	_, err = fmt.Fprintf(out, "Setup code for VIN ending %s: %s\nValid once until %s. Older codes no longer work.\n",
 		v.Suffix, code, now.Add(store.SetupTTL).UTC().Format(time.RFC3339))
+	if err == nil && created {
+		_, err = fmt.Fprintf(out, "This created a new database in %s. The code works only for a server with this --data.\n",
+			absolute(*dir))
+	}
 	if err != nil {
 		return 1
 	}

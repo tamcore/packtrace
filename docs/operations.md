@@ -4,7 +4,7 @@ Original exports can contain GPS coordinates, the VIN, timestamps and other driv
 
 This page describes SQLite, the default storage. [PostgreSQL](postgresql.md#commands) lists what differs there.
 
-Every command takes `--data DIR` (default `data`). Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown. This applies to the output of these commands only. The HTTP access log of the server is separate and records the full VIN and the client IP on purpose, see [Storage and deployment](deployment.md). The commands do not clean or expire access logs. Set their retention where you collect them.
+Every command takes `--data DIR` (default `data`). It must be the directory of the server: `/data/packtrace` in the pod of the Helm chart, `/data` in the example with [`docker run`](deployment.md). A command stops with exit code 1 if this directory has no database, so a wrong path never gives an empty list or a backup of nothing. Only `restore --yes` and [`setup-code`](passwords.md) create a database, and `setup-code` says so. Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown. This applies to the output of these commands only. The HTTP access log of the server is separate and records the full VIN and the client IP on purpose, see [Storage and deployment](deployment.md). The commands do not clean or expire access logs. Set their retention where you collect them.
 
 ## Start with a new database
 

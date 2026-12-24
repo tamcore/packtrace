@@ -21,14 +21,14 @@ func TestAdminCode(t *testing.T) {
 		}
 		return out.String()
 	}
-	if text := run(1); !strings.Contains(text, "no admin") {
-		t.Error(text)
-	}
 	db, err := store.Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
+	if text := run(1); !strings.Contains(text, "no admin") {
+		t.Error(text)
+	}
 	if err = db.CreateFirstAdmin(ctx, first, "synthetic passphrase", time.Now()); err != nil {
 		t.Fatal(err)
 	}
