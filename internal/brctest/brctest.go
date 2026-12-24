@@ -27,19 +27,20 @@ const (
 var unitCodes = map[string]int32{"": 0, "km": 3, "°": 7, "V": 10, "%": 14, "℃": 15, "mV": 49, "A": 59, "kWh": 60,
 	"Wh": 61, "Ah": 62}
 
-// Metadata that must never leave the raw input. The position is no valid coordinate.
+// Metadata that must never leave the raw input. The port and the position are not valid, so nothing else in a page or a
+// log looks like them.
 const (
 	VIN      = "CANARYVNX00000001"
 	Vehicle  = "canary-vehicle"
 	Model    = "Skoda Enyaq canary-profile"
-	Adapter  = "canary-adapter 192.0.2.77:35000"
+	Adapter  = "canary-adapter 192.0.2.77:canary-port"
 	Fault    = `{"code":"canary-fault"}`
 	Short    = "canary-short"
-	Position = 91.234567
+	Position = 912345.678901
 )
 
-// Canaries lists text of every metadata field in lower case.
-var Canaries = []string{"canary", "192.0.2.77", "35000", "91.23"}
+// Canaries lists text of every metadata field in lower case. "canary" also covers the port.
+var Canaries = []string{"canary", "192.0.2.77", "912345."}
 
 // Channel is one recorded signal. Unit is written as in the CSV export.
 type Channel struct{ Label, Unit string }
