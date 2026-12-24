@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -66,9 +67,23 @@ func (s *Store) AddTest(ctx context.Context, token string, v Vehicle, now time.T
 	})
 }
 
+var randomForm = regexp.MustCompile(`^[0-9a-f]{48}$`)
+
+// checkRandomID returns sql.ErrNoRows, as for an unknown one, if id cannot come from randomID. PostgreSQL refuses a NUL
+// and invalid UTF-8 in a text.
+func checkRandomID(id string) error {
+	if !randomForm.MatchString(id) {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
 const oneTest = "SELECT id,revision,data FROM independent_tests" + ofVehicle + " AND id=?"
 
 func (s *Store) Test(ctx context.Context, v Vehicle, id string) (TestEntry, error) {
+	if err := checkRandomID(id); err != nil {
+		return TestEntry{}, err
+	}
 	return testEntry(s.db.QueryRowContext(ctx, oneTest, rowsOf(v, id)...))
 }
 
@@ -100,6 +115,9 @@ func (s *Store) UpdateTest(ctx context.Context, token string, v Vehicle, now tim
 		return err
 	}
 	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		if err := checkRandomID(id); err != nil {
+			return err
+		}
 		const q = "UPDATE independent_tests SET data=?,revision=revision+1" + ofVehicle + " AND id=? AND revision=?"
 		res, err := tx.ExecContext(ctx, q, append([]any{data}, rowsOf(v, id, revision)...)...)
 		return changed(ctx, tx, v, id, res, err)
@@ -110,6 +128,9 @@ func (s *Store) UpdateTest(ctx context.Context, token string, v Vehicle, now tim
 func (s *Store) RemoveTest(ctx context.Context, token string, v Vehicle, now time.Time, id string,
 	revision int) error {
 	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		if err := checkRandomID(id); err != nil {
+			return err
+		}
 		const q = "DELETE FROM independent_tests" + ofVehicle + " AND id=? AND revision=?"
 		res, err := tx.ExecContext(ctx, q, rowsOf(v, id, revision)...)
 		return changed(ctx, tx, v, id, res, err)
