@@ -88,7 +88,8 @@ func TestGatewayMaximumNeverGetsRatio(t *testing.T) {
 	for _, how := range []Provenance{Confirmed, ByHand, Detected} {
 		p := shipped(t, how)
 		all := everything(r, p)
-		has(t, all, "Gateway maximum: 73.00 kWh", "Relative to reference: No benchmark", "estimate by the vehicle",
+		has(t, all, "Gateway maximum (vehicle estimate): 73.00 kWh", "Relative to reference: No benchmark",
+			"estimate by the vehicle",
 			"undocumented", "not a certified state of health")
 		for _, bad := range []string{"77", "94.8", "% of", "State of health reported"} {
 			if strings.Contains(all, bad) {

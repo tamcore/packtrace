@@ -197,8 +197,10 @@
 {{if or .History .Tests}}<p><a href="/trend">Battery over time</a> compares the reports of this vehicle.</p>{{end}}
 {{range .History}}
 <a class="row" href="/reports/{{.ID}}">
-<div><b>{{.Label}}</b>{{with $.Batch.Has .ID}}<b class="tag">{{.}}</b>{{end}}<p>{{if .Name}}{{.Kind}} · {{end}}{{.Date}}{{if .Recorded}} · {{with .Corrected}}Capture date {{.}}{{else}}Recorded {{.Recorded}}{{end}}{{end}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p></div>
-<b>{{if .Energy}}{{.Energy}} kWh{{else if .End.Maximum}}{{.End.Maximum}} kWh{{else}}View{{end}} →</b></a>
+<div><b>{{.Label}}</b>{{with $.Batch.Has .ID}} <b class="tag">{{.}}</b>{{end}}
+<p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p>
+<p>Capture time: {{.When}}</p></div>
+<div class="figure">{{with index .Headline 0}}<span>{{.Label}}</span> <b>{{.Text}} <span aria-hidden="true">→</span></b>{{end}}</div></a>
 {{else}}
 <h3>Start with a parked scan</h3>
 <p>In Car Scanner, choose the connection profile for your vehicle. Export All sensors as text using English sensor labels.</p>

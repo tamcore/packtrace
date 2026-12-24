@@ -32,6 +32,23 @@ The charts of [Battery over time](trend.md) are SVG in the page, so they need no
 
 The footer of every page links to the project repository and shows the version of the running application, for example **Packtrace v1.2.3**. A local build shows **Packtrace dev**. The line above a report title names the version that produced the report, which can be older. The link sends no referrer, so report addresses stay private.
 
+## Vehicle history
+
+Each row under **Saved reports** is one link to a report. It shows:
+
+- **Name and kind.** A report without a name shows its kind as the title.
+- **Imported:** the time of the import in UTC.
+- **Capture time:** the time of the readings. The time zone is unknown. If you entered a date, the row says so and also gives the time of the export. **Unknown** means that nobody stated a time. The import time never replaces it.
+- **The first headline figure of the report page, with the same name.** The row shows the saved analysis. An interval that you select or confirm later does not change it.
+
+| Figure | Meaning |
+| --- | --- |
+| Net pack energy | Energy between two readings, from the counters of the vehicle |
+| Net counter change | The same difference for an unknown vehicle, for which nobody verified the counters |
+| Gateway maximum (vehicle estimate) | A value that the vehicle states. The row shows it for a snapshot and for a recording without a selected interval |
+
+**Not available** means that the report has no value for this figure. It is not zero, and no other figure replaces it. Equal numbers with different names describe different quantities.
+
 ## Vehicle information
 
 The VIN identifies a history. It does not set the vehicle model or battery size. The history page shows how the next import gets its [profile](import.md). Check [export compatibility](capture.md#vehicle-compatibility) and [how to interpret the readings](analysis.md#reference-and-channel-limits).

@@ -20,7 +20,7 @@ func (p Profile) unknown() bool { return p.Provenance == Unidentified }
 // Headline returns the three main values in the same words for the HTML page and the PDF.
 func (r Report) Headline(p Profile) []Line {
 	if r.Start == nil {
-		return []Line{{"Gateway maximum", amount(r.End.Maximum, unitKWh)}, {relative, "No benchmark"},
+		return []Line{{"Gateway maximum (vehicle estimate)", amount(r.End.Maximum, unitKWh)}, {relative, "No benchmark"},
 			{"Pack voltage", amount(r.End.Voltage, unitV)}}
 	}
 	energy := "Net pack energy"
