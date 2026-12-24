@@ -20,6 +20,9 @@ const (
 	unknown  = "unknown" // the review form adds a colon and one mapping
 )
 
+// reviewPath has no vehicle in it, because a session has at most one upload that waits.
+const reviewPath = "/import"
+
 const (
 	nothingWaits = "No upload waits for a decision. It was saved, cancelled or removed after its time limit. " +
 		"Select the file again if you still need the report."
@@ -93,7 +96,7 @@ func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 		writeFailed(w, r, storeSession, err, "Could not check the session")
 		return
 	}
-	http.Redirect(w, r, "/import", http.StatusSeeOther)
+	http.Redirect(w, r, reviewPath, http.StatusSeeOther)
 }
 
 func (a appServer) sessionEnd(r *http.Request) (time.Time, error) {
@@ -115,9 +118,13 @@ func (a appServer) held(w http.ResponseWriter, r *http.Request, v store.Vehicle)
 }
 
 func (a appServer) review(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.vehicle(r)
-	if !ok {
-		http.Error(w, ended(r), http.StatusUnauthorized)
+	v, status := a.subject(r)
+	switch status {
+	case http.StatusUnauthorized:
+		http.Error(w, ended(r), status)
+		return
+	case http.StatusNotFound:
+		a.absent(w, r)
 		return
 	}
 	if p, ok := a.held(w, r, v); ok {
@@ -137,7 +144,9 @@ func (a appServer) question(w http.ResponseWriter, r *http.Request, v store.Vehi
 		fail(w, r, parseMatches, "Could not read the upload", err)
 		return
 	}
-	a.render(w, r, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: msg, Next: next, Review: q}, status)
+	page := pageOf(r, v)
+	page.Error, page.Next, page.Review = msg, next, q
+	a.render(w, r, page, status)
 }
 
 // decide saves or cancels the upload that waits in this session.
@@ -153,7 +162,7 @@ func (a appServer) decide(w http.ResponseWriter, r *http.Request) {
 	switch r.PostForm.Get("action") {
 	case "cancel":
 		a.waiting.take(binding(r), p.id)
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, home(v), http.StatusSeeOther)
 	case "save":
 		a.accept(w, r, v, p, r.PostForm.Get("profile"))
 	default:

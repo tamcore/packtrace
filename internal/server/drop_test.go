@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"log/slog"
 	"maps"
@@ -38,14 +39,15 @@ func dropped(t *testing.T, src string, cookies ...*http.Cookie) *http.Request {
 	if _, err = io.WriteString(p, src); err != nil {
 		t.Fatal(err)
 	}
-	if err = form.Close(); err != nil {
-		t.Fatal(err)
-	}
-	r := httptest.NewRequest("POST", dropPath, &b)
-	r.Header.Set("Content-Type", form.FormDataContentType())
+	r := httptest.NewRequest("POST", dropPath, nil)
 	for _, c := range cookies {
 		r.AddCookie(c)
 	}
+	if err = errors.Join(form.WriteField("binding", binding(r)), form.Close()); err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", form.FormDataContentType())
+	r.Body, r.ContentLength = io.NopCloser(&b), int64(b.Len())
 	return r
 }
 

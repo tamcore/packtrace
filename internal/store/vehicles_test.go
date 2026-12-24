@@ -65,6 +65,26 @@ func vehicleWrites(t *testing.T, db *Store, now time.Time) map[string]func(strin
 	}
 }
 
+func TestVINFindsOnlyTheOwnVehicle(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	one, two, three := signedIn(t, db, ownLogin), signedIn(t, db, otherLogin), signedIn(t, db, "third")
+	car, sibling := vehicles(t)
+	for account, want := range map[string]Vehicle{one.id: one.add(t, car), two.id: two.add(t, car)} {
+		if got, err := db.VehicleByVIN(t.Context(), account, car); err != nil || got != want {
+			t.Errorf("got %+v, %v, want %+v", got, err, want)
+		}
+	}
+	for name, find := range map[string]struct {
+		account string
+		car     Vehicle
+	}{"another VIN": {one.id, sibling}, "no VIN": {one.id, Vehicle{}}, "without a vehicle": {three.id, car},
+		"no account": {"", car}} {
+		if got, err := db.VehicleByVIN(t.Context(), find.account, find.car); !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}
+
 func numbers(list []Vehicle) []int {
 	out := make([]int, len(list))
 	for i, v := range list {

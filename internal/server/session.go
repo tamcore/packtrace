@@ -41,7 +41,12 @@ func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 	return v, true
 }
 
+// intro shows the start page of a visitor or of an account.
 func (a appServer) intro(w http.ResponseWriter, r *http.Request, msg string, status int) {
+	if g := gateOf(r); g != nil && g.user.ID != "" {
+		a.mine(w, r, g.user, msg, status)
+		return
+	}
 	a.render(w, r, ui.View{Error: msg}, status)
 }
 
@@ -155,7 +160,7 @@ func (a appServer) boundWithin(w http.ResponseWriter, r *http.Request, size int6
 		http.Error(w, ended(r), status)
 		return v, false
 	case http.StatusNotFound:
-		http.NotFound(w, r)
+		a.absent(w, r)
 		return v, false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, size)

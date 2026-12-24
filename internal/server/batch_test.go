@@ -43,7 +43,7 @@ func threeTrips(t *testing.T) []string {
 func listed(t *testing.T, h http.Handler, req *http.Request) string {
 	t.Helper()
 	to := check(t, h, req, http.StatusSeeOther).Header().Get("Location")
-	if !strings.HasPrefix(to, "/?batch=") {
+	if at, _, _ := strings.Cut(to, "?batch="); at == to || at != "/" && !strings.HasPrefix(at, "/vehicles/") {
 		t.Fatal("no result page", to)
 	}
 	return to
