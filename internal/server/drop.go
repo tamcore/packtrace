@@ -29,7 +29,8 @@ const (
 // drop imports native recordings from the start page. The VIN in a file only finds the vehicle. It proves nothing,
 // so a protected vehicle still needs its password or an open session.
 func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
-	if !parseUpload(w, r) {
+	if msg, status := parseUpload(w, r); status != 0 {
+		a.intro(w, msg, status)
 		return
 	}
 	files, err := readFiles(r)

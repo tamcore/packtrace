@@ -12,7 +12,7 @@ The choice applies per browser profile. Private windows and browsers that block 
 
 - `app.css` sets `color-scheme: light dark` and defines every color with `light-dark()`. Without script, the UI follows the system theme.
 - `/static/theme.js` loads in `<head>` before the page renders. It sets `data-theme` on `<html>` from the stored choice, so the page never shows the wrong theme first. The menu stays hidden when script does not run.
-- `/static/drop.js` accepts a file that you drop on the start page, shows that the upload runs, and stops a second submission. The browser sends the normal form, so the policy needs no exception and the page works without script.
+- `/static/drop.js` accepts a file that you drop on the start page. In both upload forms it checks the size, announces that the upload runs, stops a second submission, and releases the form if you stop the upload. The browser sends the normal form, so the policy needs no exception and the page works without script.
 - The Content Security Policy allows only same-origin scripts: `default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'`.
 
 Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same colors in both themes and in the PDF, so a report reads the same everywhere. Each tile also shows its deviation with a sign and marks the lowest and highest readings, so the map works without color. A table below the map has the same values. See [the color steps](analysis.md#cell-group-and-temperature-spread).

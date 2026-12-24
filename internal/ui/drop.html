@@ -1,13 +1,15 @@
 {{define "drop"}}
 <form class="card drop" id="drop" action="/drop" method="post" enctype="multipart/form-data" data-once data-limit="16777216">
 <h2>Drop a recording</h2>
-<p>Drop a native Car Scanner recording, or a ZIP archive with several, anywhere on this page. You can also select it here. Packtrace saves the reports and opens them.</p>
-<label for="recording">Recording or archive <em>.brc or .zip, up to 16 MiB</em></label>
+<p><span data-drop hidden><b>A file that you drop on this page uploads immediately.</b> Packtrace saves the report without another step, unless it needs a password, a VIN or a decision. </span>A file that you select waits for <b>Save and open report</b>.</p>
+<p>For a CSV recording or one or two TXT snapshots, <a href="#vin">open the vehicle</a> and use <b>New report</b>.</p>
+<label for="recording">One .brc recording, or one .zip with .brc recordings of one vehicle <em>up to 16 MiB</em></label>
 <input id="recording" type="file" name="start" accept=".brc,.zip,application/octet-stream,application/zip" required aria-describedby="drop-hint">
-<p class="hint" id="drop-hint">Packtrace reads the VIN in the file and adds the report to the history of this vehicle. The recordings in an archive must come from one vehicle. Packtrace keeps the original file of each recording, which also contains the address of the adapter, fault codes and possibly the location. A CSV export contains less.</p>
+<p class="hint" id="drop-hint">The VIN in the file finds the history of the vehicle. While the vehicle is open, the access log of this server records the full VIN. Packtrace keeps the original file of each recording until the operator removes it. This file also contains the address of the adapter, fault codes and possibly the location. A CSV export contains less.</p>
 <button>Save and open report <span>→</span></button>
 <p class="hint" data-status role="status"></p>
 <progress aria-label="Upload" hidden></progress>
+<p class="release" hidden>Release the file to upload it now. Packtrace can save the report without another step.</p>
 </form>
 {{end}}
 {{define "owner"}}

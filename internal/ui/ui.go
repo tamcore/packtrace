@@ -73,7 +73,7 @@ type Fault struct {
 	Started, Reason string
 }
 
-// Batch is the result of an archive.
+// Batch is the result of an archive, or of an upload that the history already had.
 type Batch struct {
 	New, Known []string // report IDs
 	Faults     []Fault

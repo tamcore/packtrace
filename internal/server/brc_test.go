@@ -123,8 +123,9 @@ func TestFormTellsWhatNativeFilesContain(t *testing.T) {
 	body := page(t, h, login(t, h, testVIN), "/")
 	contains(t, body, `accept=".txt,.csv,.brc,.zip,application/octet-stream,application/zip" required`,
 		`aria-describedby="brc-hint"`, `id="brc-hint"`, "VIN", "network address", "fault codes", "location", "original file",
-		"A CSV export contains less")
-	if strings.Index(body, `id="brc-hint"`) > strings.Index(body, "Generate report") {
+		"A CSV export contains less", "one or two all-sensors snapshots", ".csv or .brc", "of this vehicle", "16 MiB",
+		"access log", "Nothing is uploaded until", `data-limit="16777216"`, `role="status"`)
+	if strings.Index(body, `id="brc-hint"`) > strings.Index(body, "<button>Generate report") {
 		t.Error("the note must come before the upload button")
 	}
 }
@@ -216,7 +217,7 @@ func TestSimultaneousFirstDropsSaveOnce(t *testing.T) {
 		wait.Go(func() {
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
-			paths[i] = w.Header().Get("Location")
+			paths[i] = reportPath(w.Header().Get("Location"))
 		})
 	}
 	wait.Wait()

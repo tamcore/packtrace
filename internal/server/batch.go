@@ -256,7 +256,8 @@ func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	http.Redirect(w, r, a.outcome(r, p, reports), http.StatusSeeOther)
 }
 
-// outcome returns the page that shows an import: the report, or the history after a batch.
+// outcome returns the page that shows an import: the report, or the history after a batch. A notice tells the user
+// that the history already had the report.
 func (a appServer) outcome(r *http.Request, p pending, reports []store.Saved) string {
 	b := ui.Batch{Faults: p.faults(), Extras: p.extras}
 	for _, s := range reports {
@@ -269,7 +270,7 @@ func (a appServer) outcome(r *http.Request, p pending, reports []store.Saved) st
 	to := "/"
 	if len(p.parts) == 1 {
 		to = "/reports/" + reports[0].ID
-		if p.total == 0 || len(b.New) == 1 && b.Extras == (battery.Extras{}) {
+		if len(b.New) == 1 && b.Extras == (battery.Extras{}) {
 			return to
 		}
 	}

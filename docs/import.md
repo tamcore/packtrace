@@ -15,6 +15,10 @@ An export that fits the shipped Škoda Enyaq variant needs no extra step. A full
 
 **Vehicle profile** in the upload form changes this for one import. **Show matches and ask** always opens the review page. A selected variant or **Unknown** applies directly, with the provenance `manual` or `unknown`, also when it differs from the remembered profile. If the export has more channels than the selected variant, the report shows the [warning about extra channels](profiles.md#vehicle-variants).
 
+The start page takes only `.brc` files and ZIP archives, see [Drop a recording](brc.md#drop-a-recording). **New report** in an open vehicle takes one of these: one or two TXT snapshots, one CSV or `.brc` recording, or one ZIP archive with `.brc` recordings of this vehicle.
+
+While an upload runs, the page says so and ignores a second submission. It shows no percentage. If the upload fails, the next page gives the reason and has the form for another try. If you stop an upload in the browser, the form is available again. Without support for the Navigation API in the browser, reload the page first. A stopped upload can still be saved. You can repeat a `.brc` file or an archive, because Packtrace does not save an [equal recording twice](brc.md#drop-a-recording). It saves a repeated CSV or TXT export as a new report, so check the history first.
+
 ## Matching rule
 
 A variant is **detected** only if all of these are true:
@@ -60,6 +64,7 @@ Matching labels do not prove that a value has the same meaning in another vehicl
 
 ## Errors
 
+- **The upload is larger than 16 MiB:** the limit applies to both snapshots together. The page checks it before it sends a file. Without JavaScript the server checks it, and the browser can show a connection error instead of the message.
 - **This Car Scanner recording (.brc) cannot be imported:** the file is damaged or has an unsupported form. The message gives the [reason](brc.md#how-packtrace-reads-it). Export the recording as CSV, open the vehicle and upload the CSV there.
 - **A recording needs no second file:** two recordings, or a recording and a snapshot, never form a pair. Upload one recording alone, or two snapshots.
 - **This ZIP archive cannot be imported:** the archive is unsafe, damaged, too large or has no recording. See [limits and rejected archives](brc.md#limits-and-rejected-archives).
