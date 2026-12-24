@@ -24,6 +24,9 @@ SET start_pct=excluded.start_pct,end_pct=excluded.end_pct,created=excluded.creat
 func (s *Store) Dashboard(ctx context.Context, v Vehicle, id string, b Bounds) (*battery.Dashboard, error) {
 	const query = `SELECT d.start_pct,d.end_pct FROM dashboards d JOIN reports r ON r.id=d.report
 WHERE r.id=? AND r.vehicle=? AND d.algorithm=? AND d.from_s=? AND d.to_s=?`
+	if checkReportID(id) != nil {
+		return nil, nil // as for an unknown report
+	}
 	var d battery.Dashboard
 	err := s.db.QueryRowContext(ctx, query, id, v.Key, b.Algorithm, b.From, b.To).Scan(&d.Start, &d.End)
 	if errors.Is(err, sql.ErrNoRows) {

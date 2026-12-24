@@ -117,6 +117,29 @@ func TestOnlyTheCanonicalIDFindsAReport(t *testing.T) {
 	}
 }
 
+// These reads have no error for an unknown report.
+func TestOnlyTheCanonicalIDFindsConfirmationsAndReadings(t *testing.T) {
+	ctx, now := t.Context(), time.Now()
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	id, token := seed(t, db, a, now), session(t, db, a)
+	want, reading := Bounds{battery.Algorithm, 0, 900.5}, battery.Dashboard{Start: 90, End: 20}
+	if err := errors.Join(db.Confirm(ctx, token, a, now, id, want),
+		db.SetDashboard(ctx, token, a, now, id, want, reading)); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range otherForms(id) {
+		if got, err := db.Confirmed(ctx, a, other); err != nil || len(got) != 0 {
+			t.Errorf("confirmations of %q: %v %v", other, got, err)
+		}
+		wantDashboard(t, db, a, other, want, nil)
+	}
+	if got, err := db.Confirmed(ctx, a, id); err != nil || !slices.Equal(got, []Bounds{want}) {
+		t.Error("the canonical ID finds no confirmation", got, err)
+	}
+	wantDashboard(t, db, a, id, want, &reading)
+}
+
 func TestReportIDsSurviveARestore(t *testing.T) {
 	sqliteOnly(t)
 	ctx, now := t.Context(), time.Now()
