@@ -1,12 +1,12 @@
 # Proposal: accounts and report ownership
 
-**Status: proposal for [#98](https://github.com/tamcore/packtrace/issues/98). Nothing on this page is implemented.** The current rules are in [Vehicle passwords](passwords.md). The [open decisions](#open-decisions) belong to the maintainer. Where the text needs one of them, it uses the recommended option and names the decision, for example (D3).
+**Status: proposal for [#98](https://github.com/tamcore/packtrace/issues/98). Nothing on this page is implemented.** The current rules are in [Vehicle passwords](passwords.md). The [open decisions](#open-decisions) belong to the maintainer. Where the text needs one of them, it names the decision, for example (D3). The SQL and route examples illustrate D1(a); D1(b) is now recommended for future distribution and would additionally require the account columns, scoped joins and transactional ownership checks described below.
 
 **The case to solve.** A uploads a report and sells the car. B later uploads a report for the same VIN. Each sees only their own report. The VIN describes the car and gives no access.
 
-**The design in short.**
+**The design in short.** Account and report IDs are UUIDv7; existing pre-account data need not be migrated (maintainer decision, 2026-12-24).
 
-- An account has its own vehicles. Each one has a random ID, and `reports.vehicle` holds this ID instead of the digest of the VIN. All present statements for a vehicle already filter by `vehicle`, so they separate two owners of one VIN without a change.
+- An account has its own vehicles. Each one has a random ID, and `reports.vehicle` holds this ID instead of the digest of the VIN. Present vehicle-scoped statements already filter by `vehicle`; D1(b), if approved, adds account-scoped predicates and consistency checks.
 - A VIN or an old vehicle password finds only the digest of the VIN. It can never find a report of an account, in any mode.
 - One server setting, `--access`, selects the old access, both, or accounts only. Its default is the behavior of today.
 - No new dependency. Passwords, codes, limits and sessions use the mechanisms that vehicles already have.
@@ -42,11 +42,11 @@ These are the places where the VIN decides access or finds data:
 
 ## Data model
 
-One migration, `011.sql` and `pg011.sql`. Schema 10 is the newest today. If another change takes 11 first, use the next number. The migration only adds tables. It does not change a row or a column of schema 10. This is the SQLite form:
+One forward-only migration, `011.sql` and `pg011.sql` (or the next available number). In addition to the account tables below, it changes report IDs and every reference to them to UUIDv7. A fresh database is an acceptable starting point; preservation of pre-account data and old report URLs is not required at this stage. Refuse an incompatible nonempty database with a clear operator-facing reset instruction rather than silently deleting it. This is the SQLite form of the new tables:
 
 ```sql
 CREATE TABLE accounts (
-    id TEXT PRIMARY KEY NOT NULL,       -- UUIDv4, never reused
+    id TEXT PRIMARY KEY NOT NULL,       -- UUIDv7, never reused
     login TEXT NOT NULL CHECK (login=lower(login) AND length(login) BETWEEN 3 AND 32),
     role TEXT NOT NULL CHECK (role IN ('admin','user')),
     hash TEXT NOT NULL,                 -- Argon2id, or '' until the first password is set
@@ -84,17 +84,17 @@ PRAGMA user_version=11;
 - **Unchanged:** `result`, `first_export`, `second_export`, `profile` and `engine`. A new owner or a recalculation never writes them.
 - **Copy to PostgreSQL:** `accounts` and `vehicles` go into `copiedTables`, `account_codes` and `account_sessions` into `grantTables`.
 
-### Account IDs and PostgreSQL scale-out
+### Account and report IDs and PostgreSQL scale-out
 
-Packtrace generates an immutable [UUIDv4](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.4) for each account, including the first admin, using Go's `crypto/rand`. Independent writers need no shared sequence. The ID contains no login, VIN or shard number. A primary key collision must never attach a new account to an existing one.
+Packtrace generates immutable [UUIDv7](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.7) IDs in Go for every account (including the first admin) and every new report, including both legacy-VIN and account-mode uploads and batch imports. Use the same RFC 9562 generator, with cryptographically secure randomness and correct version/variant bits, rather than a database sequence or server-version-specific UUID function. Independent writers need no shared allocator. The millisecond creation-time prefix improves B-tree insert locality over UUIDv4 ([RFC 9562 §6.11](https://www.rfc-editor.org/rfc/rfc9562.html#section-6.11)); it is not a guarantee of strict ordering across nodes, clocks or concurrent inserts. It exposes approximate ID generation time, not the capture time, login, VIN or shard. An ID is not a secret or an access grant; a collision must fail or retry without overwriting or attaching to an existing row.
 
-Use canonical lowercase UUID text in SQLite and the native [`uuid` type](https://www.postgresql.org/docs/current/datatype-uuid.html) in PostgreSQL for `accounts.id`, `account_codes.account`, `account_sessions.account` and `vehicles.owner`. Preserve the same value through copy, backup, restore and rebalancing. Vehicle IDs and session tokens keep their existing formats.
+Use canonical lowercase UUID text in SQLite and native [`uuid`](https://www.postgresql.org/docs/current/datatype-uuid.html) in PostgreSQL: `accounts.id`, `account_codes.account`, `account_sessions.account`, `vehicles.owner`, `reports.id`, and `confirmations.report`, `dashboards.report`, `captures.report` plus any future report references. Recreate affected report tables, keys, constraints and indexes on the empty/reset database in dependency order. Keep report IDs stable on edits, recalculation, assignment, copy, backup, restore and rebalancing; validate route IDs before SQL so old/malformed IDs return the same 404 as an unknown report. Vehicle IDs, independent-test IDs, session tokens and setup codes retain their existing formats; do not change the token generator to UUIDv7. Keep explicit created/capture columns and ordering.
 
 Schema 11 runs on one database. The following changes would prepare PostgreSQL for multiple nodes.
 
 - Keep a global account directory for unique logins, session lookup and the last-admin check. A table [partitioned by account ID](https://www.postgresql.org/docs/current/ddl-partitioning.html#DDL-PARTITIONING-DECLARATIVE-LIMITATIONS) cannot enforce `UNIQUE(login)` on its own.
-- Distribute owned data by a hash of the full account UUID. Keep each account's vehicles, reports, tests and preferences together. Resolve the account from the session and include its ID in queries and joins. The database or router maps partitions to nodes. Moving a partition leaves IDs intact.
-- Before distribution, add an account ID column to each table that needs one. Backfill it from the verified owner (D1). Include it in primary and unique keys and in foreign keys between those tables. Check counts and ownership before switching reads. Keep unassigned data separate and admin-only. Treat reassignment between accounts as a move that must preserve the report and revoke the previous owner's access.
+- Distribute owned data by a hash of the full account UUID, not the time prefix or a report ID, so an account’s vehicles, reports, report children, tests and preferences stay together. Resolve the account from the session and include its ID in queries and joins. The database or router maps partitions to nodes. Moving a partition leaves IDs intact; the UUIDv7 report ID still provides insert locality within each shard.
+- Prefer adding the account partition key to owned records and report children at schema 11 (D1 remains a maintainer decision); otherwise add/backfill it from verified ownership before distribution. Partitioned-table unique/primary keys must include the partition key, e.g. `(account_id, id)` for reports and `(account_id, report, …)` for children, with matching foreign keys. A report UUID is designed to be globally unique by generation; resolve access within the account, not by UUID alone. Keep unassigned/legacy data outside the account partitions, with VIN-mode access only where the rollout explicitly allows it and admin-only access otherwise and coordinate reassignment as an atomic move that preserves report IDs and revokes the previous owner’s access.
 - Plan cluster-wide coordination for admin changes and transfers before enabling multiple writers. PostgreSQL table partitioning alone does not distribute data across servers.
 
 ## Accounts and sessions
@@ -276,18 +276,18 @@ The deletion of a report in the browser is new. It has a confirmation page like 
 
 | Step | Action | Way back | Cost of the way back |
 | --- | --- | --- | --- |
-| 1 | `packtrace backup`, or `pg_dump`. Test the restore | – | – |
-| 2 | Install the release with schema 11. Access stays `vin` | Older release and the backup from step 1 | All changes since the backup are lost, because older binaries refuse schema 11 in `migrate` and `upgradePostgres` (D9) |
+| 1 | Announce the incompatible ID change. Stop writers and explicitly provision a fresh database (or reset the old database under operator control); optionally retain a backup of the old instance | Restart the old release with its old database/backup | Existing reports, source files, preferences, credentials and links may be lost; accepted at this stage |
+| 2 | Install the release with schema 11 on the fresh/empty database. Access stays `vin`; all newly saved reports use UUIDv7 | Older release with its own database/backup, or a fresh database | Older binaries refuse schema 11; no in-place downgrade or lossless conversion required (D9) |
 | 3 | Choose [first admin](#first-admin) credentials, start with `--access both`, sign in and replace any default password before opening access | `--access vin` | No data is lost. Reports of accounts are hidden until accounts are active again. They never appear under the VIN |
-| 4 | Assign or delete the old reports. `packtrace stats` shows how many are left | Assign the report to the correct account | An assigned report cannot go back to the VIN, because everyone who knows the VIN could then read it. A deleted one is only in the backup |
+| 4 | Assign or delete any ownerless reports created during the VIN-mode transition. `packtrace stats` shows how many are left | Assign the report to the correct account | An assigned report cannot go back to the VIN; deletion is final without a backup |
 | 5 | `--access accounts` | `--access both` | None |
 | 6 | Later release with schema 12: delete `credentials`, `setup_codes` and `sessions`, and remove the VIN routes (D8) | Older release and a new backup | All changes since that backup are lost |
 
-Steps 1 to 5 delete no vehicle password. Step 6 needs its own decision.
+The reset is an explicit operator action, not an automatic migration or a request to erase any running deployment. Steps 2 to 5 retain vehicle passwords created in the new schema. Step 6 needs its own decision.
 
 ### Reports without an owner
 
-Two kinds exist: reports of old histories, and reports whose account was deleted. An admin sees both in one list and can assign or delete each report or battery test on its own. One old history can contain reports of a previous and of the present owner of the car. So the admin always selects the reports and never moves a whole history unseen.
+Two kinds exist: reports of VIN histories created in the transition (pre-schema-11 histories need not be carried over), and reports whose account was deleted. An admin sees both in one list and can assign or delete each report or battery test on its own. One old history can contain reports of a previous and of the present owner of the car. So the admin always selects the reports and never moves a whole history unseen.
 
 - **No automatic claim.** No VIN, first sign-in, vehicle password or equal file gives an owner. The admin confirms the owner outside the app, as for a setup code today (D4).
 - **Old histories** store only the digest of the VIN. The admin enters the VIN for the assignment, and the server compares the digest. This prevents a wrong selection and gives the last four characters for the new vehicle.
@@ -312,10 +312,10 @@ The confirmation page shows the number of reports and tests. The deletion remove
 
 ### Backup and restore
 
-- `backup` and `restore` compare the new tables through `sameSchema` without more code. Their summary gets the number of accounts and of reports without an owner.
+- `backup` and `restore` must compare the revised schema through `sameSchema` and handle native UUID values consistently with SQLite text. Their summary gets the number of accounts and of reports without an owner.
 - A backup contains logins, password hashes and roles. The advice to encrypt it stays.
 - A restore brings back accounts, roles and passwords that were changed or deleted after the backup. It therefore deletes all rows of `account_sessions` and `account_codes`, so that a deleted user has no open session. The admin must repeat later deletions and changes. After `pg_restore`, the operator deletes these rows with SQL before the start. The runbook must contain the statements.
-- A backup from before schema 11 has no accounts. After its restore, start again with step 3.
+- A backup from before schema 11 is usable with its matching older release only; a lossless conversion to the new ID scheme is out of scope. Restoring a schema 11 backup preserves IDs and references.
 
 ## Access log and privacy
 
@@ -346,23 +346,23 @@ Synthetic data only: `TEST0000000000001`, and `TEST0000000010001` with the same 
 | Checks in one transaction | A password change, a code or a deletion between the slow check and the transaction: no session, no change |
 | Limits | Parallel attempts for one login do not exceed 5, for known and unknown logins with equal answers. More than 1,000 different logins do not grow the counter. A full line for Argon2id answers 503 at once, keeps places for requests with a session, and frees them after errors and cancelled requests. A wrong code causes no Argon2id work. No test uses a proxy |
 | Admin changes | Change the username and password, restart with different or absent overrides and switch modes. Only the new credentials work, the ID stays the same and no extra admin appears. Recovery rejects unknown and non-admin logins |
-| Account IDs | Generate UUIDv4 IDs independently. Verify login reuse gets a fresh ID and copy and restore preserve IDs and references. In a PostgreSQL hash partition test, verify rows for one account route together and different accounts can share a partition without sharing access |
+| Account and report IDs | Generate valid UUIDv7 IDs across concurrent writers; check canonical format, version/variant, timestamp ordering across distinct milliseconds with a controlled increasing clock, collisions never overwrite, login reuse gets a fresh ID, all save/import paths create them, malformed/old IDs give 404, and no token uses UUIDv7. Verify native PG UUID columns, SQLite text, all report child references, stable IDs on edits/transfers and copy/restore. In a PostgreSQL hash partition test, rows for one account route together and accounts sharing a partition remain isolated |
 | Admin | Sees all reports and tests, cannot edit or delete those of others, sees own reports separately. Nobody can remove the last admin. A user gets 404 on each admin route |
 | Old protected history | In `both`, it opens with its password only, and shows no report of an account with the same VIN. Its password neither opens nor blocks reports of an account. In `accounts`, its routes do not exist |
 | Assignment | From an old history, a deleted account and another account, to an account without the VIN, with the VIN, and with the VIN and an equal recording. Both report IDs and the bytes of both files stay. Every row that was not selected, `vehicles.owner` and both remembered profiles are equal before and after, except a profile whose last report left. A wrong VIN or an entry that has moved changes nothing. Sessions of the previous owner and of the VIN end before the write or the first byte |
 | Deleted account | Reports and files stay for admins. A reused login sees nothing |
 | Archives and held uploads | Mixed VINs save nothing. B cannot see a held upload of A, and it ends with the session |
-| Migration, copy, backup | For each old table the same number of rows and the same SHA-256 of all columns before and after. Equal schemas, refusal by an older schema version, complete copy without sessions and codes, restore without old account sessions |
+| Migration, copy, backup | Fresh initialization and empty schema-10 upgrade on both databases; incompatible nonempty upgrade fails before changes with reset guidance. Verify table types, keys, FKs/indexes, older-version refusal, and complete copy/restore of schema-11 reports and their children with unchanged IDs and source/result bytes, without sessions or codes. No lossless pre-schema-11 migration is required |
 | Access log | Unmodified log lines of sign-in, failure, upload and admin actions contain no login, VIN, code or file name |
 
 ## Implementation issues
 
-In this order, one PR each. `--access` comes with issue 12, so a release before it behaves as today. But the first release after issue 1 has schema 11 and the cost of step 2.
+In this order, one PR each. `--access` comes with issue 12, so a release before it retains VIN access, but issue 1 introduces the breaking UUIDv7 report ID schema and the documented reset path.
 
 | # | Content | Needs |
 | --- | --- | --- |
-| 1 | Schema 11 for both databases, copy, backup and restore, migration checks. The schema comparison and the copy must accept `uuid` beside `TEXT` | – |
-| 2 | Store: UUIDv4 account IDs, first admin creation, `bootstrap`, codes, sign-in, sessions, last admin, locks | 1 |
+| 1 | Schema 11 for both databases; UUIDv7 report IDs in every save/import path and report FK, route validation, explicit fresh/reset path, copy, backup and restore; schema comparison/copy must handle native `uuid` beside `TEXT` | – |
+| 2 | Store: UUIDv7 account IDs using the common generator, first admin creation, `bootstrap`, codes, sign-in, sessions, last admin, locks | 1 |
 | 3 | Store: `vehicles`, `Vehicle.Owner`, `inSession` for accounts, isolation tests with one VIN | 2 |
 | 4 | Server: limits for counters and the line for Argon2id, also for the VIN routes | – |
 | 5 | Server: sign-in, sign-out, session with the default password, code page, username and password changes, session gate, access log | 2, 4 |
@@ -380,11 +380,11 @@ In this order, one PR each. `--access` comes with issue 12, so a release before 
 
 ## Open decisions
 
-None of these is decided. "Recommended" is the opinion of this proposal. The recommendations were checked again after the change of #98 on 2026-12-24.
+D9 is decided in principle by the maintainer (a fresh/reset database and loss of pre-account data are acceptable); D1–D8, D10–D11 remain open. "Recommended" is the opinion of this proposal.
 
 | | Question | Options and consequence | Recommended |
 | --- | --- | --- | --- |
-| D1 | Where is the owner stored? | **a)** Only in `vehicles.owner`, which each report refers to. One place, and no change to old tables. A later distribution over several nodes needs a migration that copies the account ID into each table. The source is clear, because each report has exactly one vehicle. **b)** Now also as a column on `reports`, which follows the text of #98 literally, and on the other tables of a vehicle, so that they have a partition key. The later migration is smaller. But each write and assignment must keep several values equal, SQLite does not enforce that here, and up to six old tables change now. **c)** Only as a column on `reports`, `independent_tests` and `profile_preferences`, beside the VIN digest. Every statement then needs a second condition, and one that is forgotten shows data of another owner | a, while there is no plan for several nodes. With such a plan, b |
+| D1 | Where is the owner stored? | **a)** Only in `vehicles.owner`, which each report refers to. One place and no additional owner columns on old tables. A later distribution over several nodes needs a migration that copies the account ID into each table. The source is clear, because each report has exactly one vehicle. **b)** Now also as a column on `reports`, which follows the text of #98 literally, and on the other tables of a vehicle, so that they have a partition key. The account partition key is available from the beginning. Each write and assignment must keep ownership consistent in the same transaction, including report children; test constraints and fail-closed routing on both databases. **c)** Only as a column on `reports`, `independent_tests` and `profile_preferences`, beside the VIN digest. Every statement then needs a second condition, and one that is forgotten shows data of another owner | b, for future horizontal scaling and because the maintainer accepts a fresh database; still for decision |
 | D2 | What can VIN access do in `both`? | **a)** Everything as today. No user loses a function, but new reports without an owner can appear. **b)** Read only. The number of old reports only falls, but owners without an account cannot upload | a, with a short transition |
 | D3 | What happens to the reports of a deleted account? | **a)** They stay for admins until assigned or deleted. Nothing is lost by mistake, but data of a former user stays until somebody acts. **b)** They are deleted with the account. Best for privacy, but final. **c)** The admin selects a or b at each deletion. One more path to test | a, as suggested in #98 |
 | D4 | How does an old report get an owner? | **a)** Only an admin assigns it, one [selected report](#assignment-of-single-reports) at a time or several. Manual work for each history. **b)** Also a signed-in user who knows the vehicle password. Less work, but a previous owner can claim the reports of the present one, and open histories have no password | a |
@@ -392,6 +392,6 @@ None of these is decided. "Recommended" is the opinion of this proposal. The rec
 | D6 | How long does an account session last? | **a)** 30 minutes, as for a vehicle. Safe on shared devices, but many sign-ins. **b)** 12 hours, fixed. An open browser on a shared device stays signed in for that time. **c)** Extended with each request. Comfortable, but page views then write to the database | b |
 | D7 | What can an admin do with reports of other accounts? | **a)** Read them, and assign [single reports](#assignment-of-single-reports) to another account. This corrects a wrong assignment, but the present owner is not asked and loses the report. **b)** Read only. A wrong assignment can then be corrected only after the deletion of the account. **c)** Also edit and delete. Helps with support, but changes data without the owner | a |
 | D8 | When do vehicle passwords end? | **a)** Never. The old code and its tests stay forever. **b)** With schema 12, after at least one release in which the maintainer runs `accounts` and `stats` shows no old history. **c)** Together with schema 11. No transition | b. Then `accounts` also becomes the only mode |
-| D9 | How can the operator go back from schema 11 to an older release? | **a)** Only with the backup. This is the rule today, and changes since then are lost. **b)** Also with documented SQL that drops the four new tables and sets version 10. This keeps old histories without loss, because schema 11 changes no old table. But it deletes all accounts, their reports stay in the database without access, and it weakens the rule of forward-only migrations | a |
+| D9 | How can the operator go back from schema 11 to an older release? | **Decided:** lossless migration or downgrade is not required at this stage. Explicit fresh/reset database, optional old backup for use with its matching release. No silent data deletion, in-place downgrade or rewrite of live data authorized by this design | Fresh database; keep forward-only migrations |
 | D10 | What does the log contain for an account session? | **a)** The account ID, no VIN. This differs from the decision for VIN sessions in #40 and #69, which log the full VIN. An operator then finds a vehicle by the IDs in the path and the database. **b)** Also the full VIN, as in #40. One rule for all sessions, but the database must then store the full VIN of each vehicle permanently. Today it does so only for sessions | a, because #40 and #69 were decided before accounts existed. If the same rule must apply, b |
 | D11 | What can a session with the default password do? The default itself is [decided](#first-admin) | **a)** Only set a new password. It protects the reports and accounts from everyone who only signs in with the default, and the default cannot stay in use. It does not protect against a takeover: the first person who signs in can set the password and is then the admin. Costs the column `bootstrap` and its checks. **b)** Everything that an admin can do. Less code, but the default can stay in use unnoticed, and everyone who reaches the server can then read all reports | a |
