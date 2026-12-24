@@ -72,6 +72,7 @@ type recorder struct {
 	meter     meter   // pack power
 	amps      meter   // pack current
 	peak      float64 // A
+	peakPower float64 // kW
 	lsb       map[Signal]float64
 	refused   bool    // a key reading of an unknown vehicle was invalid
 	heard     float64 // time of the last set of counters, also beside an excluded displayed charge
@@ -249,6 +250,7 @@ func (r *recorder) flush() error {
 	r.cur.stamp = r.moment()
 	r.judge(0)
 	if p, q, ok := r.power(); ok {
+		r.peakPower = max(r.peakPower, math.Abs(p))
 		r.sample(r.group, p, q)
 	}
 	// A held value is no new sample. Joining it would bridge gaps and move zero crossings.
@@ -282,6 +284,7 @@ func (r *recorder) flush() error {
 	r.dropStale(&r.prev)
 	r.prev.bad, r.prev.stamp = r.cur.bad, r.cur.stamp
 	r.prev.lag = r.group - min(r.stamps[ChargedCharge], r.stamps[DischargedCharge])
+	r.prev.energyLag = r.group - min(r.stamps[ChargedEnergy], r.stamps[DischargedEnergy])
 	return nil
 }
 
