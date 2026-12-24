@@ -1,6 +1,6 @@
 # PostgreSQL
 
-Packtrace stores its history in SQLite and needs no configuration for that. Use PostgreSQL if you already run a server with backups and monitoring, or if you do not want a volume for the app. The features, the reports and the rules for access are the same. The tests run with PostgreSQL 15 and 18.
+Packtrace stores its history in SQLite and needs no configuration for that. Use PostgreSQL if you already run a server with backups and monitoring, or if you do not want a volume for the app. The features, the reports and the rules for access are the same. CI tests every change with PostgreSQL 18 and 19.
 
 ## Select PostgreSQL
 
