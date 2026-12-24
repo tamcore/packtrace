@@ -51,8 +51,13 @@ func vehicleWrites(t *testing.T, db *Store, now time.Time) map[string]func(strin
 	p := signedIn(t, db, "keeper")
 	car, sibling := vehicles(t)
 	v := p.add(t, car)
+	report := fill(t, db, p.token, v, 1, trips(t, 0)[0]).report
+	spare, _ := VehicleFor("TEST0000000020001")
+	empty := p.add(t, spare)
 	return map[string]func(string) error{
-		"NameVehicle": func(string) error { return db.NameVehicle(t.Context(), p.token, v, now, familyCar) },
+		"RemoveReport":  func(string) error { return db.RemoveReport(t.Context(), p.token, v, now, report) },
+		"RemoveVehicle": func(string) error { return db.RemoveVehicle(t.Context(), p.token, empty, now) },
+		"NameVehicle":   func(string) error { return db.NameVehicle(t.Context(), p.token, v, now, familyCar) },
 		"AddVehicle": func(string) error {
 			_, err := db.AddVehicle(t.Context(), p.token, p.id, sibling, now)
 			return err

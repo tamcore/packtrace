@@ -45,6 +45,8 @@ func TestEveryStateHasItsOwnPrivateTitle(t *testing.T) {
 		"Edit battery test":          {Suffix: private, Test: test(TestForm, private)},
 		"Delete battery test":        {Suffix: private, Test: test(TestDelete, private)},
 		"Battery over time":          {Suffix: private, Trend: &TrendPage{}},
+		"Delete report":              {Suffix: private, Removal: &Removal{Entry: entry}},
+		"Remove vehicle":             {Suffix: private, Label: private, Removal: &Removal{}},
 	} {
 		for prefix, msg := range map[string]string{"": "", "Error: ": private} {
 			v.Error = msg

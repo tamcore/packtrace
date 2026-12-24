@@ -48,6 +48,9 @@ var account string
 //go:embed admin.html
 var admin string
 
+//go:embed removal.html
+var removal string
+
 //go:embed password.js
 var passwordScript string
 
@@ -146,6 +149,24 @@ type Drop struct {
 // Code is a new one-time code. Login is empty on the page of its account.
 type Code struct{ Login, Text string }
 
+// Removal asks before the deletion of a report or, without an Entry, of a vehicle. Reports and Tests keep a vehicle.
+type Removal struct {
+	Entry          *store.Entry
+	Reports, Tests int
+}
+
+// Left names what keeps the vehicle, or is empty.
+func (r Removal) Left() string {
+	var out []string
+	if r.Reports > 0 {
+		out = append(out, count(r.Reports, "report"))
+	}
+	if r.Tests > 0 {
+		out = append(out, count(r.Tests, "battery test"))
+	}
+	return strings.Join(out, " and ")
+}
+
 type View struct {
 	// Base starts the addresses of a vehicle of an account, whose Label and Name the page shows. All are empty in a
 	// vehicle session.
@@ -172,6 +193,7 @@ type View struct {
 	// Waits marks an upload that still needs a decision.
 	Waits    bool
 	Variants []battery.Variant
+	Removal  *Removal
 	Test     *TestPage
 	Tests    []store.TestEntry
 	Batch    *Batch
@@ -227,7 +249,7 @@ func New() *template.Template {
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password +
-		account + admin + listing + filed + move))
+		account + admin + listing + filed + move + removal))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

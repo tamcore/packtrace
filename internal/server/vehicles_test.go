@@ -1,6 +1,7 @@
 package server
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -36,7 +37,8 @@ func renameCar(name string) request {
 
 // accountWrites has the requests of webWrites that an account can send, and those that only an account has.
 func accountWrites() map[string]request {
-	out := map[string]request{carName: renameCar(familyCar)}
+	out := maps.Clone(removalWrites)
+	out[carName] = renameCar(familyCar)
 	for name, prepare := range webWrites {
 		if !notForAccounts.MatchString(name) {
 			out[name] = prepare
@@ -54,6 +56,7 @@ func accountAnswers() map[string]vehicleAnswer {
 		_, _ string) *http.Request {
 		return visit("/?page=1", c)
 	}}}
+	maps.Copy(out, removalAnswers)
 	for name, a := range vehicleAnswers {
 		if !notForAccounts.MatchString(name) {
 			a.shows = strings.Replace(a.shows, "VIN ···· 0001", "Vehicle 1 · VIN ending 0001", 1)

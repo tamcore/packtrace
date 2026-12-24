@@ -20,6 +20,7 @@ func (a appServer) vehicleRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /vehicles/{vehicle}/tests", a.addTest)
 	m.HandleFunc("POST /vehicles/{vehicle}/profile", a.prefer)
 	m.HandleFunc("POST /vehicles/{vehicle}/name", a.nameVehicle)
+	a.removalRoutes(m)
 }
 
 // subject returns the vehicle of a request, or the status of its refusal. In a vehicle session it is the open vehicle.

@@ -59,6 +59,8 @@ func (v View) vehicleState() string {
 		return "Choose the vehicle profile"
 	case v.Review != nil:
 		return "Check the archive"
+	case v.Removal != nil:
+		return v.Removal.state()
 	case v.Test != nil:
 		return v.Test.state()
 	case v.Trend != nil:
@@ -67,6 +69,13 @@ func (v View) vehicleState() string {
 		return "Import result"
 	}
 	return "Vehicle history"
+}
+
+func (r Removal) state() string {
+	if r.Entry != nil {
+		return "Delete report"
+	}
+	return "Remove vehicle"
 }
 
 func (p TestPage) state() string {
