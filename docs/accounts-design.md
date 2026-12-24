@@ -1,6 +1,6 @@
 # Accounts and report ownership
 
-**Status: approved design for [#98](https://github.com/tamcore/packtrace/issues/98), decided by the maintainer on 2026-12-24. Only numbers 1 to 5 of the [implementation issues](accounts-plan.md#implementation-issues) are implemented: the tables, the report IDs, the checks in backup, restore and copy, the owner in every statement, and the accounts in the store. No page or command uses them, so no account works yet.** The rules that apply today are in [Vehicle passwords](passwords.md). The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
+**Status: approved design for [#98](https://github.com/tamcore/packtrace/issues/98), decided by the maintainer on 2026-12-24. Only numbers 1 to 5, 7 and 8 of the [implementation issues](accounts-plan.md#implementation-issues) are implemented: the tables, the report IDs, the checks in backup, restore and copy, the owner in every statement, the accounts in the store, and the sign-in with its limits and log fields. The server has no setting for them yet, so no account works.** The rules that apply today are in [Vehicle passwords](passwords.md). The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
 
 **The case to solve.** A uploads a report and sells the car. B later uploads a report for the same VIN. Each sees only their own report. The VIN describes the car and gives no access.
 
@@ -203,7 +203,7 @@ The code is also checked before the new password is hashed, as in `claim`, so a 
 
 | Limit | Value | Reason |
 | --- | --- | --- |
-| Form | 4 KiB, and a login of the allowed form | Refuses other input before any work |
+| Form | 4 KiB, and a login of the allowed form | Refuses other input before any work. A login that no account can have gets the same answer as an unknown one, and is not counted |
 | Attempts per login | 5 per minute, one counter for passwords and one for codes, counted before the account is looked up | Known and unknown logins get the same answers. Parallel requests cannot exceed it |
 | Present password under **Account** | 5 per minute and account | A stolen session cannot try passwords |
 | Counted logins | 1,000 at a time in each counter. If it is full, a new login gets 429 until an entry ends, after at most one minute | Changing the login each time cannot fill the memory. It also bounds the number of passwords that can be tried on many logins |
@@ -215,7 +215,7 @@ These limits do not keep the sign-in available: a flood can still delay new sign
 
 ### Sessions
 
-A random token in the same cookie as today, so a browser has either a vehicle session or an account session, and the `binding` of the forms works unchanged. Sign-in always creates a new token.
+A random token in the same cookie as today, so a browser has either a vehicle session or an account session, and the `binding` of the forms works unchanged. Sign-in always creates a new token. The addresses are `GET` and `POST /sign-in` and `POST /sign-out`. After a successful sign-in, the earlier session of this browser ends, also one of a vehicle. The same applies if the browser opens a vehicle. A failed sign-in changes nothing.
 
 | Sign-in | End in `account_sessions.expires` | Cookie |
 | --- | --- | --- |

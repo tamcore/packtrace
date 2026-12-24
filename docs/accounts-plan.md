@@ -1,6 +1,6 @@
 # Accounts: test plan and implementation issues
 
-**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 to 5 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
+**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 to 5, 7 and 8 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
 
 ## Test plan
 
