@@ -41,11 +41,11 @@ Packtrace reads, unpacks, analyzes and saves an upload in memory. To keep the me
 
 **Memory limit:** give the process 384 MiB and set the environment variable `GOMEMLIMIT` to `300MiB`. The [Helm chart](../charts/packtrace/README.md) does both. `GOMEMLIMIT` tells the Go runtime to collect garbage earlier. It is an addition and does not replace the limit for uploads. Keep it at no more than about 80 % of the memory limit, because SQLite uses more memory beside it, and [commands in the same container](operations.md#memory-of-commands-beside-the-server) do, too.
 
-The peak of the process memory was measured in a container with synthetic files of 16 MiB, eight uploads at the same time in several rounds, and held uploads of 32 MiB:
+The peak of the process memory was measured in a container with synthetic files of 16 MiB, six to eight uploads at the same time in several rounds, and held uploads of 32 MiB. The first row also covers archives whose results have almost the [limit of 16 MiB](brc.md#limits-and-rejected-archives), and recordings with very many suspected charge readings:
 
 | Load | `GOMEMLIMIT` | Peak |
 | --- | --- | --- |
-| Also password checks all the time, SQLite | 300 MiB | 314 MiB |
+| Also password checks all the time, SQLite | 300 MiB | 315 MiB |
 | Without password checks, PostgreSQL | 300 MiB | 302 MiB |
 | Also password checks all the time, SQLite | 200 MiB | 230 MiB, but single requests took up to 10 seconds |
 | Also password checks all the time, SQLite | not set | 366 MiB |
