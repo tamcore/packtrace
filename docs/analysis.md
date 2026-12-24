@@ -93,22 +93,22 @@ Above each map, HTML and PDF name the lowest and the highest channel, the averag
 
 In HTML, the summary also names the positions without a reading. The map marks each lowest reading with ▼ and each highest reading with ▲. If all readings are equal, it has no mark. Below the map, **All group readings as a table** and **All sensor readings as a table** list each number with its reading, its deviation and the same marks as words. Screen readers get the table and not the map, so they do not read the values twice. The PDF is unchanged.
 
-The number with a sign in each tile is its deviation from the average, in mV or K (a difference of 1 K equals 1 °C). Packtrace calculates it from the exact average, so it can differ by 1 mV from the difference of the shown numbers. The tile color repeats it in fixed steps, blue below and orange above the average:
+The number with a sign in each tile is its deviation from the average, in mV or °C. Packtrace calculates it from the exact average, so it can differ by 1 mV from the difference of the shown numbers. Readings and temperature differences are both in °C. The words "spread", "above", "below" and "deviation" mark a difference. The tile color repeats it in fixed steps, blue below and orange above the average:
 
 | Shade | Cell groups | Temperature sensors |
 | --- | --- | --- |
-| Neutral | up to 10 mV | up to 1.0 K |
-| Light | 11 to 20 mV | 1.1 to 2.0 K |
-| Medium | 21 to 30 mV | 2.1 to 3.0 K |
-| Dark | 31 mV or more | 3.1 K or more |
+| Neutral | up to 10 mV | up to 1.0 °C |
+| Light | 11 to 20 mV | 1.1 to 2.0 °C |
+| Medium | 21 to 30 mV | 2.1 to 3.0 °C |
+| Dark | 31 mV or more | 3.1 °C or more |
 
-The deviation is rounded to 1 mV or 0.1 K first, so the color always agrees with the number. The step sizes follow from the exports and from readability:
+The deviation is rounded to 1 mV or 0.1 °C first, so the color always agrees with the number. The step sizes follow from the exports and from readability:
 
 - Some exports round cell voltages to 10 mV, others to 1 mV. Temperatures can be rounded to whole degrees. One step equals the coarsest of these, so one rounding step alone never changes a color.
 - A pack with a spread of up to 10 mV, for example 8 mV, is always neutral. A pack with a spread of 80 mV always has at least one dark tile, because one end is at least 40 mV from the average.
 - Three shades on each side stay easy to tell apart. The number shows larger differences.
 
-The steps are not a health threshold. Packtrace has no source for a limit and gives no verdict. Charge level, load, temperature and rounding affect the spread. Compare reports only under [similar conditions](protocol.md). [Battery over time](trend.md#lowest-cell-groups) does this for the lowest groups. If all readings fit a 10 mV or 1 K raster, the report says that finer differences are not resolved.
+The steps are not a health threshold. Packtrace has no source for a limit and gives no verdict. Charge level, load, temperature and rounding affect the spread. Compare reports only under [similar conditions](protocol.md). [Battery over time](trend.md#lowest-cell-groups) does this for the lowest groups. If all readings fit a 10 mV or 1 °C raster, the report says that finer differences are not resolved.
 
 The figures are calculated when a report is shown. Older reports show them without recalculation, and the stored analysis stays unchanged.
 

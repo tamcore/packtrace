@@ -23,7 +23,7 @@ func quality(r Report, p Profile) string {
 func TestQualityStatesCoverage(t *testing.T) {
 	known, r := shipped(t, ByDefault), analyzed(t, defaults(t), sample(t, "snapshot.txt"))
 	has(t, quality(r, known), "[readings] Cell voltages: Readings from 93 of 96 groups. The spread of ",
-		"mV covers only these.", "[readings] Temperatures: Readings from 24 of 24 sensors. The spread is 2.20 K.")
+		"mV covers only these.", "[readings] Temperatures: Readings from 24 of 24 sensors. The spread is 2.20 °C.")
 	for _, p := range []Profile{{Provenance: Legacy}, unidentified(t)} {
 		got := quality(r, p)
 		has(t, got, "Readings from 93 groups. Positions without a reading: 3. The expected number is unknown.",

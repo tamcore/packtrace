@@ -29,14 +29,14 @@ type scale struct {
 
 var (
 	cellScale = scale{Noun: "group", Unit: unitV, decimals: 3, Diff: unitMV, factor: 1000, step: 10}
-	tempScale = scale{Noun: "sensor", Unit: "°C", decimals: 2, Diff: "K", factor: 1, step: 1, precision: 1}
+	tempScale = scale{Noun: "sensor", Unit: unitC, decimals: 2, Diff: unitC, factor: 1, step: 1, precision: 1}
 )
 
 // Extreme names every channel that shares the lowest or highest reading.
 type Extreme struct {
 	Value     float64
 	Channels  []int
-	Deviation float64 // from the average, in mV or K, rounded as shown
+	Deviation float64 // from the average, in mV or °C, rounded as shown
 }
 
 // Tile is one channel as both reports show it. Shade runs from -MaxShade (below the average) to MaxShade.

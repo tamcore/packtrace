@@ -69,7 +69,7 @@ Cell voltages depend on charge, load and temperature. Packtrace compares two sna
 
 - 10 points of displayed charge
 - 10 A of pack current, with the sign of the export
-- 5 K between the averages of the temperature sensors
+- 5 °C between the averages of the temperature sensors
 
 These limits are heuristics. At 10 A, a group with 1 mΩ moves by about 10 mV, which is one step of the [cell map](analysis.md#cell-group-and-temperature-spread). Recordings are not compared, because they poll the groups and the current at different times.
 

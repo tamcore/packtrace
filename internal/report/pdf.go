@@ -137,7 +137,7 @@ func PDF(e store.Entry, sanitized bool) ([]byte, error) {
 	p.grid(end.CellSpread(), title{"Cell groups", c.Count,
 		fmt.Sprintf("%.3f to %.3f V    /    %.0f mV spread", c.Min, c.Max, 1000*c.Span())})
 	p.grid(end.TempSpread(), title{"Temperature sensors", t.Count,
-		fmt.Sprintf("%.2f to %.2f °C    /    %.2f K spread", t.Min, t.Max, t.Span())})
+		fmt.Sprintf("%.2f to %.2f °C    /    %.2f °C spread", t.Min, t.Max, t.Span())})
 	p.quality(e)
 	p.limits(e.Validation())
 	p.number()

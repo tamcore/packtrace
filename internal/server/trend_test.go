@@ -257,5 +257,5 @@ func TestTrendRulesAreDocumented(t *testing.T) {
 	}
 	contains(t, string(raw), fmt.Sprintf("%d newest", trendReports), fmt.Sprintf("%g points", battery.WindowTolerance),
 		fmt.Sprintf("%g points of displayed charge", battery.LowCharge), fmt.Sprintf("%g A", battery.LowCurrent),
-		fmt.Sprintf("%g K", battery.LowTemperature))
+		fmt.Sprintf("%g °C", battery.LowTemperature))
 }

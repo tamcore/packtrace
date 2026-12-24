@@ -231,7 +231,7 @@
 {{template "spread" .CellSpread}}</section>{{end}}
 {{if .Temps.Count}}
 <section class="card"><h2>Temperature sensors <em>{{.Temps.Count}}{{if not .Temps.Open}} of {{len .Temps.Values}}{{end}}</em></h2>
-<p>{{printf "%.2f" .Temps.Min}} – {{printf "%.2f" .Temps.Max}} °C · {{printf "%.2f" .Temps.Span}} K spread</p>
+<p>{{printf "%.2f" .Temps.Min}} – {{printf "%.2f" .Temps.Max}} °C · {{printf "%.2f" .Temps.Span}} °C spread</p>
 {{template "spread" .TempSpread}}</section>
 {{end}}
 <section class="card"><h2>Battery readings</h2>

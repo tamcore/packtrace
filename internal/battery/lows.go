@@ -13,7 +13,7 @@ import (
 const (
 	LowCharge      = 10.0 // percentage points of displayed charge
 	LowCurrent     = 10.0 // A
-	LowTemperature = 5.0  // K between the averages of the sensors
+	LowTemperature = 5.0  // °C between the averages of the sensors
 )
 
 // LowGroup says how often a cell group had the lowest voltage in a set of comparable reports.
