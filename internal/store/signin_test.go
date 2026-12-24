@@ -303,6 +303,70 @@ func TestSignInUsesTheTimeAfterItsWait(t *testing.T) {
 	}
 }
 
+func addEnded(t *testing.T, db *Store, who Account, rows int) {
+	t.Helper()
+	const query = "INSERT INTO account_sessions SELECT md5(random()::text||n),?,1 FROM generate_series(1,?::int) n"
+	put(t, db.db.pool, query, who.ID, rows)
+}
+
+// Each clean-up can find the rows in another order. SQLite has one writer.
+func TestSimultaneousSignInsWithManyEndedSessions(t *testing.T) {
+	dir := t.TempDir()
+	postgresOnly(t, dir)
+	db := openDB(t, dir)
+	accounts, tokens := make([]Account, 8), make([]string, 8)
+	for i := range accounts {
+		accounts[i], _ = account(t, db, otherLogin+string(rune('a'+i)), passB)
+	}
+	for range rounds {
+		tasks := make([]func(), 0, 2*len(accounts))
+		for i, who := range accounts {
+			addEnded(t, db, who, 500)
+			closed := tokens[i]
+			tasks = append(tasks, func() {
+				var err error
+				if tokens[i], err = db.SignIn(t.Context(), who, passB, false, time.Now()); err != nil {
+					t.Error("sign-in:", err)
+				}
+			}, func() {
+				if err := db.SignOut(t.Context(), closed); err != nil {
+					t.Error("sign-out:", err)
+				}
+			})
+		}
+		together(tasks...)
+	}
+	signIn(t, db, accounts[0], passB, false, time.Now())
+	if n := rowCount(t, db, "account_sessions"); n != len(accounts)+1 {
+		t.Error(n, "sessions, want", len(accounts)+1)
+	}
+}
+
+// The clean-up concerns all accounts, but a slow transaction of one account must not stop the sign-in of the others.
+func TestSignInDoesNotWaitForAnotherAccount(t *testing.T) {
+	dir := t.TempDir()
+	postgresOnly(t, dir)
+	db := openDB(t, dir)
+	a, hash := account(t, db, ownLogin, "hash")
+	b, _ := account(t, db, otherLogin, passB)
+	addEnded(t, db, b, 3)
+	err := db.exclusive(t.Context(), b.ID, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(t.Context(), "DELETE FROM account_sessions WHERE account=?", b.ID); err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		_, err := db.SignIn(ctx, a, hash, false, time.Now())
+		return err
+	})
+	if err != nil {
+		t.Error("the sign-in waited:", err)
+	}
+	if n := rowCount(t, db, "account_sessions"); n != 1 {
+		t.Error(n, "sessions, want 1")
+	}
+}
+
 // A read can wait for a connection. SQLite has only one.
 func TestAccountSessionThatEndsBeforeItsLookupIsRefused(t *testing.T) {
 	sqliteOnly(t)
