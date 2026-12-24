@@ -77,6 +77,9 @@ func openStore(dir string) (*store.Store, error) {
 	if errors.Is(err, store.ErrOldData) {
 		return nil, store.ErrOldData
 	}
+	if store.IsBusy(err) {
+		return nil, errors.New("the database is busy, because another process holds its lock. Try again")
+	}
 	if err != nil {
 		return nil, errors.New("cannot open state directory")
 	}

@@ -332,7 +332,8 @@ func (s *Store) Restore(ctx context.Context, path string) (Summary, error) {
 		if err := s.replace(ctx, copied); err != nil {
 			return err
 		}
-		_, err := inspect(ctx, s.db.pool)
+		// After the replacement, an interrupt must not report a failure.
+		_, err := inspect(context.WithoutCancel(ctx), s.db.pool)
 		return err
 	})
 }

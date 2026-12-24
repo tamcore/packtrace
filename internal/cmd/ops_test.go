@@ -16,6 +16,8 @@ import (
 
 const vinA, vinB, gps, provider = "TESTSAMESFX0A7K9W", "TESTSAMESFX0B7K9W", "48.137154", "Example Battery Test"
 
+const fromFlag = "--from"
+
 func seedData(t *testing.T, dir string) (string, string) {
 	t.Helper()
 	raw, err := os.ReadFile("../../testdata/snapshot.txt")
@@ -179,14 +181,10 @@ func TestCommandsNeedAnExistingDatabase(t *testing.T) {
 }
 
 func TestRestoreCreatesADatabase(t *testing.T) {
-	from, to, file := t.TempDir(), filepath.Join(t.TempDir(), "new"), filepath.Join(t.TempDir(), "backup.db")
+	from, to := t.TempDir(), filepath.Join(t.TempDir(), "new")
 	id, _ := seedData(t, from)
-	for _, args := range [][]string{{"backup", "--out", file, dataFlag, from},
-		{"restore", "--from", file, "--yes", dataFlag, to}} {
-		var out bytes.Buffer
-		if code := commands[args[0]](args[1:], &out, &out); code != 0 {
-			t.Fatal(args[0], code, out.String())
-		}
+	if code, out := ran("restore --yes --from", backupOf(t, from), dataFlag, to); code != 0 {
+		t.Fatal(out)
 	}
 	if !inputsKept(t, to, vinA, id) {
 		t.Error("the restored database lacks the report")
@@ -224,13 +222,19 @@ func ran(line string, more ...string) (int, string) {
 	return commands[args[0]](args[1:], &out, &out), out.String()
 }
 
+func backupOf(t *testing.T, dir string) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "saved.db")
+	if code, out := ran("backup --out", file, dataFlag, dir); code != 0 {
+		t.Fatal(out)
+	}
+	return file
+}
+
 func TestRestoreReplacesADatabaseThatCannotBeOpened(t *testing.T) {
 	good := t.TempDir()
 	id, _ := seedData(t, good)
-	backupFile, junk := filepath.Join(t.TempDir(), "backup.db"), filepath.Join(t.TempDir(), "junk.db")
-	if code, out := ran("backup", dataFlag, good, "--out", backupFile); code != 0 {
-		t.Fatal(out)
-	}
+	backupFile, junk := backupOf(t, good), filepath.Join(t.TempDir(), "junk.db")
 	if err := os.WriteFile(junk, []byte("no backup"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -243,10 +247,10 @@ func TestRestoreReplacesADatabaseThatCannotBeOpened(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := content(t, file)
-			if code, out := ran("restore --yes", dataFlag, dir, "--from", junk); code != 1 || content(t, file) != before {
+			if code, out := ran("restore --yes", dataFlag, dir, fromFlag, junk); code != 1 || content(t, file) != before {
 				t.Error("a refused backup changed the database", out)
 			}
-			code, out := ran("restore --yes", dataFlag, dir, "--from", backupFile)
+			code, out := ran("restore --yes", dataFlag, dir, fromFlag, backupFile)
 			if code != 0 || !strings.Contains(out, "Restored and verified") || !inputsKept(t, dir, vinA, id) {
 				t.Fatal(code, out)
 			}
@@ -265,11 +269,8 @@ func TestRestoreReplacesADatabaseThatCannotBeOpened(t *testing.T) {
 func TestRestoreMovesNoReadableDatabase(t *testing.T) {
 	good, old := t.TempDir(), withOldReport(t)
 	seedData(t, good)
-	backupFile := filepath.Join(t.TempDir(), "backup.db")
-	if code, out := ran("backup", dataFlag, good, "--out", backupFile); code != 0 {
-		t.Fatal(out)
-	}
-	if code, out := ran("restore --yes", dataFlag, old, "--from", backupFile); code != 1 ||
+	backupFile := backupOf(t, good)
+	if code, out := ran("restore --yes", dataFlag, old, fromFlag, backupFile); code != 1 ||
 		!strings.Contains(out, store.ErrOldData.Error()) {
 		t.Error(code, out)
 	}
@@ -282,7 +283,7 @@ func TestRestoreMovesNoReadableDatabase(t *testing.T) {
 	if _, err = db.ExecContext(t.Context(), "BEGIN IMMEDIATE"); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := ran("restore --yes", dataFlag, good, "--from", backupFile); code != 1 ||
+	if code, out := ran("restore --yes", dataFlag, good, fromFlag, backupFile); code != 1 ||
 		!strings.Contains(out, "locked") {
 		t.Error(code, out)
 	}
