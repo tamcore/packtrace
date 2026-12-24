@@ -102,6 +102,7 @@ type Report struct {
 	Unmeasured        string      `json:",omitempty"` // why a partial report has no energy figures
 	Misread           []string    `json:",omitempty"` // excluded wrong charge readings of a recording
 	Native            *Native     `json:",omitempty"` // set only for a native .brc recording
+	Over              bool        `json:",omitempty"` // a displayed charge slightly above 100 % counts as 100 %
 }
 
 func (r Report) Warnings() []string {
@@ -111,6 +112,9 @@ func (r Report) Warnings() []string {
 		w = append(w, "Some readings failed range or unit checks and were excluded.")
 	}
 	w = append(append(w, r.Excess...), r.Misread...)
+	if r.Over {
+		w = append(w, overNote)
+	}
 	if p.Conflict {
 		w = append(w, "Charge readings disagree. Check the dashboard before comparing scans.")
 	}
@@ -212,7 +216,7 @@ func analyze(files []string, p *profile) (Report, error) {
 		return Report{}, err
 	}
 	if len(files) == 1 {
-		return Report{Kind: "Snapshot", End: first.point(), Excess: excess(first)}, nil
+		return Report{Kind: "Snapshot", End: first.point(), Excess: excess(first), Over: first.over}, nil
 	}
 	last, err := snapshot(files[1], p)
 	if err != nil {
@@ -223,7 +227,7 @@ func analyze(files []string, p *profile) (Report, error) {
 	if err != nil && p.unknown && !errors.Is(err, errSequence) {
 		r, err = readingsOnly(first, last, err), nil
 	}
-	r.Excess = excess(first, last)
+	r.Excess, r.Over = excess(first, last), first.over || last.over
 	return r, err
 }
 
@@ -237,6 +241,9 @@ func pairAdvice(err error) error {
 	}
 	return err
 }
+
+const overNote = "The export has a displayed charge slightly above 100%. The app calculates this value in steps, and " +
+	"the excess is less than one step. Packtrace uses 100%."
 
 // excess describes the channels of all files that do not fit the declared counts.
 func excess(files ...readings) []string {

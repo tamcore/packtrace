@@ -12,7 +12,7 @@ const landing = "landing"
 
 // profileText matches the two places that name the profile. Both must say that nobody confirmed it.
 var profileText = regexp.MustCompile(`(?s)<h2>Vehicle profile</h2>.*?nobody confirmed it.*?</section>|` +
-	`skoda-enyaq-77@2 with signal mapping skoda-enyaq-en@2\. Detected from the export\. No user confirmed it\.`)
+	`skoda-enyaq-77@3 with signal mapping skoda-enyaq-en@3\. Detected from the export\. No user confirmed it\.`)
 
 // profileList offers every known variant and preselects none.
 var profileList = regexp.MustCompile(`(?s)<select id="profile" name="profile"[^>]*>\s*<option value="">.*?</select>`)

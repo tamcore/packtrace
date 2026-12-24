@@ -20,7 +20,7 @@ func TestShippedRegistry(t *testing.T) {
 		t.Fatalf("%d groups, %d sensors", *p.cells, *p.temps)
 	}
 	v := variants[len(variants)-1]
-	if len(variants) != 2 || len(mappings) != 2 || v.Ref != defaultVariant || v.Years != nil {
+	if len(variants) != 3 || len(mappings) != 3 || v.Ref != defaultVariant || v.Years != nil {
 		t.Fatalf("%+v", variants)
 	}
 	if len(v.Capacities) != 2 {
@@ -84,6 +84,10 @@ func TestValidateMappings(t *testing.T) {
 		"sign: sign on percentage":       func(m *Mapping) { m.Sources[0].Sign = Opposite },
 		"range: empty range":             func(m *Mapping) { m.Sources[0].Max = 0 },
 		"range: range against sign":      func(m *Mapping) { m.Sources[discharge].Max = 10 },
+		"displayed charge with a step":   func(m *Mapping) { m.Sources[0].Over = 0.5 },
+		"step: step of another signal":   func(m *Mapping) { m.Sources[current].Over = 0.5 },
+		"step: negative step":            func(m *Mapping) { m.Sources[0].Over = -0.5 },
+		"step: large step":               func(m *Mapping) { m.Sources[0].Over = 5 },
 		"channel: channels missing":      func(m *Mapping) { m.Sources[cell].Channels = 0 },
 		"channel: channels misplaced":    func(m *Mapping) { m.Sources[0].Channels = 4 },
 	} {

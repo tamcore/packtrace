@@ -1,6 +1,7 @@
 package battery
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"iter"
@@ -35,6 +36,7 @@ type Mapping struct {
 
 // Source maps alternative labels to one signal. Min and Max limit the value in canonical unit and sign.
 // Numbered signals treat each label as a prefix for 1 to Channels, zero-padded to Digits.
+// Over is for a displayed charge that the app calculates in steps. A value above Max by less than Over counts as Max.
 type Source struct {
 	Signal   Signal
 	Labels   []string
@@ -43,6 +45,7 @@ type Source struct {
 	Min, Max float64
 	Channels int
 	Digits   int
+	Over     float64 `json:",omitzero"` // the digests of older entries do not contain it
 }
 
 // Variant describes one vehicle and pack. Nil and empty optional fields mean unknown.
@@ -82,6 +85,7 @@ type rule struct {
 	units    []string
 	flip     bool
 	min, max float64
+	over     float64
 }
 
 // profile is a variant with its mapping, ready to decode readings.
@@ -243,7 +247,8 @@ func (m Mapping) signs() map[Signal]Sign {
 // expand yields every label of a source with its rule.
 func (s Source) expand() iter.Seq2[string, rule] {
 	return func(yield func(string, rule) bool) {
-		r := rule{signal: s.Signal, units: s.Units, flip: s.Sign == Opposite, min: s.Min, max: s.Max}
+		r := rule{signal: s.Signal, units: s.Units, flip: s.Sign == Opposite, min: s.Min, max: s.Max,
+			over: s.Over}
 		for _, label := range s.Labels {
 			if s.Channels == 0 && !yield(label, r) {
 				return
@@ -269,8 +274,6 @@ func (s Source) check() error {
 		return errors.New("no source label")
 	case len(s.Units) == 0:
 		return errors.New("no accepted unit")
-	case !(s.Min < s.Max && s.Min >= q.min && s.Max <= q.max):
-		return errors.New("range is empty or does not fit the canonical unit and sign")
 	case q.numbered != (s.Channels > 0) || s.Channels < 0 || s.Channels > maxChannels || s.Digits < 0 || s.Digits > 3:
 		return errors.New("channel numbering does not fit the signal")
 	}
@@ -279,7 +282,17 @@ func (s Source) check() error {
 			return fmt.Errorf("unit %q does not convert to %s", u, q.unit)
 		}
 	}
-	return s.checkSign(q.signed)
+	return cmp.Or(s.checkRange(q), s.checkSign(q.signed))
+}
+
+func (s Source) checkRange(q quantity) error {
+	if !(s.Min < s.Max && s.Min >= q.min && s.Max <= q.max) {
+		return errors.New("range is empty or does not fit the canonical unit and sign")
+	}
+	if !(s.Over >= 0 && s.Over <= 1) || s.Over > 0 && s.Signal != SoCDisplay {
+		return errors.New("only a displayed charge can have a step above its range, of at most 1 point")
+	}
+	return nil
 }
 
 func (s Source) checkSign(signed bool) error {

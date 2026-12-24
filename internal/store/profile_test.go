@@ -207,3 +207,52 @@ func TestUnknownVehicleSurvivesBackup(t *testing.T) {
 	}
 	wantProfile(t, db, a, id, p)
 }
+
+// everyVersion saves one scan with each shipped version. Only version 3 accepts its displayed charge.
+func everyVersion(t *testing.T, db *Store, v Vehicle) map[string]battery.Report {
+	t.Helper()
+	raw := []string{"[8C.BMS] State of charge Display: 100.03 %\n[8C.BMS] DC Battery voltage: 380 V"}
+	out := map[string]battery.Report{}
+	for _, shipped := range battery.Shipped.Variants {
+		p, err := battery.Shipped.Apply(shipped.Ref, battery.Confirmed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := battery.Shipped.Analyze(raw, p)
+		if err != nil || (r.End.Display == "100.0") != (shipped.Version == 3) {
+			t.Fatal(shipped.Ref, err, r.End.Display)
+		}
+		id, err := db.Save(t.Context(), v, time.Now(), r, p, raw, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[id] = r
+	}
+	return out
+}
+
+func TestEveryVersionSurvivesBackup(t *testing.T) {
+	sqliteOnly(t)
+	ctx := t.Context()
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	want := everyVersion(t, db, a)
+	file := filepath.Join(t.TempDir(), "backup.db")
+	if sum, err := db.Backup(ctx, file); err != nil || sum.Recalculated != len(want) || sum.Changed+sum.Unknown != 0 {
+		t.Fatal(sum, err)
+	}
+	other, _ := live(t)
+	if sum, err := other.Restore(ctx, file); err != nil || sum.Recalculated != len(want) {
+		t.Fatal(sum, err)
+	}
+	for id, r := range want {
+		e, files, err := other.Get(ctx, a, id, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		again, err := battery.Shipped.Analyze(files, e.Profile)
+		if err != nil || !reflect.DeepEqual(e.Report, r) || !reflect.DeepEqual(again, r) {
+			t.Errorf("%s: %v\n%+v\n%+v", e.Profile.Variant, err, e.Report, again)
+		}
+	}
+}

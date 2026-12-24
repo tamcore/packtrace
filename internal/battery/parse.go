@@ -22,6 +22,7 @@ type readings struct {
 	excess map[Signal]bool // channels beyond the declared count, never part of values
 	stamp  time.Time
 	bad    bool
+	over   bool     // a displayed charge was slightly above its maximum
 	lag    float64  // s from the older Ah counter sample to the epoch of a recording
 	apart  []Signal // cell limits of the vehicle that a recording sampled too long before or after the groups
 }
@@ -56,8 +57,24 @@ var degrees = strings.NewReplacer("℃", unitC, "℉", unitF)
 
 func unitName(s string) string { return degrees.Replace(strings.TrimSpace(s)) }
 
-// decode returns a value in canonical unit and sign.
+// decode returns a value in canonical unit and sign. Less than one step above the maximum counts as the maximum.
 func (r rule) decode(raw, name string) (float64, bool) {
+	v, valid := r.convert(raw, name)
+	if r.above(v) {
+		v = r.max
+	}
+	return v, valid && v >= r.min && v <= r.max
+}
+
+func (r rule) above(v float64) bool { return v > r.max && v < r.max+r.over }
+
+// lowers reports a reading that decode changed to the maximum.
+func (r rule) lowers(raw, name string) bool {
+	v, valid := r.convert(raw, name)
+	return valid && r.above(v)
+}
+
+func (r rule) convert(raw, name string) (float64, bool) {
 	v, valid := decimal(raw)
 	name = unitName(name)
 	if !valid || !slices.Contains(r.units, name) {
@@ -67,7 +84,22 @@ func (r rule) decode(raw, name string) (float64, bool) {
 	if r.flip {
 		v = 0 - v // unlike -v, never yields a negative zero
 	}
-	return v, v >= r.min && v <= r.max
+	return v, true
+}
+
+// refusal says why decode rejected a key reading. It names the signal and what is allowed, but not the value.
+func (e entry) refusal() error {
+	low, high := e.rule.min, e.rule.max
+	if e.rule.flip {
+		low, high = 0-high, 0-low
+	}
+	reason := fmt.Sprintf("is not between %.0f and %.0f %s", low, high, quantities[e.rule.signal].unit)
+	if _, numeric := decimal(e.value); !numeric {
+		reason = "has a value that is not a number"
+	} else if !slices.Contains(e.rule.units, unitName(e.unit)) {
+		reason = "needs the unit " + strings.Join(e.rule.units, " or ")
+	}
+	return fmt.Errorf("%w: “%s” %s", errKeyValue, e.name, reason)
 }
 
 func snapshot(src string, p *profile) (readings, error) {
@@ -100,6 +132,7 @@ func snapshot(src string, p *profile) (readings, error) {
 			return s, errors.New("duplicate sensor in snapshot")
 		}
 		s.values[r.signal] = v
+		s.over = s.over || r.lowers(parts[0], parts[1])
 	}
 	if len(s.values) == 0 {
 		return s, errNoReadings

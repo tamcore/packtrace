@@ -87,7 +87,7 @@ func TestOperatorCommands(t *testing.T) {
 	var log bytes.Buffer
 	steps := []step{
 		{"stats", 0, "under 30 days"},
-		{"delete --vin {b} --scope preference", 0, "Dry run: would forget the remembered profile skoda-enyaq-77@2"},
+		{"delete --vin {b} --scope preference", 0, "Dry run: would forget the remembered profile skoda-enyaq-77@3"},
 		{"delete --vin {b} --scope preference --yes", 0, "Forgot"},
 		{"delete --vin {b} --scope preference --yes", 1, "no remembered profile"},
 		{"delete --vin {a}", 0, idA},

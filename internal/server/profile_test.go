@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	defaultProfile = "skoda-enyaq-77@2"
+	defaultProfile = "skoda-enyaq-77@3"
 	otherProfile   = "synthetic-b@1"
 	siblingVIN     = "TEST0000000010001"
 	unconfirmed    = "neither detected from the export nor confirmed"
@@ -69,7 +69,7 @@ func TestImportNeverRemembersProfile(t *testing.T) {
 	path := imported(t, h, c, fixture(t, "rounded.txt"))
 	contains(t, page(t, h, c, "/"), "automatic default", "Remember this profile")
 	for _, p := range []string{path, path + "/latest"} {
-		contains(t, page(t, h, c, p), defaultProfile, "skoda-enyaq-en@2", unconfirmed, "No benchmark")
+		contains(t, page(t, h, c, p), defaultProfile, "skoda-enyaq-en@3", unconfirmed, "No benchmark")
 	}
 	e, _ := entry(t, db, path)
 	if e.Profile.Provenance != battery.ByDefault || e.Profile.Capacity == nil || e.Profile.Capacity.Value != 77 {
