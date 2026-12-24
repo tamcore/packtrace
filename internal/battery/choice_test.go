@@ -165,3 +165,22 @@ func TestReleasedEntriesAreImmutable(t *testing.T) {
 		t.Error("the default variant is not in the registry")
 	}
 }
+
+func TestDescribeClaimsNoMoreThanStored(t *testing.T) {
+	legacy := Profile{Provenance: Legacy}
+	again, err := Shipped.Reusable(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for want, p := range map[string]Profile{
+		"No vehicle profile stored": legacy, "Unknown vehicle": unidentified(t),
+		"Škoda Enyaq, automatic default, not confirmed":      again,
+		"Škoda Enyaq, detected in the export, not confirmed": shipped(t, Detected),
+		"Škoda Enyaq, confirmed by a user":                   shipped(t, Confirmed),
+		"gone@3, selected by a user":                         {Variant: Ref{"gone", 3}, Provenance: ByHand},
+	} {
+		if got := Shipped.Describe(p); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

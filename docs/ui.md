@@ -19,7 +19,7 @@ Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both the
 
 ## Titles and navigation
 
-- The browser title names the state of the page, for example **Vehicle history · Packtrace** or **Recalculated report · Packtrace**. It starts with **Error:** if a request failed. Titles stay in the browser history, so they contain no report name, provider, VIN or address. Short error messages without a page have no title.
+- The browser title names the state of the page, for example **Vehicle history · Packtrace** or **Recalculated preview · Packtrace**. It starts with **Error:** if a request failed. Titles stay in the browser history, so they contain no report name, provider, VIN or address. Short error messages without a page have no title.
 - The first Tab key press on a page shows **Skip to main content**. It moves the keyboard focus past the header.
 - Links in text are underlined. The selected axis of [Battery over time](trend.md) has a border.
 - Buttons, menus and links that stand alone are at least 44 px high. Links inside a sentence are smaller. The header and groups of actions wrap on a narrow screen.
@@ -30,7 +30,28 @@ The charts of [Battery over time](trend.md) are SVG in the page, so they need no
 
 ## Footer
 
-The footer of every page links to the project repository and shows the version of the running application, for example **Packtrace v1.2.3**. A local build shows **Packtrace dev**. The line above a report title names the version that produced the report, which can be older. The link sends no referrer, so report addresses stay private.
+The footer of every page links to the project repository and shows the version of the running application, for example **Packtrace v1.2.3**. A local build shows **Packtrace dev**. The line below a report title names the version that made the analysis, which can be older. The link sends no referrer, so report addresses stay private.
+
+## Saved report and recalculated preview
+
+A report page shows one of two analyses. The line above the title and the heading above the downloads name it.
+
+- **Saved report:** the analysis from the import. The history and [Battery over time](trend.md) use it.
+- **Recalculated preview:** an analysis of the original files by the running version. Nothing stores it. Opening or downloading it changes neither the saved report nor a comparison. **Back to the saved report** returns.
+
+If recalculation is not possible, the saved report gives the reason. The line below the title names the vehicle of the [stored profile](profiles.md#profile-stored-with-a-report), says if a user confirmed it, and names the Packtrace version. **Technical details** has the commit and the interval rules.
+
+**Interval.** The number of an interval can differ between the two analyses. The links between them therefore use the start and end times. If the other analysis cannot show the same interval, the page says **Another interval** and names both.
+
+**Edits.** Each form names its scope:
+
+| Edit | Changes |
+| --- | --- |
+| [Report name](names.md) | The name of the saved report, also from the preview |
+| [Capture date](trend.md#capture-date) | The date of the saved report in Battery over time, also from the preview |
+| Confirmation of an interval, [dashboard readings](analysis.md#conflicting-charge-channels) | Stored for one interval and its rules. Every view and comparison uses them only for the same interval under the same rules. For two snapshots, they apply to every view |
+
+No edit changes the saved analysis.
 
 ## Vehicle history
 

@@ -26,6 +26,13 @@ var origins = map[Provenance]string{
 	ByHand:    "A user selected this profile. Packtrace did not verify it.",
 }
 
+var certainty = map[Provenance]string{
+	ByDefault: "automatic default, not confirmed",
+	Detected:  "detected in the export, not confirmed",
+	Confirmed: "confirmed by a user",
+	ByHand:    "selected by a user",
+}
+
 // ErrUnknownProfile reports a variant or mapping that this build does not contain.
 var ErrUnknownProfile = errors.New("unknown vehicle profile")
 
@@ -119,6 +126,21 @@ func (g Registry) Apply(want Ref, how Provenance) (Profile, error) {
 		return Profile{}, fmt.Errorf("%w %s", ErrUnknownProfile, want)
 	}
 	return Profile{Variant: v.Ref, Mapping: v.Mapping, Capacity: v.reference(), Provenance: how}, nil
+}
+
+// Describe names the vehicle of a stored profile and says how sure that is.
+func (g Registry) Describe(p Profile) string {
+	switch {
+	case p.Provenance == Unidentified:
+		return "Unknown vehicle"
+	case p.Variant == (Ref{}):
+		return "No vehicle profile stored"
+	}
+	name := p.Variant.String()
+	if v, ok := g.Find(name); ok {
+		name = v.Make + " " + v.Model
+	}
+	return name + ", " + certainty[p.Provenance]
 }
 
 // Unidentified returns the profile for an unknown vehicle that a mapping can read.

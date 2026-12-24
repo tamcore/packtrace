@@ -125,7 +125,11 @@ type View struct {
 	Suffix, Error, Binding string
 	Latest, Protected      bool
 	// Fixed marks a report whose profile this build cannot recalculate.
-	Fixed  bool
+	Fixed bool
+	// Vehicle describes the profile. Shown identifies the interval in the link to the other analysis. Notice says
+	// that this analysis shows another interval than the one the user came from.
+	Vehicle, Shown, Notice string
+
 	Next   Choice
 	Review *Review
 	Drop   *Drop

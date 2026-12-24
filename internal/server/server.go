@@ -118,7 +118,7 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 
 const limit = 16 << 20
 
-const expiredMessage = "The original inputs were removed. Recalculation is disabled. The original report remains."
+const expiredMessage = "The original inputs were removed. Recalculation is disabled. The saved report remains."
 
 // loadFailed answers a failed report load and reports whether it did.
 func loadFailed(w http.ResponseWriter, r *http.Request, err error) bool {
@@ -232,12 +232,15 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if e, err = a.prepare(r, v, e, r.URL.Query().Get("interval")); err != nil {
+	e, notice, err := a.follow(r, v, e)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	if !strings.HasSuffix(r.URL.Path, "/pdf") {
-		ui.Render(w, a.page, a.view(r, v, e, latest), 200)
+		page := a.view(r, v, e, latest)
+		page.Notice = notice
+		ui.Render(w, a.page, page, 200)
 		return
 	}
 	sanitized := r.URL.Query().Get("sanitized") == "1"
