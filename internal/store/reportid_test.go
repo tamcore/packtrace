@@ -148,7 +148,7 @@ func TestReportIDsSurviveARestore(t *testing.T) {
 	a, _ := vehicles(t)
 	want := []string{seed(t, db, a, now.Add(-time.Hour)), seed(t, db, a, now)}
 	accountWithReport(t, db.db.pool, "first", a)
-	before := state(t, db.db.pool)
+	before := withoutGrants(state(t, db.db.pool))
 	file := filepath.Join(t.TempDir(), "backup.db")
 	if _, err := db.Backup(ctx, file); err != nil {
 		t.Fatal(err)

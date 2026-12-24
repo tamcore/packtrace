@@ -23,10 +23,10 @@ type copied struct {
 	keys int
 }
 
-// copiedTables is in the order of the references. Sessions and setup codes stay behind on purpose: they give access
+// copiedTables is in the order of the references. Sessions and codes stay behind on purpose: they give access
 // and end with the move.
-var copiedTables = []copied{{"accounts", 1}, {"vehicles", 1}, {"reports", 1}, {"credentials", 1}, {"confirmations", 4},
-	{"dashboards", 4}, {"profile_preferences", 1}, {"independent_tests", 1}, {"captures", 1}}
+var copiedTables = []copied{{"accounts", 1}, {"vehicles", 1}, {reportTable, 1}, {"credentials", 1},
+	{"confirmations", 4}, {"dashboards", 4}, {"profile_preferences", 1}, {"independent_tests", 1}, {"captures", 1}}
 
 // grantTables give access to a vehicle or an account. A row that the target has from before the copy would open the
 // copied history without its password, so the target must not have any.
@@ -113,9 +113,6 @@ func copyAll(ctx context.Context, file string, tx *sql.Tx) ([]CopiedTable, error
 		return nil, err
 	}
 	defer func() { _ = src.Close() }()
-	if err = complete(ctx, src); err != nil {
-		return nil, err
-	}
 	if err = upgradePostgres(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -152,19 +149,6 @@ func grantless(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
-}
-
-// complete finds rows without their report. SQLite does not enforce the references, PostgreSQL does.
-func complete(ctx context.Context, src *sql.DB) error {
-	var table string
-	err := src.QueryRowContext(ctx, `SELECT "table" FROM pragma_foreign_key_check`).Scan(&table)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return fmt.Errorf("table %s has rows without a report", table)
 }
 
 // copy inserts the rows of an empty target, or only compares them with one that has data.

@@ -16,8 +16,9 @@ import (
 )
 
 // Summary describes a verified database copy. Changed counts sampled reports that this build analyzes differently.
-// Unknown counts sampled reports whose profile this build does not contain. Tests counts independent tests.
-type Summary struct{ Version, Reports, Tests, Recalculated, Changed, Unknown int }
+// Unknown counts sampled reports whose profile this build does not contain. Tests counts independent tests, Unowned the
+// reports without an owner.
+type Summary struct{ Version, Reports, Tests, Recalculated, Changed, Unknown, Accounts, Unowned int }
 
 const sample = 3
 
@@ -131,6 +132,9 @@ func inspect(ctx context.Context, db *sql.DB) (Summary, error) {
 	if err := readableTests(ctx, db, &sum); err != nil {
 		return sum, err
 	}
+	if err := consistent(ctx, db, &sum); err != nil {
+		return sum, err
+	}
 	err := recalculate(ctx, db, &sum)
 	return sum, err
 }
@@ -197,7 +201,7 @@ func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
 		if err = rows.Scan(&id, &data, &profile); err != nil {
 			return err
 		}
-		if checkReportID(id) != nil {
+		if checkUUID(id) != nil {
 			return errReportID
 		}
 		if _, err = decodeProfile(profile); err != nil {
@@ -277,6 +281,9 @@ func (s *Store) Restore(ctx context.Context, path string) (Summary, error) {
 		return Summary{}, err
 	}
 	return rehearse(ctx, path, filepath.Dir(live), func(copied string) error {
+		if err := endAccountSessions(ctx, copied); err != nil {
+			return err
+		}
 		if err := s.replace(ctx, copied); err != nil {
 			return err
 		}

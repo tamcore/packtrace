@@ -22,7 +22,7 @@ ON CONFLICT (report,algorithm,from_s,to_s) DO UPDATE SET created=excluded.create
 func (s *Store) Confirmed(ctx context.Context, v Vehicle, id string) ([]Bounds, error) {
 	const query = `SELECT c.algorithm,c.from_s,c.to_s FROM confirmations c JOIN reports r ON r.id=c.report
 WHERE r.id=? AND r.vehicle=?`
-	if checkReportID(id) != nil {
+	if checkUUID(id) != nil {
 		return nil, nil // as for an unknown report
 	}
 	rows, err := s.db.QueryContext(ctx, query, id, v.Key)

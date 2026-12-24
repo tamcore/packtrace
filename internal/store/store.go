@@ -322,7 +322,7 @@ func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
 func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry, []string, error) {
 	const fields = "SELECT " + entryFields
 	const where = " FROM reports WHERE vehicle=? AND id=?"
-	if err := checkReportID(id); err != nil {
+	if err := checkUUID(id); err != nil {
 		return Entry{}, nil, err
 	}
 	if !raw {

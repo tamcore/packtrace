@@ -71,7 +71,7 @@ The [remembered profile](profiles.md#remembered-profile) belongs to the vehicle,
 packtrace backup --data ./data --out ./packtrace-backup.db
 ```
 
-The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a complete schema for its version, a readable ID, result and profile for every report, readable and valid entered battery tests, a rehearsed upgrade on a temporary copy and a recalculation of up to three recent reports from their stored inputs. A report saved by the same build must give the same kind of report again. A report saved by another version can give a different result because the analysis changed. The command counts it and does not fail. A recalculation uses the profile stored with the report. A sampled report whose profile this release does not contain is counted as `profile unknown to this version` and does not fail either. A failed verification deletes the file.
+The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a complete schema for its version, a readable ID, result and profile for every report, readable and valid entered battery tests, complete references and equal owners between the tables, a rehearsed upgrade on a temporary copy and a recalculation of up to three recent reports from their stored inputs. A report saved by the same build must give the same kind of report again. A report saved by another version can give a different result because the analysis changed. The command counts it and does not fail. A recalculation uses the profile stored with the report. A sampled report whose profile this release does not contain is counted as `profile unknown to this version` and does not fail either. A failed verification deletes the file.
 
 The backup contains original inputs, stored and remembered profiles, entered battery tests and capture dates, password hashes, active sessions and the full VIN of each session. Encrypt it and restrict access. An [upload that waits for a decision](import.md#review-page) exists only in memory and is not part of a backup. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
 
@@ -86,13 +86,13 @@ Stop the server before you use `--yes`. The command never works on the live data
 
 1. It copies the backup into a private temporary directory `restore-*` inside the data directory.
 2. It checks the integrity of the copy and compares all tables, indexes and triggers with the schema of its version. A file with missing or additional parts is refused.
-3. It checks the ID and decodes the stored result and profile of every report, recalculates up to three recent reports and checks every entered battery test.
+3. It checks the ID and decodes the stored result and profile of every report, recalculates up to three recent reports and checks every entered battery test. It also refuses a row whose report is missing, or whose owner is not the one of its report or vehicle. Another tool can cause this in a file.
 4. It upgrades the copy to the current schema and repeats the checks.
 5. Only then it replaces the live database with that copy and checks it again.
 
 A refused backup leaves passwords, sessions, reports and original inputs of the live database unchanged. The verify-only run does steps 1 to 4. The data volume needs free space for one more copy of the backup. The temporary directory is removed at the end. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
 
-Restore does not accept a backup with a newer schema, or one from before schema 11 with reports or entries. For these, use the release that made the backup, see [Start with a new database](#start-with-a-new-database). The restore brings back the passwords and sessions that were valid at backup time.
+Restore does not accept a backup with a newer schema, or one from before schema 11 with reports or entries. For these, use the release that made the backup, see [Start with a new database](#start-with-a-new-database). The restore brings back the passwords and sessions that were valid at backup time. [Account](accounts-design.md) sessions and codes are the exception: the restore removes them, because the account can be changed or deleted since then. No version creates accounts yet.
 
 ## WAL limitations
 

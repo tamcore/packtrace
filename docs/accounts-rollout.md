@@ -1,6 +1,6 @@
 # Accounts: rollout and operation
 
-**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only number 1 of the implementation issues is implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
+**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 and 2 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
 
 ## First admin with Helm
 
@@ -86,6 +86,6 @@ The confirmation page shows the number of reports and tests. One transaction und
 - `backup` and `restore` compare the tables through `sameSchema`, as today. Their summary gets the number of accounts and of reports without an owner.
 - A backup contains logins, password hashes and roles. The advice to encrypt it stays.
 - A restore brings back accounts, roles and passwords that were changed or deleted after the backup. It therefore deletes all rows of `account_sessions` and `account_codes`. Otherwise a deleted user could have an open session, a remembered one for up to 30 days. The admin must repeat later deletions and changes.
-- After `pg_restore`, the operator deletes the same rows before the start: `DELETE FROM account_sessions; DELETE FROM account_codes;`.
+- After `pg_restore`, the operator deletes the same rows in the restored schema before the start, with the [documented command](postgresql.md#backup-and-restore).
 - A backup from before schema 11 works only with its older release. A restore of a schema 11 backup keeps all IDs and owners.
 

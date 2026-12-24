@@ -77,12 +77,27 @@ The Helm chart allows one replica only. If you run several yourself, the proxy m
 
 ### Backup and restore
 
+Set `schema` to the schema of this installation. Without `search_path` in the connection string it is `public`.
+
 ```sh
-pg_dump --format=custom --file=packtrace.dump "$(cat url)"
-pg_restore --clean --if-exists --single-transaction --dbname="$(cat url)" packtrace.dump
+schema=public
+pg_dump --format=custom --schema="$schema" --file=packtrace.dump "$(cat url)"
 ```
 
-These commands show the connection string in the process list. On a shared host use a [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html). `pg_dump` does not know `default_query_exec_mode` and `search_path`. Use `--schema` for a schema. Stop the server before a restore. A dump contains the original inputs with coordinates, all reports, password hashes and active sessions with the full VIN. Encrypt it and restrict access. A restore brings back the passwords and sessions from the time of the dump. Test your restore: the checks of `packtrace backup` do not apply to a dump.
+Stop the server before a restore. `pg_restore` does not create the schema, so create it first in a new database.
+
+```sh
+schema=public
+pg_restore --clean --if-exists --single-transaction --strict-names --schema="$schema" \
+  --dbname="$(cat url)" packtrace.dump &&
+psql --set=ON_ERROR_STOP=1 --single-transaction --dbname="$(cat url)" \
+  --command="DELETE FROM \"$schema\".account_sessions" \
+  --command="DELETE FROM \"$schema\".account_codes"
+```
+
+**Start Packtrace only if the last command succeeded.** It deletes the sessions and codes of [accounts](accounts-design.md), because an account can be changed or deleted after the dump. `packtrace restore` does this for SQLite. No version creates accounts yet.
+
+These commands show the connection string in the process list. On a shared host use a [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html). The PostgreSQL tools do not accept `default_query_exec_mode` and `search_path` in the connection string. A dump contains the original inputs with coordinates, all reports, password hashes and active sessions with the full VIN. Encrypt it and restrict access. A restore brings back the passwords and sessions from the time of the dump. Test your restore: the checks of `packtrace backup` do not apply to a dump.
 
 ### What deletion means
 
@@ -116,14 +131,14 @@ credentials          1       1       0        0              9a0f…
 
 - **The source stays unchanged.** The command opens it read-only. It works on a temporary copy in a directory `restore-*` beside the database, checks it like a [restore](operations.md#restore), and upgrades only this copy. The volume needs free space for it. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
 - **Everything is compared.** The command reads each row back and compares every column with the source.
-- **Sessions and setup codes stay behind.** Passwords are copied. Issue new setup codes after the move.
+- **Sessions and codes stay behind**, also those of accounts. Passwords are copied. Issue new setup codes after the move.
 - **An interruption leaves nothing.** The copy is one transaction. Run the same command again.
 - **A complete copy can be repeated.** The command then compares all rows, reports `already has the same data` and changes nothing.
 - **A target that somebody has opened is a conflict.** A session or a setup code in the target would open the copied history without its password. The command refuses such a target, also if all other data is the same. So a repetition works only until the first user opens a vehicle in PostgreSQL.
 - **Other data is a conflict.** If the target has any other row, a changed row or only a part of the rows, the command refuses it and changes nothing. It never merges, because it cannot know which side is right, and because it would bring back deleted reports. Use an empty database or schema.
 - **A source in use is refused** if the server writes to it during the copy. The command cannot detect a write after its end, so stop the server first.
 - **A source from before schema 11 is refused** if it has reports or entries, see [Start with a new database](operations.md#start-with-a-new-database). The same applies to such a target.
-- If another tool has left a confirmation or a reading without its report, the command names the table and stops.
+- If another tool has left a row without its report, or with another owner than its report or vehicle, the command names the table and stops. A backup and a restore do the same.
 
 | Exit code | Meaning |
 | --- | --- |
