@@ -23,9 +23,21 @@ The string follows the rules of libpq, as a URL or as `key=value` pairs. Use a d
 
 ## Encryption
 
+The `scratch` image has no system CA bundle. For `verify-full` or `verify-ca`, mount the CA certificate or bundle read-only and set `sslrootcert` to its path inside the container. This also applies to publicly issued certificates. Outside the container, Packtrace can use the host's system roots.
+
+For Docker, add these options before the image name. Use the connection string above in `url`. Both files must be readable by UID 65532.
+
+```sh
+--mount type=bind,src="$PWD/url",dst=/etc/packtrace/url,readonly \
+--mount type=bind,src="$PWD/ca.crt",dst=/etc/packtrace/ca.crt,readonly \
+-e PACKTRACE_DATABASE_URL_FILE=/etc/packtrace/url
+```
+
+With [Helm](../charts/packtrace/README.md#postgresql), put `ca.crt` in the same Secret as the connection string and use `sslrootcert=/etc/packtrace/postgresql/ca.crt`. Keep `verify-full` enabled so the client checks the server name as well as the certificate chain.
+
 | `sslmode` | Behavior |
 | --- | --- |
-| `verify-full` | Encrypted. The certificate must be trusted and must belong to the host. Use this over a network. `sslrootcert` names your own root certificate. Without it the system roots apply. |
+| `verify-full` | Encrypted. The certificate must be trusted and must belong to the host. Use this over a network. |
 | `verify-ca` | Encrypted. The certificate must be trusted, but can belong to another host. |
 | `require` | Encrypted, but nobody checks the certificate. An attacker in the network path can read everything. |
 | `disable` | Not encrypted. The original inputs, password hashes and VINs cross the network in readable form. Use this only on the same host or in a network that you trust. |

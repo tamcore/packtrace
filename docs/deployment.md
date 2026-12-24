@@ -10,6 +10,8 @@ There are two health endpoints. `/healthz` only shows that the process responds,
 
 The server writes JSON logs to stdout: one `request` line per request with method, path, status, bytes, duration, protocol, request content length and the client IP from the connection. The headers `X-Forwarded-For`, `X-Real-IP`, `Host`, `User-Agent` and `Referer` are logged raw when present and omitted when empty; browsers usually send no `Referer` because the app sets `Referrer-Policy: no-referrer`. Queries, bodies, cookies, file names and tokens are never logged. Requests that open a vehicle or run within its session add the full `vin`. A session that a [dropped recording](brc.md#drop-a-recording) or archive opens is logged like every other session. From an import, Packtrace writes no other data to the log: the VIN of the file is not logged for the drop itself, for the page that asks for the password, for a wrong password there, or for a rejected or mixed upload, and names from an archive are not logged. The path and the headers named above are logged as the client sends them, so Packtrace does not control their content. Report paths contain the report ID, which opens nothing without a session. Health probes are not logged. Client IPs, user agents and VINs are personal data, so treat logs as personal data.
 
+The `scratch` image contains the static Packtrace binary and license notices. For SQLite, mount a writable data volume. For [PostgreSQL certificate verification](postgresql.md#encryption), mount the database CA certificate or bundle read-only.
+
 To build a local Linux image on amd64 or arm64 with Docker BuildKit, run from the project root.
 
 ```sh
@@ -23,7 +25,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 
 Behind a TLS proxy, append `serve --listen :8080 --data /data --secure-cookies` to `docker run`. To issue a setup code, run `docker run --rm -v packtrace-data:/data packtrace:local setup-code --data /data --vin <VIN>`.
 
-Use a volume writable by UID/GID 65532. The Dockerfile only packages a prebuilt binary. For a local bind mount, set ownership on a dedicated empty directory first.
+Use a volume writable by UID/GID 65532. For a local bind mount, set ownership on a dedicated empty directory first.
 
 ## Kubernetes
 
