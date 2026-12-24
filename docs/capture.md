@@ -47,7 +47,7 @@ UTF-8 TXT snapshots use lines such as `[8C.BMS] DC Battery voltage: 366.5 V`. CS
 
 | Channel | Unit | Expected behavior |
 | --- | --- | --- |
-| `[8C.BMS] State of charge Display` | % | Dashboard charge, 0 to 100 |
+| `[8C.BMS] State of charge Display` | % | Dashboard charge, 0 to 100. [Slightly more](analysis.md#displayed-charge-above-100-) counts as 100 |
 | `[8C.BMS] Total accumulated discharge (kWh)` | kWh | Nonpositive, becomes more negative |
 | `[8C.BMS] Total accumulated charge (kWh)` | kWh | Nonnegative, increases with regeneration or charging |
 

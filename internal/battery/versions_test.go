@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	enyaqOne, enyaqTwo   = Ref{enyaq, 1}, Ref{enyaq, 2}
-	labelsOne, labelsTwo = Ref{"skoda-enyaq-en", 1}, Ref{"skoda-enyaq-en", 2}
+	enyaqOne, enyaqTwo, enyaqThree    = Ref{enyaq, 1}, Ref{enyaq, 2}, Ref{enyaq, 3}
+	labelsOne, labelsTwo, labelsThree = Ref{enyaqEnglish, 1}, Ref{enyaqEnglish, 2}, Ref{enyaqEnglish, 3}
 )
 
 const (
@@ -167,11 +167,11 @@ func TestOnlyNewestVersionMatches(t *testing.T) {
 		"scan": sample(t, "snapshot.txt"), "recording": sample(t, "drive.csv"), "with Ah": enyaqRide(hundred),
 	} {
 		m := matched(t, Shipped, src)
-		if len(m.Fits) != 1 || m.Fits[0].Ref != enyaqTwo || !slices.Equal(m.Mappings, []Ref{labelsTwo}) {
+		if len(m.Fits) != 1 || m.Fits[0].Ref != enyaqThree || !slices.Equal(m.Mappings, []Ref{labelsThree}) {
 			t.Errorf("%s: %+v %v", name, m.Fits, m.Mappings)
 		}
 	}
-	if g := Shipped.Current(); len(g.Variants) != 1 || len(g.Mappings) != 1 || len(Shipped.Variants) != 2 {
+	if g := Shipped.Current(); len(g.Variants) != 1 || len(g.Mappings) != 1 || len(Shipped.Variants) != 3 {
 		t.Errorf("%+v", g)
 	}
 }
@@ -191,8 +191,8 @@ func TestCurrentKeepsMappingInUse(t *testing.T) {
 }
 
 func TestNewestVersion(t *testing.T) {
-	for in, want := range map[Ref]Ref{enyaqOne: enyaqTwo, enyaqTwo: enyaqTwo,
-		{enyaqOne.ID, 3}: {enyaqOne.ID, 3}, {packA, 1}: {packA, 1}} {
+	for in, want := range map[Ref]Ref{enyaqOne: enyaqThree, enyaqTwo: enyaqThree, enyaqThree: enyaqThree,
+		{enyaqOne.ID, 4}: {enyaqOne.ID, 4}, {packA, 1}: {packA, 1}} {
 		if got := Shipped.Newest(in); got != want {
 			t.Errorf("%s: %s", in, got)
 		}

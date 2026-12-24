@@ -5,7 +5,7 @@ Packtrace keeps a small registry as Go data in `internal/battery/profiles.go`. I
 - A **signal mapping** says how to read one export layout: source labels, accepted units, sign and plausible range for each signal. Several vehicles can share it.
 - A **vehicle variant** says what the vehicle is: make, model, model years, pack, expected cell groups and temperature sensors, and capacity references. It points to one mapping.
 
-An import uses the [remembered profile](#remembered-profile), the variant that the export identifies, or the default variant `skoda-enyaq-77@2`. If the result is not clear, Packtrace asks. See [Choose the vehicle profile at import](import.md).
+An import uses the [remembered profile](#remembered-profile), the variant that the export identifies, or the default variant `skoda-enyaq-77@3`. If the result is not clear, Packtrace asks. See [Choose the vehicle profile at import](import.md).
 
 ## Canonical readings
 
@@ -31,7 +31,8 @@ Each value of a TXT, CSV or `.brc` file becomes a canonical reading before Packt
 - **Sign** is `Same` or `Opposite` for each signal, never for a whole platform. `Unverified` is possible only for `SecondCurrent`. If the sign of another signal is unknown, leave the signal out. The declared sign serves normalization and the cross-check. It does not verify the [direction of the current](#verified-current-direction).
 - **SoC definition:** choose the signal by what the channel means, not by its label. If the meaning is unknown, leave the channel out.
 - **Missing signals** stay missing. Every signal is optional, and a signal without an entry or without a reading has no value. It never becomes zero.
-- **Range** limits apply in the canonical unit and sign. A reading outside the range is excluded and flagged. An invalid charge or energy counter reading rejects a recording. For an unknown vehicle it [removes the energy figures](analysis.md#partial-reports) instead.
+- **Range** limits apply in the canonical unit and sign. A reading outside the range is excluded and flagged. An invalid charge or energy counter reading rejects a recording, and the message names the signal and what it needs. For an unknown vehicle it [removes the energy figures](analysis.md#partial-reports) instead.
+- **Step above the range** (`Over`): only for a displayed charge that the app calculates in steps. A value above the maximum by less than this step counts as the maximum, and the report says so. It needs evidence for the exact channel. See [the rule](analysis.md#displayed-charge-above-100-).
 - **Aliases** are alternative labels for the same signal, for example in another app language. An export that contains two of them for one signal is rejected.
 
 ## Vehicle variants
@@ -54,11 +55,12 @@ The only shipped vehicle is the Škoda Enyaq with a 77 kWh pack, 96 cell groups 
 | Variant | Mapping | Content |
 | --- | --- | --- |
 | `skoda-enyaq-77@1` | `skoda-enyaq-en@1` | The first released rules. For saved reports only |
-| `skoda-enyaq-77@2` | `skoda-enyaq-en@2` | Adds both Ah counters and the sign of `DC Battery Current #2`. The vehicle and all other signals are the same. For all new imports |
+| `skoda-enyaq-77@2` | `skoda-enyaq-en@2` | Adds both Ah counters and the sign of `DC Battery Current #2`. The vehicle and all other signals are the same. For saved reports only |
+| `skoda-enyaq-77@3` | `skoda-enyaq-en@3` | Accepts a displayed charge that is [slightly above 100 %](analysis.md#displayed-charge-above-100-). Everything else is the same. For all new imports |
 
 Real exports of this vehicle confirm the labels, the units, the counting directions of the kWh and Ah counters and the [direction of both currents](#verified-current-direction): a snapshot, one external DC charge and one discharge while parked with active heating. They stay outside the repository. Regeneration during a drive is not confirmed. The [cross-check](analysis.md#integrated-cross-check) is still withheld if a recording contradicts the declared sign.
 
-An export without Ah counters gives the same figures with both versions. Only the text about the second current differs.
+An export without Ah counters gives the same figures with versions 1 and 2. Only the text about the second current differs. An export without a displayed charge above 100 % gives the same report with versions 2 and 3, except for the version number.
 
 ## Profile stored with a report
 
@@ -114,7 +116,7 @@ For a figure relative to a new pack, two more rules apply. `Capacity` must be pr
 
 Different provenance does not split a series, because the same rules read the values. Show it for each report. A report that is left out needs a visible reason, for example "other vehicle variant". An ID with another version counts as different, even if the change looks small.
 
-This also applies to `skoda-enyaq-77@1` and `skoda-enyaq-77@2`: they are **not comparable** and form two series. These two versions read all signals of a trend in the same way, but the rule cannot know this from the version number. An exception for each harmless change would need a manual decision, and a wrong decision would mix two meanings in one series without a warning. To continue a series after an update, import the original files of the older reports again.
+This also applies to `skoda-enyaq-77@1`, `@2` and `@3`: they are **not comparable** and form separate series. After the update to `@3`, new imports therefore start a new series. These versions read all signals of a trend in the same way, but the rule cannot know this from the version number. An exception for each harmless change would need a manual decision, and a wrong decision would mix two meanings in one series without a warning. To continue a series after an update, import the original files of the older reports again.
 
 ### Before any percentage
 
@@ -168,7 +170,7 @@ Reports say "charging" or "discharging" only if the direction is verified for th
 | Mapping | Verified channels |
 | --- | --- |
 | `skoda-enyaq-en@1` | `DC Battery Current`, declared `Same` |
-| `skoda-enyaq-en@2` | `DC Battery Current`, declared `Same`, and `DC Battery Current #2`, declared `Opposite` |
+| `skoda-enyaq-en@2` and `skoda-enyaq-en@3` | `DC Battery Current`, declared `Same`, and `DC Battery Current #2`, declared `Opposite` |
 
 The evidence is one external DC charge and one discharge while parked with active heating, both from a real Škoda Enyaq. `DC Battery Current` was negative during the charge and positive during the discharge, in agreement with the kWh and Ah counters. `DC Battery Current #2` had the opposite sign in both. During the charge, the integrated current and the Ah counter agreed within about one percent.
 

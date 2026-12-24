@@ -98,7 +98,7 @@ func recording(src string, p *profile) (Report, error) {
 	}
 	report, err := summarize(rec.runs, rec.gauges())
 	report.Excess, report.Misread = excess(rec.cur), rec.misreads.lines()
-	report.Native = rec.native
+	report.Native, report.Over = rec.native, rec.cur.over
 	if err != nil && p.unknown {
 		report.Unmeasured, err = sentence(err), nil
 	}
@@ -170,7 +170,7 @@ func (r *recorder) ingest(e entry, parse func(string) (float64, error)) error {
 	if !valid {
 		isKey := slices.Contains(keySignals[:], key)
 		if isKey && !r.cur.unknown {
-			return errKeyValue
+			return e.refusal()
 		}
 		r.refused = r.refused || isKey
 		r.cur.bad = true
@@ -182,6 +182,7 @@ func (r *recorder) ingest(e entry, parse func(string) (float64, error)) error {
 	r.names[key] = e.name
 	r.note(key, resolution(e.value)*units[unitName(e.unit)].scale)
 	r.store(key, when, v)
+	r.cur.over = r.cur.over || e.rule.lowers(e.value, e.unit)
 	return nil
 }
 

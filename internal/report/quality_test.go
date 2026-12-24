@@ -156,3 +156,16 @@ func lowestLine(page []box) float64 {
 	}
 	return lowest
 }
+
+func TestChargeSlightlyAboveFullIsStatedOnce(t *testing.T) {
+	src := strings.Replace(fixtures(t, "constant.csv")[0], "Display;100.0;", "Display;100.03;", 1)
+	p, err := battery.Shipped.Apply(battery.Shipped.Default, battery.Confirmed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for format, text := range formats(t, profiled(t, p, src)) {
+		if n := strings.Count(text, squeeze("slightly above 100%")); n != 1 || !strings.Contains(text, "72.00") {
+			t.Errorf("%s states the higher charge %d times", format, n)
+		}
+	}
+}

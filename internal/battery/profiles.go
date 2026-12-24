@@ -23,7 +23,7 @@ const (
 )
 
 // defaultVariant applies to imports of vehicles without a remembered profile.
-var defaultVariant = Ref{enyaq, 2}
+var defaultVariant = Ref{enyaq, 3}
 
 // legacyVariant holds the only rules that existed before reports recorded a profile. Never change it.
 var legacyVariant = Ref{enyaq, 1}
@@ -34,18 +34,31 @@ const enyaqSheet = "Škoda Auto, Technical specifications ENYAQ iV, 28 March 202
 	"battery capacity brutto (netto) 82 (77) kWh. " +
 	"https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf"
 
-var enyaqLabels, enyaqLabelsAh = Ref{"skoda-enyaq-en", 1}, Ref{"skoda-enyaq-en", 2}
+const enyaqEnglish = "skoda-enyaq-en"
 
-// Version 2 adds the Ah counters and the sign of the second current.
+var enyaqLabels, enyaqLabelsAh, enyaqLabelsStep = Ref{enyaqEnglish, 1}, Ref{enyaqEnglish, 2}, Ref{enyaqEnglish, 3}
+
+// displayStep is one step of the displayed charge in percentage points, rounded down. See docs/analysis.md.
+const displayStep = 0.4
+
+// Version 2 adds the Ah counters and the sign of the second current. Version 3 adds the step of the displayed charge.
 var mappings = []Mapping{
 	{Ref: enyaqLabels, Sources: enyaqSources(Unverified)},
-	{Ref: enyaqLabelsAh, Sources: append(enyaqSources(Opposite),
-		Source{Signal: ChargedCharge, Labels: []string{ampsIn}, Units: []string{unitAh}, Sign: Same, Max: 1e7},
-		Source{Signal: DischargedCharge, Labels: []string{ampsOut}, Units: []string{unitAh}, Sign: Same, Min: -1e7})},
+	{Ref: enyaqLabelsAh, Sources: enyaqSourcesAh(0)},
+	{Ref: enyaqLabelsStep, Sources: enyaqSourcesAh(displayStep)},
 }
 
 // directions rests on recordings of an external charge and of a discharge while parked, not of a drive.
-var directions = map[Ref][]Signal{enyaqLabels: {PackCurrent}, enyaqLabelsAh: {PackCurrent, SecondCurrent}}
+var directions = map[Ref][]Signal{enyaqLabels: {PackCurrent}, enyaqLabelsAh: {PackCurrent, SecondCurrent},
+	enyaqLabelsStep: {PackCurrent, SecondCurrent}}
+
+func enyaqSourcesAh(step float64) []Source {
+	out := append(enyaqSources(Opposite),
+		Source{Signal: ChargedCharge, Labels: []string{ampsIn}, Units: []string{unitAh}, Sign: Same, Max: 1e7},
+		Source{Signal: DischargedCharge, Labels: []string{ampsOut}, Units: []string{unitAh}, Sign: Same, Min: -1e7})
+	out[0].Over = step // SoCDisplay
+	return out
+}
 
 // enyaqSources has higher channel limits than the pack, so that a larger pack causes a warning.
 func enyaqSources(second Sign) []Source {
@@ -71,7 +84,7 @@ func enyaqSources(second Sign) []Source {
 	}
 }
 
-var variants = []Variant{enyaq77(1, enyaqLabels), enyaq77(2, enyaqLabelsAh)}
+var variants = []Variant{enyaq77(1, enyaqLabels), enyaq77(2, enyaqLabelsAh), enyaq77(3, enyaqLabelsStep)}
 
 func enyaq77(version int, mapping Ref) Variant {
 	return Variant{Ref: Ref{enyaq, version}, Make: "Škoda", Model: "Enyaq", Pack: "77 kWh", Mapping: mapping,

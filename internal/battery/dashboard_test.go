@@ -81,7 +81,7 @@ func TestDashboardBesideDisplayedChannel(t *testing.T) {
 
 func TestDashboardRejectsInvalid(t *testing.T) {
 	r := conflictPair(t)
-	for _, d := range []Dashboard{{-1, 10}, {100, 101}, {math.NaN(), 10}, {50, math.Inf(1)}} {
+	for _, d := range []Dashboard{{-1, 10}, {100, 101}, {100.03, 10}, {math.NaN(), 10}, {50, math.Inf(1)}} {
 		if _, err := r.WithDashboard(d, Profile{Provenance: Legacy}); err == nil {
 			t.Errorf("accepted %+v", d)
 		}

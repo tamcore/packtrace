@@ -1,16 +1,21 @@
 package server
 
 import (
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
+	"github.com/tamcore/packtrace/internal/brctest"
 	"github.com/tamcore/packtrace/internal/store"
 )
 
-const chargeFile = "charge.csv"
+const (
+	chargeFile = "charge.csv"
+	aboveFull  = "slightly above 100%"
+)
 
 var firstVersion = battery.Ref{ID: "skoda-enyaq-77", Version: 1}
 
@@ -101,5 +106,73 @@ func TestSavedOldVersionRecalculates(t *testing.T) {
 	}
 	if e, raw := entry(t, db, path); e.Profile.Variant != firstVersion || !slices.Equal(raw, []string{src}) {
 		t.Errorf("%+v", e.Profile)
+	}
+}
+
+// overFull is a recording that starts a few hundredths above a displayed charge of 100 %.
+func overFull(t *testing.T) string {
+	t.Helper()
+	const label = "State of charge Display;"
+	return strings.Replace(fixture(t, "constant.csv"), label+"100.0;", label+"100.03;", 1)
+}
+
+func wantOverFull(t *testing.T, h http.Handler, db *store.Store, c *http.Cookie, path, src string) {
+	t.Helper()
+	for _, p := range []string{path, path + "/latest"} {
+		body := page(t, h, c, p)
+		contains(t, body, "100.0 → 10.0%", "72.00 kWh", defaultProfile)
+		if strings.Count(body, aboveFull) != 1 {
+			t.Error(p, "must state the higher charge once")
+		}
+	}
+	e, raw := entry(t, db, path)
+	if e.Profile.Variant.String() != defaultProfile || !slices.Equal(raw, []string{src}) {
+		t.Errorf("%+v, or the original bytes changed", e.Profile)
+	}
+}
+
+// The older versions refuse such a charge. A remembered or selected older version must not bring this limit back.
+func TestChargeAboveFullUsesNewestVersion(t *testing.T) {
+	rec, v := brctest.FromLong(overFull(t), recorded), battery.Ref{ID: firstVersion.ID, Version: 2}
+	rec.VIN = testVIN
+	otherCar := rec
+	otherCar.Model = "Another car"
+	for form, src := range map[string]string{"brc": rec.WithLocation().BRC(), "long": rec.Long(), "wide": rec.Wide(";")} {
+		for _, old := range []battery.Ref{{}, firstVersion, v} {
+			t.Run(form+" "+old.String(), func(t *testing.T) {
+				h, db := app(t)
+				c := login(t, h, testVIN)
+				if a, _ := store.VehicleFor(testVIN); old != (battery.Ref{}) {
+					if err := db.Remember(t.Context(), c.Value, a, time.Now(), old); err != nil {
+						t.Fatal(err)
+					}
+				}
+				wantOverFull(t, h, db, c, imported(t, h, c, src), src)
+			})
+		}
+		t.Run(form+" selected", func(t *testing.T) {
+			h, db := app(t)
+			c := login(t, h, testVIN)
+			path := check(t, h, uploadAs(t, c, v.String(), src), 303).Header().Get("Location")
+			wantOverFull(t, h, db, c, path, src)
+		})
+	}
+	for _, chosen := range []string{defaultProfile, v.String()} {
+		h, db := app(t)
+		c := login(t, h, testVIN)
+		id := asked(t, h, c, zipped(otherCar.BRC()))
+		path := check(t, h, answer(c, id, saveAction, chosen), 303).Header().Get("Location")
+		wantOverFull(t, h, db, c, reportPath(path), otherCar.BRC())
+	}
+}
+
+func TestRefusedChargeIsNamed(t *testing.T) {
+	h, db := app(t)
+	c := login(t, h, testVIN)
+	src := strings.Replace(overFull(t), "100.03", "100.45", 1)
+	body := check(t, h, upload(t, c, src), 422).Body.String()
+	contains(t, body, "“[8C.BMS] State of charge Display” is not between 0 and 100 %")
+	if strings.Contains(body, "100.45") || len(reports(t, db, testVIN)) != 0 {
+		t.Error("the page quotes the value, or a refused import left a report")
 	}
 }

@@ -138,6 +138,15 @@ An interval of a recording gets the status **unresolved** when the last values o
 
 **Change in `segments/4`.** Up to `segments/3`, such an interval was excluded, and a recording without another usable interval was rejected. Interval boundaries and all other figures are the same. A saved report keeps its result, algorithm version, confirmations and dashboard readings. **Recalculate** shows the new status. Confirmations and readings belong to one algorithm version. If you need them in the recalculated view of an older recording, enter them there again.
 
+## Displayed charge above 100 %
+
+After a full charge, the displayed charge in an export can be a few hundredths above 100 %. Car Scanner calculates it from a coarser raw value, in steps of about 0.4 percentage points. Such a reading is not wrong, so Packtrace uses it as 100 % and does not discard it. A warning in the report then says that the export has a slightly higher value. The [quality summary](#quality-summary) does not repeat it, because the reading limits no figure and is not excluded. The original file stays unchanged.
+
+- **Limit:** a value above 100 % by less than 0.4 points, so less than one step. A higher value, a negative value and a value that is not a number are invalid as before. A recording is then refused. In a snapshot the reading is left out, with a warning.
+- **Where:** the rule belongs to the [signal mapping](profiles.md#shipped-versions) `skoda-enyaq-en@3`. It is the same for CSV, `.brc` and TXT snapshots, also for an unknown vehicle. It rests on one export of one vehicle and does not apply to other mappings. The BMS charge and the normalized charge have no such rule.
+- **Dashboard readings** that you enter must be 0 to 100 %, as before. They come from the scale of the dashboard, not from a calculated value.
+- **Saved reports** keep their mapping version, so a recalculation gives the same result as before. To use the new rule, import the original file again.
+
 ## Single wrong charge readings
 
 Car Scanner sometimes writes one wrongly decoded block, for example a displayed charge of 5 % in a charge from 40 % to 47 %. The BMS charge of the same block is then wrong too, so the two channels do not reveal it. Packtrace excludes a displayed or BMS charge reading of a recording only if the profile has a net capacity C and all of these are true:
