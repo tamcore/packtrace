@@ -36,16 +36,20 @@ func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 // AccessLog logs the path without its query.
 func AccessLog(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+		if isProbe(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		attrs := &[]slog.Attr{}
-		r = r.WithContext(context.WithValue(r.Context(), logAttrsKey{}, attrs))
+		attrs, t := &[]slog.Attr{}, &trace{}
+		ctx := context.WithValue(r.Context(), logAttrsKey{}, attrs)
+		r = r.WithContext(context.WithValue(ctx, traceKey{}, t))
 		rec := &recorder{ResponseWriter: w}
 		start := time.Now()
 		next.ServeHTTP(rec, r)
-		all := make([]slog.Attr, 0, 13+len(*attrs))
+		if rec.status >= http.StatusInternalServerError {
+			logFailure(log, r, rec.status, t)
+		}
+		all := make([]slog.Attr, 0, 14+len(*attrs))
 		all = append(all,
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
@@ -55,6 +59,9 @@ func AccessLog(log *slog.Logger, next http.Handler) http.Handler {
 			slog.String("proto", r.Proto),
 			slog.Int64("content_length", r.ContentLength),
 		)
+		if t.id != "" {
+			all = append(all, slog.String("session", t.id))
+		}
 		all = appendClient(all, r)
 		log.LogAttrs(r.Context(), slog.LevelInfo, "request", append(all, *attrs...)...)
 	})

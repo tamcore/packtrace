@@ -45,7 +45,7 @@ func enroll(t *testing.T, h http.Handler, vin, code, pw string, status int) *htt
 	if status != 303 {
 		return nil
 	}
-	return w.Result().Cookies()[0]
+	return given(w)[0]
 }
 
 func openWith(t *testing.T, h http.Handler, vin, pw string, status int) *http.Cookie {
@@ -54,7 +54,7 @@ func openWith(t *testing.T, h http.Handler, vin, pw string, status int) *http.Co
 	if status != 303 {
 		return nil
 	}
-	return w.Result().Cookies()[0]
+	return given(w)[0]
 }
 
 const (
@@ -136,14 +136,14 @@ func TestChangePassword(t *testing.T) {
 	check(t, h, post("/password", change, owner), 400)
 	change.Set(fieldNew, next)
 	change.Set("repeat", next)
-	owner = check(t, h, post("/password", change, owner), 303).Result().Cookies()[0]
+	owner = given(check(t, h, post("/password", change, owner), 303))[0]
 	check(t, h, visit("/", owner), 200)
 	if strings.Contains(check(t, h, visit("/", other), 200).Body.String(), "Saved reports") {
 		t.Fatal("prior session survived password change")
 	}
 	openWith(t, h, testVIN, password, 401)
 	remove := url.Values{fieldCurrent: {next}, fieldAction: {"remove"}}
-	owner = check(t, h, post("/password", remove, owner), 303).Result().Cookies()[0]
+	owner = given(check(t, h, post("/password", remove, owner), 303))[0]
 	check(t, h, visit("/", owner), 200)
 	openWith(t, h, testVIN, "", 303)
 }

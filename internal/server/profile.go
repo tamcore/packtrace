@@ -68,7 +68,7 @@ func (a appServer) prefer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request", 400)
 		return
 	}
-	if writeFailed(w, err, "Could not save the profile preference") {
+	if writeFailed(w, r, storePreference, err, "Could not save the profile preference") {
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)

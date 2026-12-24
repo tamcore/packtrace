@@ -32,7 +32,9 @@ func scans(t *testing.T, days ...string) []battery.Sample {
 func trendPage(t *testing.T, p TrendPage) string {
 	t.Helper()
 	w := httptest.NewRecorder()
-	Render(w, New(), View{Suffix: "0001", Trend: &p}, 200)
+	if err := Render(w, New(), View{Suffix: "0001", Trend: &p}, 200); err != nil {
+		t.Fatal(err)
+	}
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}

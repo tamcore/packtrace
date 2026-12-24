@@ -69,7 +69,7 @@ func (a appServer) routes() http.Handler {
 	a.trendRoutes(m)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	m.HandleFunc("GET /readyz", a.ready)
-	handler := a.gated(http.NewCrossOriginProtection().Handler(m))
+	handler := a.traced(a.gated(http.NewCrossOriginProtection().Handler(m)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
@@ -83,7 +83,7 @@ func (a appServer) routes() http.Handler {
 func (a appServer) home(w http.ResponseWriter, r *http.Request) {
 	v, ok := a.vehicle(r)
 	if !ok {
-		a.intro(w, "", 200)
+		a.intro(w, r, "", 200)
 		return
 	}
 	a.history(w, r, v, "", 200)
@@ -92,27 +92,27 @@ func (a appServer) home(w http.ResponseWriter, r *http.Request) {
 func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehicle, msg string, status int) {
 	list, err := a.db.List(r.Context(), v)
 	if err != nil {
-		http.Error(w, "History unavailable", 500)
+		fail(w, r, storeReports, "History unavailable", err)
 		return
 	}
 	hash, err := a.db.Credential(r.Context(), v)
 	if err != nil {
-		http.Error(w, "History unavailable", 500)
+		fail(w, r, storeCredential, "History unavailable", err)
 		return
 	}
 	next, err := a.choice(r.Context(), v)
 	if err != nil {
-		http.Error(w, "History unavailable", 500)
+		fail(w, r, storePreference, "History unavailable", err)
 		return
 	}
 	tests, err := a.db.Tests(r.Context(), v)
 	if err != nil {
-		http.Error(w, "History unavailable", 500)
+		fail(w, r, storeTests, "History unavailable", err)
 		return
 	}
 	slices.Reverse(tests)
 	_, waits := a.waiting.get(binding(r))
-	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list, Error: msg,
+	a.render(w, r, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list, Error: msg,
 		Protected: hash != "", Next: next, Waits: waits, Variants: a.profiles.Current().Variants,
 		Tests: tests, Batch: a.notices.of(r)}, status)
 }
@@ -131,7 +131,7 @@ func loadFailed(w http.ResponseWriter, r *http.Request, err error) bool {
 	case errors.Is(err, store.ErrExpired):
 		http.Error(w, expiredMessage, http.StatusGone)
 	default:
-		http.Error(w, "Could not open report", 500)
+		fail(w, r, storeReport, "Could not open report", err)
 	}
 	return true
 }
@@ -164,7 +164,7 @@ func readFiles(r *http.Request) ([]string, error) {
 func (a appServer) uploaded(w http.ResponseWriter, r *http.Request) (store.Vehicle, bool) {
 	v, ok := a.vehicle(r)
 	if !ok {
-		a.intro(w, "Open the vehicle again, then repeat the upload. Nothing was saved.", http.StatusUnauthorized)
+		a.intro(w, r, "Open the vehicle again, then repeat the upload. Nothing was saved.", http.StatusUnauthorized)
 		return v, false
 	}
 	msg, status := parseUpload(w, r)
@@ -241,13 +241,13 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasSuffix(r.URL.Path, "/pdf") {
 		page := a.view(r, v, e, latest)
 		page.Notice = notice
-		ui.Render(w, a.page, page, 200)
+		a.render(w, r, page, 200)
 		return
 	}
 	sanitized := r.URL.Query().Get("sanitized") == "1"
 	data, err := report.PDF(e, sanitized)
 	if err != nil {
-		http.Error(w, "Could not generate PDF", 500)
+		fail(w, r, pdfWrite, "Could not generate PDF", err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/pdf")

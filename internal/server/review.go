@@ -76,6 +76,7 @@ func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	key := binding(r)
 	end, err := a.sessionEnd(r)
 	if err == nil && !a.waiting.hold(key, p, end) {
+		note(r.Context(), overloadHeld, nil)
 		a.history(w, r, v, tooManyWait, http.StatusServiceUnavailable)
 		return
 	}
@@ -124,15 +125,15 @@ func (a appServer) question(w http.ResponseWriter, r *http.Request, v store.Vehi
 	status int) {
 	next, err := a.choice(r.Context(), v)
 	if err != nil {
-		http.Error(w, "Could not read the remembered profile", 500)
+		fail(w, r, storePreference, "Could not read the remembered profile", err)
 		return
 	}
 	q, err := a.inquiry(p)
 	if err != nil {
-		http.Error(w, "Could not read the upload", 500)
+		fail(w, r, parseMatches, "Could not read the upload", err)
 		return
 	}
-	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: msg, Next: next, Review: q}, status)
+	a.render(w, r, ui.View{Suffix: v.Suffix, Binding: binding(r), Error: msg, Next: next, Review: q}, status)
 }
 
 // decide saves or cancels the upload that waits in this session.

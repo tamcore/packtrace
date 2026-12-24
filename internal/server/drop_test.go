@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -48,9 +49,14 @@ func dropped(t *testing.T, src string, cookies ...*http.Cookie) *http.Request {
 	return r
 }
 
+// given returns the cookies of an answer without the ID for the log, which every new client gets.
+func given(w *httptest.ResponseRecorder) []*http.Cookie {
+	return slices.DeleteFunc(w.Result().Cookies(), func(c *http.Cookie) bool { return c.Name == traceCookie })
+}
+
 func cookieOf(t *testing.T, w *httptest.ResponseRecorder, name string) *http.Cookie {
 	t.Helper()
-	for _, c := range w.Result().Cookies() {
+	for _, c := range given(w) {
 		if c.Name == name && c.MaxAge > 0 {
 			return c
 		}
@@ -192,7 +198,7 @@ func TestDropOnProtectedVehicle(t *testing.T) {
 	contains(t, page(t, h, session, "/"), old, path)
 	check(t, h, claim(c, id, secret(password)), http.StatusGone)
 	again := check(t, h, dropped(t, src, owner), http.StatusSeeOther)
-	if reportPath(again.Header().Get("Location")) != path || len(again.Result().Cookies()) != 0 {
+	if reportPath(again.Header().Get("Location")) != path || len(given(again)) != 0 {
 		t.Fatal("a valid session needs no password and stays the same")
 	}
 	if len(reports(t, db, testVIN)) != 2 {
@@ -225,7 +231,7 @@ func TestDropForAnotherOpenVehicle(t *testing.T) {
 		w := check(t, h, req, http.StatusConflict)
 		contains(t, w.Body.String(), "belongs to another vehicle", "Nothing was saved")
 		noCanary(t, "conflict", w.Body.String())
-		if len(w.Result().Cookies()) != 0 {
+		if len(given(w)) != 0 {
 			t.Error("the session changed")
 		}
 	}
@@ -307,7 +313,7 @@ func TestFailedDropLeavesNothing(t *testing.T) {
 		w := check(t, h, dropped(t, c.src), c.status)
 		contains(t, w.Body.String(), c.want)
 		noCanary(t, name, w.Body.String())
-		if len(w.Result().Cookies()) != 0 {
+		if len(given(w)) != 0 {
 			t.Error(name, "opened a vehicle")
 		}
 	}
@@ -354,8 +360,8 @@ func TestParkedDropIsCleared(t *testing.T) {
 			check(t, h, dropped(t, nativeFor(t, siblingVIN).BRC(), c), http.StatusSeeOther)
 		},
 		"password change": func(*http.Cookie, string) {
-			owner = check(t, h, post("/password", url.Values{fieldCurrent: {password}, fieldNew: {password},
-				fieldRepeat: {password}}, owner), http.StatusSeeOther).Result().Cookies()[0]
+			owner = given(check(t, h, post("/password", url.Values{fieldCurrent: {password}, fieldNew: {password},
+				fieldRepeat: {password}}, owner), http.StatusSeeOther))[0]
 		},
 		"setup code": func(*http.Cookie, string) {
 			owner = enroll(t, h, testVIN, setupCode(t, db, testVIN), password, http.StatusSeeOther)

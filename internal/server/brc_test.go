@@ -142,7 +142,7 @@ func TestShiftedRecordingIsNeverSaved(t *testing.T) {
 					w := check(t, h, req, http.StatusUnprocessableEntity)
 					contains(t, w.Body.String(), "as CSV")
 					noCanary(t, "error", w.Body.String())
-					if len(w.Result().Cookies()) != 0 {
+					if len(given(w)) != 0 {
 						t.Errorf("%q, request %d changed the session", prefix, i)
 					}
 				}
@@ -166,7 +166,7 @@ func TestUnsupportedVersionAsksForCSV(t *testing.T) {
 			contains(t, w.Body.String(), "Packtrace supports only format version 2",
 				"Export the recording as CSV in Car Scanner, open the vehicle and upload the CSV there")
 			noCanary(t, name, w.Body.String())
-			if len(w.Result().Cookies()) != 0 {
+			if len(given(w)) != 0 {
 				t.Error(name, "changed the session")
 			}
 		}
@@ -178,7 +178,7 @@ func TestConflictingVINStoresNothing(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, siblingVIN)
 	for i, req := range everyUpload(t, c, native(t).BRC()) {
-		if w := check(t, h, req, http.StatusConflict); len(w.Result().Cookies()) != 0 {
+		if w := check(t, h, req, http.StatusConflict); len(given(w)) != 0 {
 			t.Error("the session changed", i)
 		}
 	}

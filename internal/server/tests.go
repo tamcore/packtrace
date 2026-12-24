@@ -24,7 +24,7 @@ func (a appServer) testRoutes(m *http.ServeMux) {
 }
 
 func (a appServer) testPage(w http.ResponseWriter, r *http.Request, v store.Vehicle, p ui.TestPage, status int) {
-	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Test: &p}, status)
+	a.render(w, r, ui.View{Suffix: v.Suffix, Binding: binding(r), Test: &p}, status)
 }
 
 func (a appServer) newTest(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +44,7 @@ func (a appServer) showTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := a.db.Test(r.Context(), v, r.PathValue("id"))
-	if testFailed(w, r, err) {
+	if testFailed(w, r, storeTest, err) {
 		return
 	}
 	p := ui.TestPage{TestEntry: e, Mode: ui.TestShow}
@@ -55,7 +55,7 @@ func (a appServer) showTest(w http.ResponseWriter, r *http.Request) {
 		p.Mode = ui.TestDelete
 	default:
 		reports, err := a.db.List(r.Context(), v)
-		if testFailed(w, r, err) {
+		if testFailed(w, r, storeReports, err) {
 			return
 		}
 		p.Compared, p.Reasons = compare(e.IndependentTest, reports)
@@ -101,7 +101,7 @@ func (a appServer) addTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := a.db.AddTest(r.Context(), session(r), v, now, t)
-	if testFailed(w, r, err) {
+	if testFailed(w, r, storeTestWrite, err) {
 		return
 	}
 	http.Redirect(w, r, "/tests/"+id, http.StatusSeeOther)
@@ -116,14 +116,14 @@ func (a appServer) updateTest(w http.ResponseWriter, r *http.Request) {
 	t, problems := parseTest(r.PostForm, now)
 	if len(problems) > 0 {
 		// The page of an entry that does not belong to the vehicle must stay "not found".
-		if _, missing := a.db.Test(r.Context(), v, id); testFailed(w, r, missing) {
+		if _, missing := a.db.Test(r.Context(), v, id); testFailed(w, r, storeTest, missing) {
 			return
 		}
 		p := ui.TestPage{Mode: ui.TestForm, Form: r.PostForm, ID: id, Revision: revision, Problems: problems}
 		a.testPage(w, r, v, p, 422)
 		return
 	}
-	if testFailed(w, r, a.db.UpdateTest(r.Context(), session(r), v, now, id, revision, t)) {
+	if testFailed(w, r, storeTestWrite, a.db.UpdateTest(r.Context(), session(r), v, now, id, revision, t)) {
 		return
 	}
 	http.Redirect(w, r, "/tests/"+id, http.StatusSeeOther)
@@ -135,7 +135,7 @@ func (a appServer) deleteTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := a.db.RemoveTest(r.Context(), session(r), v, time.Now(), r.PathValue("id"), postedRevision(r))
-	if testFailed(w, r, err) {
+	if testFailed(w, r, storeTestWrite, err) {
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -160,7 +160,7 @@ func postedRevision(r *http.Request) int {
 }
 
 // testFailed answers a failed access to an entry and reports whether it did.
-func testFailed(w http.ResponseWriter, r *http.Request, err error) bool {
+func testFailed(w http.ResponseWriter, r *http.Request, op cause, err error) bool {
 	switch {
 	case err == nil:
 		return false
@@ -171,7 +171,7 @@ func testFailed(w http.ResponseWriter, r *http.Request, err error) bool {
 	case errors.Is(err, store.ErrStale):
 		http.Error(w, "The entry changed. Open it again and repeat your change.", http.StatusConflict)
 	default:
-		http.Error(w, "Could not open or save the entry", 500)
+		fail(w, r, op, "Could not open or save the entry", err)
 	}
 	return true
 }

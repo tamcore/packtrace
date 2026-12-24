@@ -150,7 +150,7 @@ func TestDropRechecksAuthorization(t *testing.T) {
 		return original(hash, pw)
 	}
 	w := check(t, h, claim(c, id, secret(password)), 401)
-	for _, c := range w.Result().Cookies() {
+	for _, c := range given(w) {
 		if c.Name == cookieName {
 			t.Error("opened a session")
 		}

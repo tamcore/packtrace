@@ -29,7 +29,7 @@ func neverSaved(t *testing.T, want string, files map[string]string) {
 			w := check(t, h, req, http.StatusUnprocessableEntity)
 			contains(t, w.Body.String(), want, "Nothing was saved")
 			noCanary(t, name, w.Body.String())
-			if len(w.Result().Cookies()) != 0 {
+			if len(given(w)) != 0 {
 				t.Errorf("%s, request %d changed the session", name, i)
 			}
 		}

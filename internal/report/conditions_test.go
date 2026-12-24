@@ -64,7 +64,9 @@ func TestCellLimitsAreComparedInSnapshotsOnly(t *testing.T) {
 			low = "3.700 V, equal to the value calculated from the groups"
 		}
 		w := httptest.NewRecorder()
-		ui.Render(w, ui.New(), ui.View{Suffix: "0001", Entry: &e}, 200)
+		if err := ui.Render(w, ui.New(), ui.View{Suffix: "0001", Entry: &e}, 200); err != nil {
+			t.Fatal(err)
+		}
 		page := html.UnescapeString(w.Body.String())
 		for label, want := range map[string]string{"Highest cell voltage": high, "Lowest cell voltage": low} {
 			if !strings.Contains(page, "<dt>"+label+"</dt><dd>"+want+" <span>") {
@@ -134,7 +136,9 @@ func TestCurrentDirectionInHTMLAndPDF(t *testing.T) {
 		{"opposite, negative", "12 A, discharging", currentEntry(t, battery.Opposite, "-12", true)},
 	} {
 		w := httptest.NewRecorder()
-		ui.Render(w, ui.New(), ui.View{Suffix: "0001", Entry: &c.e}, 200)
+		if err := ui.Render(w, ui.New(), ui.View{Suffix: "0001", Entry: &c.e}, 200); err != nil {
+			t.Fatal(err)
+		}
 		if !strings.Contains(html.UnescapeString(w.Body.String()), "<dt>Pack current</dt><dd>"+c.want+" <span>") {
 			t.Errorf("%s: HTML lacks %q", c.name, c.want)
 		}
@@ -153,7 +157,9 @@ func TestConditionsMatchInHTMLAndPDF(t *testing.T) {
 		"recording": entry(analyze(t, "constant.csv")), "unknown": unknownEntry(t),
 	} {
 		w := httptest.NewRecorder()
-		ui.Render(w, ui.New(), ui.View{Suffix: "0001", Entry: &e}, 200)
+		if err := ui.Render(w, ui.New(), ui.View{Suffix: "0001", Entry: &e}, 200); err != nil {
+			t.Fatal(err)
+		}
 		page, full, clean := html.UnescapeString(w.Body.String()), bodyText(t, e, false), bodyText(t, e, true)
 		c, public := e.Conditions(false), e.Conditions(true).Rows
 		if len(c.Rows)+len(c.Notes) == 0 {

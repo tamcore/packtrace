@@ -34,7 +34,7 @@ func (a appServer) trend(w http.ResponseWriter, r *http.Request) {
 	}
 	tests, failed := a.db.Tests(r.Context(), v)
 	if err = errors.Join(err, failed); err != nil {
-		http.Error(w, "History unavailable", 500)
+		fail(w, r, storeTrend, "History unavailable", err)
 		return
 	}
 	t := ui.NewTrend(battery.Trend(samples), r.URL.Query().Get("axis") == "odometer")
@@ -48,7 +48,7 @@ func (a appServer) trend(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	ui.Render(w, a.page, ui.View{Suffix: v.Suffix, Binding: binding(r), Trend: &t}, 200)
+	a.render(w, r, ui.View{Suffix: v.Suffix, Binding: binding(r), Trend: &t}, 200)
 }
 
 // sampled returns the figures that the report page shows first, with the confirmations and dashboard readings of the
@@ -101,7 +101,7 @@ func (a appServer) correct(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	err := a.db.CorrectCapture(r.Context(), session(r), v, now, id, day)
-	if testFailed(w, r, err) {
+	if testFailed(w, r, storeCapture, err) {
 		return
 	}
 	http.Redirect(w, r, "/reports/"+id, http.StatusSeeOther)

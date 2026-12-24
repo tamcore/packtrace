@@ -40,44 +40,44 @@ func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 	return v, true
 }
 
-func (a appServer) intro(w http.ResponseWriter, msg string, status int) {
-	ui.Render(w, a.page, ui.View{Error: msg}, status)
+func (a appServer) intro(w http.ResponseWriter, r *http.Request, msg string, status int) {
+	a.render(w, r, ui.View{Error: msg}, status)
 }
 
 func (a appServer) open(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
 	if r.ParseForm() != nil {
-		a.intro(w, "Invalid request", 400)
+		a.intro(w, r, "Invalid request", 400)
 		return
 	}
 	v, ok := store.VehicleFor(r.PostForm.Get("vin"))
 	if !ok {
-		a.intro(w, badVIN, 400)
+		a.intro(w, r, badVIN, 400)
 		return
 	}
 	annotate(r, slog.String("vin", v.VIN))
 	hash, err := a.db.Credential(r.Context(), v)
 	if err != nil {
-		http.Error(w, "Cannot open vehicle", 500)
+		fail(w, r, storeCredential, "Cannot open vehicle", err)
 		return
 	}
 	if hash != "" {
 		if status := a.verify(r.Context(), v.Key, hash, r.PostForm.Get("password")); status != 0 {
-			a.intro(w, failure[status], status)
+			a.intro(w, r, failure[status], status)
 			return
 		}
 	}
 	if err = a.revoke(r); err != nil {
-		http.Error(w, "Cannot switch vehicles", 500)
+		fail(w, r, storeEndSession, "Cannot switch vehicles", err)
 		return
 	}
 	token, err := a.db.Unlock(r.Context(), v, hash, time.Now())
 	if errors.Is(err, store.ErrDenied) {
-		a.intro(w, denied, http.StatusUnauthorized)
+		a.intro(w, r, denied, http.StatusUnauthorized)
 		return
 	}
 	if err != nil {
-		http.Error(w, "Cannot open vehicle", 500)
+		fail(w, r, storeUnlock, "Cannot open vehicle", err)
 		return
 	}
 	a.grant(w, r, token)
@@ -111,11 +111,14 @@ func (a appServer) revoke(r *http.Request) error {
 func (a appServer) close(w http.ResponseWriter, r *http.Request) {
 	a.vehicle(r) // adds the VIN to the access log
 	if err := a.revoke(r); err != nil {
-		http.Error(w, "Cannot end session", 500)
+		fail(w, r, storeEndSession, "Cannot end session", err)
 		return
 	}
 	a.unpark(w, r)
 	a.setCookie(w, r, cookieName, "", -1)
+	if _, err := r.Cookie(traceCookie); err == nil {
+		a.newTrace(w, r)
+	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -140,14 +143,14 @@ func (a appServer) boundWithin(w http.ResponseWriter, r *http.Request, size int6
 
 // writeFailed answers a failed write and reports whether it did. The store refuses a write if the session ended after
 // the first check of the request.
-func writeFailed(w http.ResponseWriter, err error, msg string) bool {
+func writeFailed(w http.ResponseWriter, r *http.Request, op cause, err error, msg string) bool {
 	switch {
 	case err == nil:
 		return false
 	case errors.Is(err, store.ErrDenied):
 		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
 	default:
-		http.Error(w, msg, 500)
+		fail(w, r, op, msg, err)
 	}
 	return true
 }

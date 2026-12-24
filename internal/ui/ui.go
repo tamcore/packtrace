@@ -193,13 +193,14 @@ func serve(w http.ResponseWriter, contentType, body string) {
 	_, _ = io.WriteString(w, body)
 }
 
-func Render(w http.ResponseWriter, t *template.Template, v View, status int) {
+// Render writes the page, or nothing if it returns an error.
+func Render(w http.ResponseWriter, t *template.Template, v View, status int) error {
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, v); err != nil {
-		http.Error(w, "Could not render report", 500)
-		return
+		return err
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
+	return nil
 }
