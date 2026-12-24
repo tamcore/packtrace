@@ -84,6 +84,12 @@ pg_restore --clean --if-exists --single-transaction --dbname="$(cat url)" packtr
 
 These commands show the connection string in the process list. On a shared host use a [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html). `pg_dump` does not know `default_query_exec_mode` and `search_path`. Use `--schema` for a schema. Stop the server before a restore. A dump contains the original inputs with coordinates, all reports, password hashes and active sessions with the full VIN. Encrypt it and restrict access. A restore brings back the passwords and sessions from the time of the dump. Test your restore: the checks of `packtrace backup` do not apply to a dump.
 
+[Account](accounts-design.md) sessions and codes in a dump can belong to an account that was changed or deleted later. After each `pg_restore`, delete them before you start the server. `packtrace restore` does this for SQLite. No version creates accounts yet.
+
+```sql
+DELETE FROM account_sessions; DELETE FROM account_codes;
+```
+
 ### What deletion means
 
 `delete` and `retention` remove rows in one transaction. After that no query of the app finds them. PostgreSQL has no `secure_delete`. The old bytes stay in the data files until `VACUUM` frees the space and new rows overwrite it. They also stay in the write-ahead log, its archive, replicas and dumps until these expire. Use encrypted storage, keep autovacuum on, and limit how long you keep archives and dumps.
@@ -116,14 +122,14 @@ credentials          1       1       0        0              9a0f…
 
 - **The source stays unchanged.** The command opens it read-only. It works on a temporary copy in a directory `restore-*` beside the database, checks it like a [restore](operations.md#restore), and upgrades only this copy. The volume needs free space for it. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
 - **Everything is compared.** The command reads each row back and compares every column with the source.
-- **Sessions and setup codes stay behind.** Passwords are copied. Issue new setup codes after the move.
+- **Sessions and codes stay behind**, also those of accounts. Passwords are copied. Issue new setup codes after the move.
 - **An interruption leaves nothing.** The copy is one transaction. Run the same command again.
 - **A complete copy can be repeated.** The command then compares all rows, reports `already has the same data` and changes nothing.
 - **A target that somebody has opened is a conflict.** A session or a setup code in the target would open the copied history without its password. The command refuses such a target, also if all other data is the same. So a repetition works only until the first user opens a vehicle in PostgreSQL.
 - **Other data is a conflict.** If the target has any other row, a changed row or only a part of the rows, the command refuses it and changes nothing. It never merges, because it cannot know which side is right, and because it would bring back deleted reports. Use an empty database or schema.
 - **A source in use is refused** if the server writes to it during the copy. The command cannot detect a write after its end, so stop the server first.
 - **A source from before schema 11 is refused** if it has reports or entries, see [Start with a new database](operations.md#start-with-a-new-database). The same applies to such a target.
-- If another tool has left a confirmation or a reading without its report, the command names the table and stops.
+- If another tool has left a row without its report, or with another owner than its report or vehicle, the command names the table and stops. A backup and a restore do the same.
 
 | Exit code | Meaning |
 | --- | --- |

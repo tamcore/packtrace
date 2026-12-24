@@ -15,7 +15,7 @@ import (
 // It writes only while token is a live session of v.
 func (s *Store) CorrectCapture(ctx context.Context, token string, v Vehicle, now time.Time, id, day string) error {
 	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		if err := checkReportID(id); err != nil {
+		if err := checkUUID(id); err != nil {
 			return err
 		}
 		var found string

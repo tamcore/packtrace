@@ -54,7 +54,7 @@ func printCopy(c store.Copy, yes bool, out io.Writer) int {
 	if err := tw.Flush(); err != nil {
 		return 1
 	}
-	text := "Copied and verified: %s. Sessions and setup codes stay behind.\n"
+	text := "Copied and verified: %s. Sessions and codes stay behind.\n"
 	switch {
 	case copied == 0:
 		text = "The target already has the same data: %s. Nothing changed.\n"

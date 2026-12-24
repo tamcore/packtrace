@@ -16,8 +16,6 @@ import (
 	"github.com/tamcore/packtrace/internal/pgtest"
 )
 
-const reportTable = "reports"
-
 // owned names the rows that accountWithReport writes.
 type owned struct{ account, vehicle, report string }
 

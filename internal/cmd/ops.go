@@ -134,6 +134,9 @@ func retention(args []string, out, errw io.Writer) int {
 func summary(s store.Summary) string {
 	text := fmt.Sprintf("schema %d, %d reports, %d entered battery tests, %d recalculated from stored inputs",
 		s.Version, s.Reports, s.Tests, s.Recalculated)
+	if s.Accounts > 0 {
+		text += fmt.Sprintf(", %d accounts, %d reports without an owner", s.Accounts, s.Unowned)
+	}
 	if s.Changed > 0 {
 		text += fmt.Sprintf(", %d from another version analyzed differently", s.Changed)
 	}

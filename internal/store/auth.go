@@ -125,7 +125,7 @@ func change(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, guard stm
 func (s *Store) writeReport(ctx context.Context, token string, v Vehicle, now time.Time, id, query string,
 	args ...any) error {
 	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		if err := checkReportID(id); err != nil {
+		if err := checkUUID(id); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, query, args...)

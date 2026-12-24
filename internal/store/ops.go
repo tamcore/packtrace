@@ -86,7 +86,7 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 	if scope != ScopeReport && scope != ScopeSources {
 		return 0, errors.New("unknown scope")
 	}
-	if err := checkReportID(id); err != nil {
+	if err := checkUUID(id); err != nil {
 		return 0, err
 	}
 	var size int64

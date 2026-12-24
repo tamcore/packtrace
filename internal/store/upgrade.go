@@ -18,11 +18,13 @@ var ErrOldData = errors.New("this database has reports or entries from before sc
 	"start this version with a new data directory or a new PostgreSQL schema. " +
 	"See docs/operations.md, section \"Start with a new database\"")
 
+const reportTable = "reports"
+
 // entryTables hold what a user adds to a report.
 var entryTables = []string{"confirmations", "dashboards", "captures"}
 
 // replacedTables are created again by accountSchema. The tables for the access by VIN stay as they are.
-var replacedTables = append([]string{"reports", "profile_preferences", "independent_tests"}, entryTables...)
+var replacedTables = append([]string{reportTable, "profile_preferences", "independent_tests"}, entryTables...)
 
 // refuseOldData must run before the script for version. The rollback of tx then also undoes earlier scripts.
 func refuseOldData(ctx context.Context, tx *sql.Tx, version int) error {
@@ -45,8 +47,9 @@ func refuseOldData(ctx context.Context, tx *sql.Tx, version int) error {
 
 func newReportID() string { return uuid.NewV7().String() }
 
-// checkReportID returns sql.ErrNoRows, as for an unknown report, if id is not a UUID in its canonical form.
-func checkReportID(id string) error {
+// checkUUID checks the ID of a report or an account. It returns sql.ErrNoRows, as for an unknown one, if id is not a
+// UUID in its canonical form.
+func checkUUID(id string) error {
 	if u, err := uuid.Parse(id); err != nil || u.String() != id {
 		return sql.ErrNoRows
 	}
