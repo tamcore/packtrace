@@ -11,7 +11,7 @@ nav{min-height:74px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
 a,.link{color:var(--green);font-weight:650;text-decoration:underline;text-underline-offset:.2em}
 a:hover,.link:hover{text-decoration-thickness:2px}
 :is(.logo,.button,.row):not(:hover){text-decoration:none}
-:is(.logo,.link,main>a,.buttons>a,.actions>a,.axis a,td>a,form>a){display:inline-flex;align-items:center;min-height:44px}
+:is(.logo,.link,main>a,.buttons>a,.actions>a,.axis a,.steps a,td>a,form>a){display:inline-flex;align-items:center;min-height:44px}
 :is(footer,th) a{padding-block:14px}
 .logo{margin-right:auto;font-size:22px;color:var(--fg);letter-spacing:-.9px;gap:10px}
 i{width:26px;height:24px;transform:skew(-15deg);background:repeating-linear-gradient(90deg,#008571 0 6px,transparent 6px 9px)}

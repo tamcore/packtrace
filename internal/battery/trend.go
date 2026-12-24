@@ -21,6 +21,8 @@ const (
 	noteMapping = "Other signal mapping than the first series."
 	noteLegacy  = "No profile is stored with these reports, so their vehicle model is unknown."
 	noteUnknown = "Nobody verified the signals of an unknown vehicle, so these reports are in no series."
+
+	noteFixed = " Saved reports keep their profile. A remembered profile affects future imports only."
 )
 
 // Sample is one report of a history with the figures that its page shows first.
@@ -87,6 +89,13 @@ func (b basis) name() string {
 		return "Unknown vehicle, read with " + b.mapping.String()
 	}
 	return b.variant.String() + " with " + b.mapping.String()
+}
+
+func (b basis) explain(first basis) string {
+	if n := b.note(first); n != "" {
+		return n + noteFixed
+	}
+	return ""
 }
 
 func (b basis) note(first basis) string {
@@ -218,7 +227,7 @@ func Trend(samples []Sample) []Group {
 	slices.SortStableFunc(keys, func(a, b basis) int { return unknownLast(a) - unknownLast(b) })
 	out := make([]Group, 0, len(keys))
 	for _, k := range keys {
-		g := Group{Name: k.name(), Note: k.note(keys[0]), Unknown: k.how == Unidentified, Rows: found[k]}
+		g := Group{Name: k.name(), Note: k.explain(keys[0]), Unknown: k.how == Unidentified, Rows: found[k]}
 		g.compare()
 		out = append(out, g)
 	}
@@ -249,7 +258,8 @@ func (s Sample) same(o Sample, f Figure) bool {
 	return single || s.Report.same(o.Report)
 }
 
-func (s Sample) name() string {
+// Name tells reports with the same label apart.
+func (s Sample) Name() string {
 	return "“" + s.Label + "” (import " + s.Imported.UTC().Format(time.DateOnly) + ")"
 }
 
@@ -257,7 +267,7 @@ func (s Sample) twins(all []Sample) []string {
 	var out []string
 	for _, o := range all {
 		if o.ID != s.ID && (s.same(o, Energy) || s.Start == nil && o.Start == nil && s.same(o, Gateway)) {
-			out = append(out, o.name())
+			out = append(out, o.Name())
 		}
 	}
 	return out
@@ -300,7 +310,7 @@ func (g *Group) once(f Figure) {
 		c := &g.Rows[i].Cells[f]
 		for _, kept := range g.Rows[:i] {
 			if c.Reason == "" && kept.Cells[f].Reason == "" && g.Rows[i].same(kept.Sample, f) {
-				*c = excused("Same recording as " + kept.name() + ", which is counted")
+				*c = excused(sameRecording + " as " + kept.Name() + ", which is counted")
 			}
 		}
 	}
