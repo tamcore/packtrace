@@ -46,6 +46,10 @@ A handler gets its vehicle from `subject` in `internal/server/vehicles.go`, or f
 
 **My reports** of an account shows the reports and battery tests of all its vehicles, the newest entry first, 100 per page. `Mine` in `internal/store/listing.go` finds the rows of a page first, then loads their summaries, tests and vehicles. A new list needs only its own `selection`, a constant condition with placeholders for its values. SQLite must find the rows in the index `vehicle_history`, which `TestPageReadsOnlyTheIndexOfTheReports` checks. The template `listing` shows the rows and the links to the pages. An unknown vehicle or page gives 404.
 
+## Known vulnerabilities
+
+The workflow **Advisories** runs `govulncheck` every Monday and before each release. It fails if the code reaches a known vulnerability in Go or in a module. It does not run for pull requests, because an advisory can appear without any change of the code. To run the check yourself, use `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`.
+
 ## Conventions
 
-See [AGENTS.md](../AGENTS.md) for conventions and the [issue tracker](https://github.com/tamcore/packtrace/issues) for planned work. Tags matching `v*` rerun CI before publishing Linux and macOS binaries, checksums, a multi-architecture GHCR image and then the Helm chart. Snapshots and pull requests publish nothing. Keep the GHCR package private. Dependency notices are assembled during the build.
+See [AGENTS.md](../AGENTS.md) for conventions and the [issue tracker](https://github.com/tamcore/packtrace/issues) for planned work. Tags matching `v*` rerun CI and check for known vulnerabilities before publishing Linux and macOS binaries, checksums, a multi-architecture GHCR image and then the Helm chart. A normal release also moves the image tags `X.Y` and `latest`. A prerelease such as `v1.4.0-rc.1` does not move them. A patch for an older line, for example `v1.2.5` after `v1.3.0`, moves `latest` back. Correct it with `docker buildx imagetools create -t ghcr.io/tamcore/packtrace:latest ghcr.io/tamcore/packtrace:v1.3.0`. Snapshots and pull requests publish nothing. Keep the GHCR package private. Dependency notices are assembled during the build.
