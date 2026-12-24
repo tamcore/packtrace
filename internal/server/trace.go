@@ -57,6 +57,7 @@ const (
 	parseMatches      cause = "parse: compare the profiles of an upload"
 	pdfWrite          cause = "pdf: write a report"
 	templateRender    cause = "template: render a page"
+	overloadPassword  cause = overload + "wait for a password check"
 	overloadParked    cause = overload + "uploads that wait for a vehicle"
 	overloadHeld      cause = overload + "uploads that wait for a decision"
 	timeoutPassword   cause = "timeout: wait for a password check"
