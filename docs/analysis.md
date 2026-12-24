@@ -186,6 +186,8 @@ The report counts the excluded readings, lists the first ten of each channel wit
 - every reading of a vehicle without a net capacity in its profile
 - counters without samples before the earlier neighbor or up to the later one
 
+**Limit for one recording.** For each charge channel, Packtrace keeps at most 10,000 readings that jump and return and that either wait for a counter sample or are proven wrong. This limits the memory for one upload. If one channel has more, Packtrace excludes no reading of this recording, and the intervals keep their warnings. Adjacent jumps and jumps that the counters explain do not count.
+
 **Limits.** If two different wrong readings follow each other, for example 5 % and 35 %, the second can pass as a neighbor of the first. Then only the first is excluded, and the second keeps the warning of the interval. The rule cannot tell a decoding error from a vehicle that itself reports a false charge once and then corrects it. Neither value describes the energy in the pack. If the profile has a much larger capacity than the vehicle, the limits are too high and a real change can be excluded. Check the [profile](profiles.md) of the report.
 
 **Change in `segments/5`.** Up to `segments/4`, such a reading made the interval ambiguous. Recordings without an excluded reading have the same intervals and figures as before. Saved reports stay unchanged until you select **Recalculate**. As with every new algorithm version, confirmations and dashboard readings of a recording do not carry over.

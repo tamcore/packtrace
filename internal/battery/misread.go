@@ -13,6 +13,8 @@ const (
 	leastEnergy = 0.15 // kWh per point for limitsPack, the lower limit of the projection check
 	rounding    = 1.0  // percentage points, the coarsest step of a displayed or BMS charge
 	maxListed   = 10   // excluded readings listed per channel
+	// maxSuspects limits the suspects of one channel that wait for a decision or are wrong.
+	maxSuspects = 10_000
 )
 
 // watched are the charge channels searched for single wrong readings.
@@ -29,14 +31,29 @@ type reading struct {
 type suspect struct {
 	before, at, after reading
 	index             int
-	wrong             bool
 }
 
-// watch holds the last two readings of one charge channel. Suspects before judged are decided.
+// watch holds the last two readings of one charge channel and its suspects. Open suspects wait for the counters.
 type watch struct {
 	older, last   reading
-	count, judged int
-	suspects      []suspect
+	count, latest int // latest is the index of the last suspect, or zero
+	open, wrong   []suspect
+}
+
+// add keeps a suspect. Adjacent suspects are not single, so none of them is wrong.
+func (w *watch) add(s suspect) {
+	previous := s.index - 1
+	adjacent := w.latest == previous
+	w.latest = s.index
+	if !adjacent {
+		w.open = append(w.open, s)
+		return
+	}
+	for _, list := range []*[]suspect{&w.open, &w.wrong} {
+		if n := len(*list); n > 0 && (*list)[n-1].index == previous {
+			*list = (*list)[:n-1]
+		}
+	}
 }
 
 // misreads lists the wrong readings of each watched channel in time order.
@@ -83,15 +100,18 @@ func describe(name string, list []reading) string {
 // observe adds a charge sample to its watch.
 func (r *recorder) observe(key Signal, when, v float64) {
 	i := slices.Index(watched[:], key)
-	if i < 0 {
+	if i < 0 || r.crowded {
 		return
 	}
 	w := &r.watches[i]
 	next := r.counters(reading{at: when, value: v})
 	if w.count >= 2 && jumps(w.older, w.last, next) {
-		w.suspects = append(w.suspects, suspect{before: w.older, at: w.last, after: next, index: w.count - 1})
+		w.add(suspect{before: w.older, at: w.last, after: next, index: w.count})
 	}
 	w.older, w.last, w.count = w.last, next, w.count+1
+	if len(w.open)+len(w.wrong) > maxSuspects {
+		r.crowded, r.watches = true, [len(watched)]watch{}
+	}
 }
 
 // counters adds the latest energy counters to a reading. Both count upwards here.
@@ -119,12 +139,14 @@ func (r *recorder) judge(slack float64) {
 		if w.count == 1 && !w.last.known && r.group-w.last.at <= holdLimit {
 			w.last = r.counters(w.last)
 		}
-		for ; w.judged < len(w.suspects) && r.polled() >= w.suspects[w.judged].after.at-slack; w.judged++ {
-			s := &w.suspects[w.judged]
-			now := r.counters(reading{})
-			s.wrong = s.before.known && r.broken < s.before.since &&
+		for len(w.open) > 0 && r.polled() >= w.open[0].after.at-slack {
+			s, now := w.open[0], r.counters(reading{})
+			w.open = w.open[1:]
+			if s.before.known && r.broken < s.before.since &&
 				s.ruledOut(now.in-s.before.in, now.out-s.before.out, r.lsb[ChargedEnergy], r.lsb[DischargedEnergy],
-					r.cur.size)
+					r.cur.size) {
+				w.wrong = append(w.wrong, s)
+			}
 		}
 	}
 }
@@ -150,16 +172,12 @@ func (s suspect) ruledOut(in, out, inStep, outStep, size float64) bool {
 		(!fits(s.at.value-s.before.value) || !fits(s.after.value-s.at.value))
 }
 
-// wrong lists the readings to exclude. Adjacent suspects are not single, so all of them stay.
+// wrong lists the readings to exclude.
 func (r *recorder) wrong() misreads {
 	var m misreads
 	for i, w := range r.watches {
-		for j, s := range w.suspects {
-			alone := (j == 0 || w.suspects[j-1].index < s.index-1) &&
-				(j+1 == len(w.suspects) || w.suspects[j+1].index > s.index+1)
-			if s.wrong && alone {
-				m[i] = append(m[i], s.at)
-			}
+		for _, s := range w.wrong {
+			m[i] = append(m[i], s.at)
 		}
 	}
 	return m

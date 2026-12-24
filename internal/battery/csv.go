@@ -79,6 +79,7 @@ type recorder struct {
 	missed    uint8   // key signals excluded since the last set
 	broken    float64 // time of the last counter reversal or conflicting duplicate
 	watches   [len(watched)]watch
+	crowded   bool // a watch had too many suspects, so nothing is excluded
 	misreads  misreads
 	day       time.Time // midnight before the start, zero for a CSV
 	native    *Native
