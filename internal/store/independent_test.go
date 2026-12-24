@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +37,39 @@ func enter(t *testing.T, db *Store, v Vehicle, e battery.IndependentTest) string
 		t.Fatal(err)
 	}
 	return id
+}
+
+// PostgreSQL refuses some of these texts. The others can name nothing.
+func TestOnlyARandomIDFindsATest(t *testing.T) {
+	ctx, db, now := t.Context(), openDB(t, t.TempDir()), time.Now()
+	v, _ := vehicles(t)
+	id := enter(t, db, v, workshop("2026-05-01"))
+	token, before := session(t, db, v), state(t, db.db.pool)
+	uses := map[string]func(token, id string) error{
+		"a look": func(_, id string) error {
+			_, err := db.Test(ctx, v, id)
+			return err
+		},
+		"a change": func(token, id string) error {
+			return db.UpdateTest(ctx, token, v, now, id, 1, workshop("2026-05-02"))
+		},
+		"a removal": func(token, id string) error { return db.RemoveTest(ctx, token, v, now, id, 1) },
+	}
+	for _, bad := range []string{"", " ", "x", "\x00", "\xff", id + "\x00", id + "\n", id[1:], id + "0",
+		strings.ToUpper(id), strings.Repeat("a", 1<<20), newReportID(), randomID()} {
+		for name, use := range uses {
+			if err := use(token, bad); !errors.Is(err, sql.ErrNoRows) {
+				t.Errorf("%s of %.60q: %v", name, bad, err)
+			}
+			if err := use("ended", bad); name != "a look" && !errors.Is(err, ErrDenied) {
+				t.Errorf("%s of %.60q without a session: %v", name, bad, err)
+			}
+		}
+	}
+	wantState(t, db.db.pool, before)
+	if err := uses["a change"](token, id); err != nil {
+		t.Error("the right ID finds nothing", err)
+	}
 }
 
 func wantTests(t *testing.T, db *Store, v Vehicle, want ...battery.IndependentTest) {
