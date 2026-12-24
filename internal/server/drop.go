@@ -24,12 +24,18 @@ const (
 	noAnswer     = "Confirm that the recording comes from this vehicle."
 	tooManyDrops = "Too many uploads wait for an answer now. Nothing was saved. Try again in a few minutes, or enter " +
 		"the VIN to open the vehicle and import the file there."
+	signInFirst = "Sign in, then import the file again. Nothing was saved."
 )
 
 // drop imports native recordings from the start page. The VIN in a file only finds the vehicle. It proves nothing,
 // so a protected vehicle still needs its password or an open session.
 func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 	who, signedIn := a.account(r)
+	if a.onlyAccounts && !signedIn {
+		_ = paced(w, r, func() error { return nil }) // a browser shows the answer only after it sent the file
+		a.intro(w, r, signInFirst, http.StatusUnauthorized)
+		return
+	}
 	slot := party(signedIn) || a.party(r)
 	if !a.enter(w, r, slot, func() { a.intro(w, r, tooManyUploads, http.StatusServiceUnavailable) }) {
 		return

@@ -26,7 +26,7 @@ var failure = map[int]string{http.StatusUnauthorized: denied, http.StatusTooMany
 
 func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 	c, err := r.Cookie(cookieName)
-	if err != nil {
+	if err != nil || a.onlyAccounts {
 		return store.Vehicle{}, false
 	}
 	v, err := a.db.Lookup(r.Context(), c.Value, time.Now())
@@ -45,6 +45,10 @@ func (a appServer) vehicle(r *http.Request) (store.Vehicle, bool) {
 func (a appServer) intro(w http.ResponseWriter, r *http.Request, msg string, status int) {
 	if g := gateOf(r); g != nil && g.user.ID != "" {
 		a.mine(w, r, g.user, msg, status)
+		return
+	}
+	if a.onlyAccounts {
+		a.signInForm(w, r, msg, status)
 		return
 	}
 	a.render(w, r, ui.View{Error: msg}, status)

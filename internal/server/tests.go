@@ -14,8 +14,6 @@ import (
 )
 
 func (a appServer) testRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /tests/new", a.newTest)
-	m.HandleFunc("POST /tests", a.addTest)
 	m.HandleFunc("GET /tests/{id}", a.showTest)
 	m.HandleFunc("GET /tests/{id}/edit", a.showTest)
 	m.HandleFunc("GET /tests/{id}/delete", a.showTest)

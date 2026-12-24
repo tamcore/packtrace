@@ -1,6 +1,6 @@
 # Accounts: rollout and operation
 
-**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 to 8 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
+**Status: part of the approved [design for accounts and report ownership](accounts-design.md). All numbers of the implementation issues are implemented, except 19 (Helm chart) and 20 (removal of the vehicle passwords), which waits for a release with accounts (D8).** Accounts are not the default. D1 to D11 are the [decisions](accounts-design.md#decisions) there.
 
 ## First admin with Helm
 

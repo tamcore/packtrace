@@ -14,7 +14,7 @@ import (
 
 // TestMain keeps the tests away from a database that the environment of the developer names.
 func TestMain(m *testing.M) {
-	for _, name := range []string{envURL, envFile} {
+	for _, name := range []string{envURL, envFile, envAdminUser, envAdminPass} {
 		if err := os.Unsetenv(name); err != nil {
 			panic("cannot clear " + name)
 		}

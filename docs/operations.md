@@ -63,7 +63,7 @@ packtrace retention --data ./data --older-than 180d --yes    # apply
 
 ## Deletion in an account
 
-The account routes are not active in a release yet. They will work as follows:
+If the server has [accounts](accounts.md), a person can delete their own data in the browser:
 
 - **Report.** The saved report has the link **Delete report**, with a confirmation page. The deletion removes the same data as `packtrace delete` with the scope `report`: the result, the original files, the stored profile, the confirmations, the dashboard readings and the capture date. With the last report of the vehicle, the remembered profile goes too. Battery tests stay.
 - **Vehicle.** **Remove vehicle** on the vehicle page works only without reports and battery tests. It deletes the name and the remembered profile. The number is never used again.
@@ -124,7 +124,7 @@ Stop the server before you use `--yes`. The command never works on the live data
 
 A refused backup leaves passwords, sessions, reports and original inputs of the live database unchanged. The verify-only run does steps 1 to 4. The data volume needs free space for one more copy of the backup. The temporary directory is removed at the end. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
 
-Restore does not accept a backup with a newer schema, or one from before schema 11 with reports or entries. For these, use the release that made the backup, see [Start with a new database](#start-with-a-new-database). The restore brings back the passwords and sessions that were valid at backup time. [Account](accounts-design.md) sessions and codes are the exception: the restore removes them, because the account can be changed or deleted since then. No version creates accounts yet.
+Restore does not accept a backup with a newer schema, or one from before schema 11 with reports or entries. For these, use the release that made the backup, see [Start with a new database](#start-with-a-new-database). The restore brings back the passwords and sessions that were valid at backup time. [Account](accounts-design.md) sessions and codes are the exception: the restore removes them, because the account can be changed or deleted since then. If the backup has no account, the next start with [accounts](accounts.md#first-admin) creates the first admin again.
 
 ## WAL limitations
 

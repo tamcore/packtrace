@@ -1,5 +1,7 @@
 # Vehicle passwords
 
+This page applies to the access by VIN, which is the default. With `--access accounts` a VIN and its password open nothing, see [Accounts](accounts.md).
+
 Vehicles stay open with the VIN alone until the owner sets a password. Knowledge of a VIN is not sufficient to set one, so a stranger cannot lock out the owner.
 
 1. The operator confirms the owner out of band and runs `packtrace setup-code --data ./data --vin <VIN>`. The command prints a one-time code that is valid for 24 hours. A new code replaces the previous one. It can run while the server runs.
@@ -12,7 +14,7 @@ After that, history, uploads, the remembered [vehicle profile](profiles.md#remem
 
 **Recovery:** for a lost password, the operator issues a new setup code with the same command. The owner sets a new password with it, which replaces the old one and ends all sessions. The operator never sees the password.
 
-**Threat model:** the password protects one vehicle's reports from other users of the same instance who know the VIN. It does not protect against the operator, a host compromise, or anyone who can read the database or backups, because reports are not encrypted. The database stores an Argon2id hash (salted, with versioned parameters) and a SHA-256 digest of each setup code, never the plaintext. The app does not log passwords, codes or session tokens. Access logs contain the VIN entered on the start page, see [Storage and deployment](deployment.md). The [limits](#limits) do not keep a protected vehicle available: an attacker who knows the VIN can delay the owner by one minute at a time, and a flood of requests can delay everybody who opens a protected vehicle or uses a setup code. Open sessions continue to work. Set codes only after you confirm the owner, and send them through a private channel.
+**Threat model:** the password protects one vehicle's reports from other users of the same instance who know the VIN. It does not protect against the operator, an admin if [accounts](accounts.md) are on, a host compromise, or anyone who can read the database or backups, because reports are not encrypted. The database stores an Argon2id hash (salted, with versioned parameters) and a SHA-256 digest of each setup code, never the plaintext. The app does not log passwords, codes or session tokens. Access logs contain the VIN entered on the start page, see [Storage and deployment](deployment.md). The [limits](#limits) do not keep a protected vehicle available: an attacker who knows the VIN can delay the owner by one minute at a time, and a flood of requests can delay everybody who opens a protected vehicle or uses a setup code. Open sessions continue to work. Set codes only after you confirm the owner, and send them through a private channel.
 
 **TLS boundary:** passwords and session cookies must not cross an untrusted network in clear text. Terminate TLS at the app or at a reverse proxy on the same host or a trusted network. Behind such a proxy, start the server with `--secure-cookies` so that the browser sends the session cookie over HTTPS only. Cookies are always `HttpOnly` and `SameSite=Strict`. Keep the default plain HTTP only for `127.0.0.1`.
 

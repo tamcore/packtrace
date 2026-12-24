@@ -1,6 +1,6 @@
 # Accounts: test plan and implementation issues
 
-**Status: part of the approved [design for accounts and report ownership](accounts-design.md). Only numbers 1 to 8 of the implementation issues are implemented.** D1 to D11 are the [decisions](accounts-design.md#decisions) there.
+**Status: part of the approved [design for accounts and report ownership](accounts-design.md). All numbers of the implementation issues are implemented, except 19 (Helm chart) and 20 (removal of the vehicle passwords), which waits for a release with accounts (D8).** Accounts are not the default. D1 to D11 are the [decisions](accounts-design.md#decisions) there.
 
 ## Test plan
 
@@ -42,7 +42,7 @@ Synthetic data only: `TEST0000000000001`, and `TEST0000000010001` with the same 
 
 ## Implementation issues
 
-One PR for each row, with the tests that its row names and the changes of the docs. The account routes exist only in the tests until number 18. Until then, a release has the access of today, with new report IDs.
+One PR for each row, with the tests that its row names and the changes of the docs. The account routes existed only in the tests until number 18. Without `--access`, a release still has the access by VIN.
 
 **Number 1 needs a new database.** After its merge, each running deployment with data refuses to start until the operator replaces its database. Agree on the time with the maintainer, and say it in the release notes.
 

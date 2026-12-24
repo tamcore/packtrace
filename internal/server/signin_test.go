@@ -326,7 +326,7 @@ func TestSignInFormIsSmall(t *testing.T) {
 	contains(t, check(t, s.h, httptest.NewRequest("GET", "/", nil), http.StatusOK).Body.String(), `href="/sign-in"`)
 }
 
-// Until number 18 of the accounts, a release has only the access by VIN.
+// Without a setting, a release has only the access by VIN.
 func TestAccountsAreInactive(t *testing.T) {
 	s := accountSite(t)
 	c := signIn(t, s.h, ownLogin)
