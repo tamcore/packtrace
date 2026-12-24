@@ -32,7 +32,7 @@ The **Quality summary** follows the main values on the report page and is on the
 4. **Excluded data:** readings that failed a check, wrong single charge readings, and channels beyond the number in the profile.
 5. **Cell voltages** and **Temperatures:** how many channels have a reading, and the spread across them.
 
-Lines 1 to 4 show only if they apply. A total such as "93 of 96 groups" needs a stored vehicle profile that declares it. An unknown vehicle and a report from before stored profiles show only the number of readings.
+Lines 1 to 4 show only if they apply. A total such as "93 of 96 groups" needs a stored vehicle profile that declares it. An unknown vehicle and a report from before stored profiles show only the number of readings, here and in the headings and notes of the [maps](#cell-group-and-temperature-spread).
 
 On the report page, each line links to the section with the details. The summary contains no private field. Without a limitation, it still gives no verdict, because automated checks of an export say nothing about the health of the battery.
 
@@ -89,7 +89,7 @@ Reports from before this rule compared samples of any age. The stored analysis s
 
 ## Cell-group and temperature spread
 
-Above each map, HTML and PDF name the lowest and the highest channel, the average and both deviations. All tied channels are named. More than five are counted first and listed as ranges, for example "12 groups at 3.780 V, 8 mV below the average: 1–7, 9, 11–14". The average covers only channels with a reading, inside the declared count of the profile. A missing channel never counts as zero, and the report states how many positions have no reading. If the profile declares no count, the report states only the number of channels in the export.
+Above each map, HTML and PDF name the lowest and the highest channel, the average and both deviations. All tied channels are named. More than five are counted first and listed as ranges, for example "12 groups at 3.780 V, 8 mV below the average: 1–7, 9, 11–14". The average covers only channels with a reading, inside the declared count of the profile. A missing channel never counts as zero, and the report states how many positions have no reading. If the profile declares no count, or if the report has no profile with a vehicle, the report states only the number of channels in the export. The map keeps its positions.
 
 In HTML, the summary also names the positions without a reading. The map marks each lowest reading with ▼ and each highest reading with ▲. If all readings are equal, it has no mark. Below the map, **All group readings as a table** and **All sensor readings as a table** list each number with its reading, its deviation and the same marks as words. Screen readers get the table and not the map, so they do not read the values twice. The PDF is unchanged.
 

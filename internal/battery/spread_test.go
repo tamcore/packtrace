@@ -171,7 +171,7 @@ func TestSpreadFollowsProfile(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := s.point().CellSpread()
-		text, open := spreadText(got), "no number of groups. The figures cover the groups in the export only."
+		text, open := spreadText(got), "no declared number of groups. The figures cover the groups in the export only."
 		if strings.Contains(text, open) != (c.declared == nil) || strings.Contains(text, "positions") {
 			t.Errorf("%s: %s", name, text)
 		}

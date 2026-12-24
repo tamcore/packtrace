@@ -132,10 +132,11 @@ func PDF(e store.Entry, sanitized bool) ([]byte, error) {
 	p.summary(e)
 	p.findings(e.Quality())
 	p.conditions(e.Conditions(sanitized))
-	c, t := e.End.Cells, e.End.Temps
-	p.grid(e.End.CellSpread(), title{"Cell groups", c.Count,
+	end := e.End.Under(e.Profile)
+	c, t := end.Cells, end.Temps
+	p.grid(end.CellSpread(), title{"Cell groups", c.Count,
 		fmt.Sprintf("%.3f to %.3f V    /    %.0f mV spread", c.Min, c.Max, 1000*c.Span())})
-	p.grid(e.End.TempSpread(), title{"Temperature sensors", t.Count,
+	p.grid(end.TempSpread(), title{"Temperature sensors", t.Count,
 		fmt.Sprintf("%.2f to %.2f °C    /    %.2f K spread", t.Min, t.Max, t.Span())})
 	p.quality(e)
 	p.limits(e.Validation())

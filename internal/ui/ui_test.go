@@ -31,7 +31,8 @@ func grid(vs ...float64) battery.Grid {
 func render(t *testing.T, p battery.Point) string {
 	t.Helper()
 	w := httptest.NewRecorder()
-	Render(w, New(), View{Suffix: "0001", Entry: &store.Entry{Kind: "Snapshot", End: p}}, 200)
+	known := battery.Profile{Variant: battery.Shipped.Default} // a total needs a profile that declares it
+	Render(w, New(), View{Suffix: "0001", Entry: &store.Entry{Kind: "Snapshot", End: p, Profile: known}}, 200)
 	if w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
@@ -127,8 +128,9 @@ func TestUndeclaredCountIsNotStated(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := render(t, r.End)
-	for _, want := range []string{"<em>93</em>", "<em>24</em>", "no number of groups", "no number of sensors",
-		"across 93 groups", "A dash marks a number", `<div class="missing"><span>18</span>`} {
+	for _, want := range []string{"<em>93</em>", "<em>24</em>", "no declared number of groups",
+		"no declared number of sensors", "across 93 groups", "A dash marks a number",
+		`<div class="missing"><span>18</span>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}

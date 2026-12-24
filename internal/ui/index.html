@@ -127,8 +127,8 @@
 <input id="dash-end" name="end" type="number" min="0" max="100" step="0.1" required{{with .Manual}} value="{{.End}}"{{end}}>
 <button>Apply dashboard readings <span>→</span></button>
 </form></section>{{end}}
-<div id="readings">{{template "channels" .End}}</div>
-{{if .Start}}<details><summary>Starting readings</summary>{{template "channels" .Start}}</details>{{end}}
+<div id="readings">{{template "channels" (.End.Under .Profile)}}</div>
+{{if .Start}}<details><summary>Starting readings</summary>{{template "channels" (.Start.Under .Profile)}}</details>{{end}}
 {{end}}
 {{else if .Review}}{{template "review" .}}
 {{else if .Test}}{{template "test" .}}

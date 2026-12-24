@@ -21,8 +21,10 @@ func pack(vs ...float64) store.Entry {
 			g.Present[i], g.Count, g.Min, g.Max = true, g.Count+1, min(g.Min, v), max(g.Max, v)
 		}
 	}
-	return entry(battery.Report{Kind: "Snapshot", End: battery.Point{Cells: g, Temps: battery.Grid{
+	e := entry(battery.Report{Kind: "Snapshot", End: battery.Point{Cells: g, Temps: battery.Grid{
 		Values: []float64{0, 1.5, 4}, Present: []bool{true, true, true}, Count: 3, Max: 4}}})
+	e.Profile.Variant = battery.Shipped.Default // a total needs a profile that declares it
+	return e
 }
 
 func squeeze(s string) string { return strings.ReplaceAll(s, " ", "") }
@@ -163,7 +165,7 @@ func TestPDFVariantWithoutDeclaredCount(t *testing.T) {
 	for _, sanitized := range []bool{false, true} {
 		text := bodyText(t, store.Entry{Report: r, Profile: p}, sanitized)
 		for _, want := range []string{"Cell groups / 93 in the export", "Temperature sensors / 24 in the export",
-			"declares no number of groups", "93 groups", "A dash marks a number"} {
+			"no declared number of groups", "93 groups", "A dash marks a number"} {
 			if !strings.Contains(text, squeeze(want)) {
 				t.Errorf("sanitized=%v: missing %q", sanitized, want)
 			}

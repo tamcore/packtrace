@@ -34,7 +34,8 @@ func (r Report) Quality(p Profile) []Finding {
 	if r.Start == nil {
 		charge = sectionConditions
 	}
-	cells := r.End.CellSpread().quality("Cell voltages", "cell-group", p)
+	end := r.End.Under(p)
+	cells := end.CellSpread().quality("Cell voltages", "cell-group")
 	if r.End.Mismatch && !r.CSV { // a recording reads both at different times
 		cells.Text += " The highest or lowest value that the vehicle states is different."
 	}
@@ -44,7 +45,7 @@ func (r Report) Quality(p Profile) []Finding {
 		{Line{"Energy", r.energyQuality()}, sectionLimits},
 		{Line{"Excluded data", r.exclusions()}, sectionChecks},
 		cells,
-		r.End.TempSpread().quality("Temperatures", "temperature", p),
+		end.TempSpread().quality("Temperatures", "temperature"),
 	}
 	return slices.DeleteFunc(all, func(f Finding) bool { return f.Text == "" })
 }
@@ -135,15 +136,14 @@ func (r Report) exclusions() string {
 	return strings.ToUpper(text[:1]) + text[1:] + "."
 }
 
-// quality states a total only if the stored profile names a vehicle that declares it. Reports from before profiles
-// have a grid of fixed size, which proves no total.
-func (s Spread) quality(label, kind string, p Profile) Finding {
+// quality states a total only if the profile declares it.
+func (s Spread) quality(label, kind string) Finding {
 	if s.Count == 0 {
 		return Finding{Line: Line{label, "This export has no usable " + kind + " channels."}}
 	}
 	missing := len(s.Tiles) - s.Count
 	text := fmt.Sprintf("Readings from %d of %d %ss.", s.Count, len(s.Tiles), s.Noun)
-	if s.Open || p.Variant == (Ref{}) {
+	if s.Open {
 		text = "Readings from " + s.counted(s.Count) + "."
 		if missing > 0 {
 			text += fmt.Sprintf(" Positions without a reading: %d.", missing)

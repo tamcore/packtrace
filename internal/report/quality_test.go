@@ -2,6 +2,7 @@ package report
 
 import (
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -85,6 +86,52 @@ func TestGatewayMaximumIsVehicleEstimate(t *testing.T) {
 	for format, text := range formats(t, confirmed(t, "rounded.txt")) {
 		if !strings.Contains(strings.ToLower(text), squeeze("gateway maximum (vehicle estimate)")) {
 			t.Errorf("%s does not say who states the maximum", format)
+		}
+	}
+}
+
+var (
+	statedTotal = regexp.MustCompile(`\dof(\d|the)`)
+	gridParts   = regexp.MustCompile(`(?s)<div class="grid".*?</details>`)
+)
+
+// A grid of fixed size proves no total. The readings, their marks and the stored report stay the same.
+func TestTotalNeedsStoredProfile(t *testing.T) {
+	known := confirmed(t, "snapshot.txt")
+	start := known.End
+	known.Start = &start
+	grids := gridParts.FindAllString(htmlOf(known), -1)
+	if len(grids) != 4 {
+		t.Fatalf("%d maps with their tables", len(grids))
+	}
+	for format, text := range formats(t, known) {
+		headings := 1
+		if strings.Contains(text, "Startingreadings") {
+			headings = 2
+		}
+		for _, want := range []string{"93of96", "24of24"} {
+			if n := strings.Count(strings.ReplaceAll(text, "Readingsfrom"+want, ""), want); n != headings {
+				t.Errorf("%s: a known profile states %s in %d headings", format, want, n)
+			}
+		}
+	}
+	for _, p := range []battery.Profile{{Provenance: battery.Legacy},
+		{Provenance: battery.Unidentified, Mapping: battery.Shipped.Mappings[0].Ref}} {
+		e := known
+		e.Profile = p
+		for format, text := range formats(t, e) {
+			if found := statedTotal.FindAllString(text, -1); found != nil {
+				t.Errorf("%s: %s states a total: %q", p.Provenance, format, found)
+			}
+			if !strings.Contains(text, squeeze("no declared number of groups")) {
+				t.Errorf("%s: %s does not say that the number is unknown", p.Provenance, format)
+			}
+		}
+		if !slices.Equal(gridParts.FindAllString(htmlOf(e), -1), grids) {
+			t.Errorf("%s: the maps or tables changed", p.Provenance)
+		}
+		if e.End.Cells.Open || e.Start.Cells.Open || !reflect.DeepEqual(e.Report, known.Report) {
+			t.Errorf("%s: rendering changed the report", p.Provenance)
 		}
 	}
 }
