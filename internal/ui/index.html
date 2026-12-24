@@ -91,11 +91,14 @@
 {{range .Headline}}<div><small>{{.Label}}</small><strong>{{.Text}}</strong></div>
 {{end}}</div>
 {{range .Summary}}<p class="hint">{{.}}</p>
-{{end}}{{with .Conditions false}}<section class="card conditions"><h2>Test conditions</h2>
+{{end}}<section class="card limits"><h2>Quality summary</h2>
+<dl>{{range .Quality}}<dt>{{if .Section}}<a href="#{{.Section}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</dt><dd>{{.Text}}</dd>{{end}}</dl>
+<p class="hint">{{qualityNote}}</p></section>
+{{with .Conditions false}}<section class="card conditions" id="conditions"><h2>Test conditions</h2>
 {{with .Rows}}<dl>{{range .}}<dt>{{.Label}}</dt><dd>{{.Text}} <span>{{.Origin}}</span></dd>{{end}}</dl>{{end}}
 {{range .Notes}}<p class="hint">{{.}}</p>{{end}}</section>{{end}}
 {{if or (gt (len .Intervals) 1) (lt .Selected 0)}}
-<section class="card intervals"><h2>Intervals <em>{{len .Intervals}}</em></h2>
+<section class="card intervals" id="intervals"><h2>Intervals <em>{{len .Intervals}}</em></h2>
 <p>Each accepted interval passes the charge and energy checks on its own. An unresolved interval has contradictory charge channels. Select it to enter dashboard readings. Exclusions and partial ends stay listed, so the rows add up to the counter changes from the first to the last sample. Reset rows show no net energy.{{if eq .Profile.Provenance "unknown"}} The vehicle is unknown, so rows that fail the checks show none either.{{end}}</p>
 <table><thead><tr><th>Elapsed</th><th>Direction</th><th>Net kWh</th><th>Coverage</th><th>Checks</th><th></th></tr></thead><tbody>
 {{range $i, $iv := .Intervals}}<tr{{if eq $i $.Entry.Selected}} class="selected"{{end}}>
@@ -109,8 +112,8 @@
 {{else}}—{{end}}</td></tr>
 {{end}}</tbody></table></section>
 {{end}}
-{{with .Warnings}}<aside><b>Check these readings</b><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></aside>{{end}}
-{{with .Validation}}<section class="card limits"><h2>Validation and limits</h2>
+{{with .Warnings}}<aside id="checks"><b>Check these readings</b><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></aside>{{end}}
+{{with .Validation}}<section class="card limits" id="limits"><h2>Validation and limits</h2>
 <dl>{{range .}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}</dl></section>{{end}}
 {{if and .Start .Energy}}<section class="card"><h2>Dashboard readings <em>optional</em></h2>
 <p>Enter the charge the dashboard showed at the start and the end. The vehicle channels stay unchanged and both results are shown.</p>
@@ -124,8 +127,8 @@
 <input id="dash-end" name="end" type="number" min="0" max="100" step="0.1" required{{with .Manual}} value="{{.End}}"{{end}}>
 <button>Apply dashboard readings <span>→</span></button>
 </form></section>{{end}}
-{{template "channels" .End}}
-{{if .Start}}<details><summary>Starting readings</summary>{{template "channels" .Start}}</details>{{end}}
+<div id="readings">{{template "channels" (.End.Under .Profile)}}</div>
+{{if .Start}}<details><summary>Starting readings</summary>{{template "channels" (.Start.Under .Profile)}}</details>{{end}}
 {{end}}
 {{else if .Review}}{{template "review" .}}
 {{else if .Test}}{{template "test" .}}

@@ -206,7 +206,7 @@ func TestPDFLayout(t *testing.T) {
 		"large":             {largeEntry(t), 2, 3},
 		"unknown":           {unknownEntry(t), 3, 5},
 		"all":               {fullEntry(t), 2, 2},
-		"conflict":          {entry(pair(t, "conflict-start.txt", "conflict-end.txt")), 1, 1},
+		"conflict":          {entry(pair(t, "conflict-start.txt", "conflict-end.txt")), 1, 2},
 		unknownPair:         {unidentified(t, fixtures(t, "start.txt", "end.txt")...), 1, 1},
 		"unknown recording": {unidentified(t, fixtures(t, "constant.csv")...), 1, 1},
 		"readings only":     {noCounters(t), 1, 1},
@@ -228,6 +228,9 @@ func TestPDFLayout(t *testing.T) {
 					if body, footer := split(page); len(body) == 0 || len(footer) == 0 ||
 						footer[0] != fmt.Sprintf("Page %d of %d", i+1, len(pages)) {
 						t.Errorf("page %d has no content or a wrong number: %q", i+1, footer)
+					}
+					if lowest := lowestLine(page); i+1 < len(pages) && lowest < a4Height*0.6 {
+						t.Errorf("page %d ends at %.0f mm", i+1, lowest)
 					}
 				}
 			})

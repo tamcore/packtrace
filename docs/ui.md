@@ -58,5 +58,7 @@ The VIN identifies a history. It does not set the vehicle model or battery size.
 PDF reports always use the light print layout. The UI theme does not change them. The PDF repeats the validation and limits shown on the report page.
 
 - Sections follow each other and continue on a new page when a page is full. A grid that crosses a page repeats its heading with "continued".
-- If the export has no usable cell-group or temperature channels, one sentence replaces the grid.
+- The first page has the main values and the [quality summary](analysis.md#quality-summary).
+- If the export has no usable cell-group or temperature channels, the quality summary says so and the PDF has no grid for them.
+- **Validation and limits** starts on a new page only if it fits there and leaves at most a third of the page before it empty.
 - The footer of every page shows the report label, the VIN suffix, the import date, the page number and the total. The [sanitized PDF](operations.md#sanitized-pdf) shows only the report kind, "Sanitized copy" and the page numbers.

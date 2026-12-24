@@ -150,8 +150,9 @@ func shade(n int) string { return fmt.Sprintf("s%d", n+battery.MaxShade) }
 func New() *template.Template {
 	ownMethod, ownWindow := battery.OwnMethod()
 	funcs := template.FuncMap{"shade": shade, "mv": func(v float64) float64 { return v * 1000 },
-		"entered":   func() string { return battery.EnteredLabel },
-		"ownMethod": func() string { return ownMethod }, "ownWindow": func() string { return ownWindow },
+		"qualityNote": func() string { return battery.QualityNote },
+		"entered":     func() string { return battery.EnteredLabel },
+		"ownMethod":   func() string { return ownMethod }, "ownWindow": func() string { return ownWindow },
 		"kinds": func() []battery.CapacityKind {
 			return []battery.CapacityKind{battery.Gross, battery.Net, battery.Usable}
 		},

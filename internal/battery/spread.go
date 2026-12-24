@@ -68,6 +68,15 @@ type Spread struct {
 func (p Point) CellSpread() Spread { return p.Cells.spread(cellScale) }
 func (p Point) TempSpread() Spread { return p.Temps.spread(tempScale) }
 
+// Under returns the readings as a report with this stored profile shows them. Without a variant, nothing declares a
+// count. A report from before profiles has a grid of fixed size, which proves none.
+func (p Point) Under(stored Profile) Point {
+	if stored.Variant == (Ref{}) {
+		p.Cells.Open, p.Temps.Open = true, true
+	}
+	return p
+}
+
 func (g Grid) has(i int) bool { return i < len(g.Present) && g.Present[i] }
 
 func (g Grid) spread(c scale) Spread {
@@ -257,7 +266,7 @@ func (s Spread) Notes() []string {
 	}
 	var out []string
 	if s.Open {
-		out = append(out, fmt.Sprintf("The profile declares no number of %ss. "+
+		out = append(out, fmt.Sprintf("This report has no declared number of %ss. "+
 			"The figures cover the %ss in the export only.", s.Noun, s.Noun))
 	}
 	switch n := len(s.Tiles) - s.Count; {
