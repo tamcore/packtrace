@@ -25,13 +25,10 @@ func (s *Store) SignIn(ctx context.Context, a Account, hash string, remember boo
 		ttl = RememberTTL
 	}
 	token, current := randomID(), clock(now)
-	// These rows can belong to every account, but this write has the lock of one. So it must not wait for the others.
-	ended := "DELETE FROM account_sessions WHERE digest IN (SELECT digest FROM account_sessions WHERE expires<=?" +
-		s.skipLocked() + ")"
 	const query = "INSERT INTO account_sessions SELECT ?1,id,?2 FROM accounts WHERE id=?3 AND login=?4 AND hash=?5"
 	err := s.exclusive(ctx, a.ID, func(tx *sql.Tx) error {
 		now := current()
-		if _, err := tx.ExecContext(ctx, ended, now.Unix()); err != nil {
+		if err := s.deleteEnded(ctx, tx, "account_sessions", "digest", now); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, query, digest(token), now.Add(ttl).Unix(), a.ID, a.Login, hash)
