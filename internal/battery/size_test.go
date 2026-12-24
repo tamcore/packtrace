@@ -62,6 +62,28 @@ func TestLimitLeavesAMarginForRealRecordings(t *testing.T) {
 	}
 }
 
+// docs/analysis.md states these limits: a change of 70 points, and 0.19 to 1.17 times the capacity of the pack.
+func TestProjectionLimits(t *testing.T) {
+	const refused = "refused"
+	for _, c := range []struct {
+		net, drop, size float64
+		want            string
+	}{
+		{50, 69.9, 77, ""}, {50, 70, 77, "71.4"},
+		{11.9, 80, 77, refused}, {12.1, 80, 77, "15.1"}, {71.9, 80, 77, "89.9"}, {72.1, 80, 77, refused},
+		{7.7, 80, 50, refused}, {7.9, 80, 50, "9.9"}, {46.7, 80, 50, "58.4"}, {46.9, 80, 50, refused},
+		{-71.9, -80, 77, ""}, {-72.1, -80, 77, refused},
+	} {
+		_, got, err := window(c.net, 0, c.drop, c.size)
+		if err != nil {
+			got = refused
+		}
+		if got != c.want {
+			t.Errorf("%+v: %q %v", c, got, err)
+		}
+	}
+}
+
 func TestSizeStopsAboveTheLimit(t *testing.T) {
 	for name, r := range map[string]Report{"known vehicle": zigzag(t, known(t), 96, 24, maxRuns),
 		"unknown vehicle with all channels": zigzag(t, unidentified(t), maxChannels, maxChannels, maxRuns)} {
