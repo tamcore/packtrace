@@ -32,6 +32,12 @@ var batch string
 //go:embed drop.html
 var drop string
 
+//go:embed password.html
+var password string
+
+//go:embed password.js
+var passwordScript string
+
 //go:embed drop.js
 var dropScript string
 
@@ -162,7 +168,7 @@ func New() *template.Template {
 		},
 		"version": func() string { return version.Version },
 		"exact":   func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
-	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch))
+	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {
@@ -175,6 +181,10 @@ func Script(w http.ResponseWriter, _ *http.Request) {
 
 func DropScript(w http.ResponseWriter, _ *http.Request) {
 	serve(w, "text/javascript; charset=utf-8", dropScript)
+}
+
+func PasswordScript(w http.ResponseWriter, _ *http.Request) {
+	serve(w, "text/javascript; charset=utf-8", passwordScript)
 }
 
 func serve(w http.ResponseWriter, contentType, body string) {

@@ -332,7 +332,7 @@ func TestLandingPageOffersDrop(t *testing.T) {
 		t.Error("the policy forbids inline code")
 	}
 	script := check(t, h, httptest.NewRequest("GET", "/static/drop.js", nil), http.StatusOK)
-	if script.Header().Get("Content-Type") != "text/javascript; charset=utf-8" {
+	if script.Header().Get("Content-Type") != javascript {
 		t.Error(script.Header())
 	}
 }

@@ -182,6 +182,8 @@ func TestErrors(t *testing.T) {
 	check(t, h, stale, 409)
 }
 
+const javascript = "text/javascript; charset=utf-8"
+
 func TestTheme(t *testing.T) {
 	h, _ := app(t)
 	page := check(t, h, httptest.NewRequest("GET", "/", nil), 200)
@@ -196,7 +198,8 @@ func TestTheme(t *testing.T) {
 		}
 	}
 	for path, ctype := range map[string]string{
-		"/static/theme.js": "text/javascript; charset=utf-8", "/static/app.css": "text/css; charset=utf-8"} {
+		"/static/theme.js": javascript, "/static/password.js": javascript,
+		"/static/app.css": "text/css; charset=utf-8"} {
 		w := check(t, h, httptest.NewRequest("GET", path, nil), 200)
 		if w.Header().Get("Content-Type") != ctype || w.Body.Len() == 0 {
 			t.Fatalf("%s: %q", path, w.Header().Get("Content-Type"))
@@ -213,7 +216,7 @@ func TestHistoryLayoutKeepsReportsBesideForms(t *testing.T) {
 	h, _ := app(t)
 	c := login(t, h, testVIN)
 	const saved, forms = `(?s)<div class="split">\s*<section class="history">\s*<h2 id="saved">.*`,
-		`</section>\s*<div class="side">.*?id="new-report".*id="settings".*Vehicle password.*`
+		`</section>\s*<div class="side">.*?id="new-report".*id="settings".*id="vehicle-password".*`
 	links := func(name, columns, want string) {
 		body := page(t, h, c, "/")
 		if !regexp.MustCompile(columns).MatchString(body) || strings.Count(body, `id="tests"`) != 1 {
@@ -227,13 +230,13 @@ func TestHistoryLayoutKeepsReportsBesideForms(t *testing.T) {
 		}
 	}
 	links("empty", saved+"Start with a parked scan.*Measure a drive.*"+forms+`id="tests"`,
-		`#new-report"#settings"#tests"`)
+		`#new-report"#settings"#vehicle-password"#tests"`)
 	entered(t, h, c, minimal())
 	links("tests only", saved+`Start with a parked scan.*id="tests".*`+forms,
-		`/trend"#tests"#new-report"#settings"`)
+		`/trend"#tests"#new-report"#settings"#vehicle-password"`)
 	imported(t, h, c, fixture(t, "snapshot.txt"))
 	links("reports", saved+`class="row".*id="tests".*`+forms,
-		`#saved"/trend"#tests"#new-report"#settings"`)
+		`#saved"/trend"#tests"#new-report"#settings"#vehicle-password"`)
 	lacks(t, page(t, h, c, "/"), "Start with a parked scan")
 }
 
