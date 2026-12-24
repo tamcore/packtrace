@@ -1,6 +1,6 @@
 # Accounts and report ownership
 
-**Status: approved design for [#98](https://github.com/tamcore/packtrace/issues/98), decided by the maintainer on 2026-12-24. Only numbers 1 to 4 of the [implementation issues](accounts-plan.md#implementation-issues) are implemented: the tables, the report IDs, the checks in backup, restore and copy, the owner in every statement, and the first admin and the sign-in in the store. No page or command uses them, so no account works yet.** The rules that apply today are in [Vehicle passwords](passwords.md). The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
+**Status: approved design for [#98](https://github.com/tamcore/packtrace/issues/98), decided by the maintainer on 2026-12-24. Only numbers 1 to 5 of the [implementation issues](accounts-plan.md#implementation-issues) are implemented: the tables, the report IDs, the checks in backup, restore and copy, the owner in every statement, and the accounts in the store. No page or command uses them, so no account works yet.** The rules that apply today are in [Vehicle passwords](passwords.md). The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
 
 **The case to solve.** A uploads a report and sells the car. B later uploads a report for the same VIN. Each sees only their own report. The VIN describes the car and gives no access.
 
@@ -195,7 +195,7 @@ DELETE FROM account_codes WHERE account=?1 AND digest=?2 AND expires>?3
 
 If a condition fails, nothing changes for any account: no session, no used or changed code, no new hash. The user gets the generic message. A change of only the username ends no session.
 
-The other flows have no such gap. **Account** uses the ID from the session. The pages of an admin send the account ID, also for an assignment, never the login. `packtrace admin-code` finds the login, checks the role and stores the code in one transaction under `everything`. The first start searches no login, and the unique index refuses a login that exists.
+The other flows have no such gap. **Account** uses the ID from the session. The pages of an admin send the account ID, also for an assignment, never the login. The store creates an account and its first code in one transaction, and only for a session of an admin. `packtrace admin-code` finds the login, checks the role and stores the code in one transaction under `everything`. The first start searches no login, and the unique index refuses a login that exists.
 
 The code is also checked before the new password is hashed, as in `claim`, so a wrong code causes no Argon2id work.
 
@@ -256,7 +256,7 @@ SELECT EXISTS(SELECT 1 FROM account_sessions s JOIN vehicles v ON v.owner=s.acco
 
 ### Simultaneous requests
 
-Writes of an account take the lock of the account in `exclusive`, not of the vehicle. SQLite has one writer anyway. `everything` also stops all other writes for a moment, which is acceptable for rare actions.
+Writes of an account take the lock of the account in `exclusive`, not of the vehicle. SQLite has one writer anyway. `everything` also stops all other writes for a moment, which is acceptable for rare actions. All actions of an admin on accounts take it, because their transaction also checks the account of the admin. A new login takes it, because two accounts can want the same one.
 
 | Race | Lock | Result |
 | --- | --- | --- |
@@ -264,10 +264,11 @@ Writes of an account take the lock of the account in `exclusive`, not of the veh
 | Write against changed role, deleted account or assignment | `everything` | The same |
 | Two admins remove the role from each other | `everything` | One succeeds. The other is refused, because its session ended with the role |
 | Sign-in against new password or deletion | Account, `everything` | The session is created only if the checked hash is still stored, as in `Unlock` |
-| Sign-in or use of a code against a new login | Account, `everything` if an admin changes it | The first one wins. After the change, the old login gives the generic failure, also if another account has it now |
+| Sign-in or use of a code against a new login | `everything` | The first one wins. After the change, the old login gives the generic failure, also if another account has it now |
 | One code used twice | Account | One succeeds, as in `Enroll` |
 | Use of a code against a password change | Account | The first one wins. A finished change has deleted the code. A used code has ended the session |
-| Use of a code against the issue of a new one | Account | The old code works before the new one exists, never after it |
+| Use of a code against the issue of a new one | `everything` | The old code works before the new one exists, never after it |
+| Two accounts want the same login | `everything` | One gets it. The other gets a message that the login is taken |
 | Two first starts | `everything` | One admin, see [First admin](#first-admin) |
 | Assignment against deletion, a change or another assignment of the same report | `everything` | The first one wins. An assignment that no longer finds each selected report in its old place changes nothing |
 | Same recording uploaded twice by one account | Account | One report. The second upload opens it. This applies to `.brc` recordings and to archives, as today |

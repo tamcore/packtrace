@@ -27,9 +27,7 @@ func (s *Store) Credential(ctx context.Context, v Vehicle) (string, error) {
 
 // IssueSetupCode replaces any earlier code of v. Only its digest is stored.
 func (s *Store) IssueSetupCode(ctx context.Context, v Vehicle, now time.Time) (string, error) {
-	var buf [10]byte
-	rand.Read(buf[:])
-	code := base32.StdEncoding.EncodeToString(buf[:])
+	code := newCode()
 	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
 		if err := s.deleteEnded(ctx, tx, "setup_codes", "vehicle", now); err != nil {
 			return err
@@ -42,7 +40,15 @@ ON CONFLICT (vehicle) DO UPDATE SET digest=excluded.digest,expires=excluded.expi
 	if err != nil {
 		return "", err
 	}
-	return code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:], nil
+	return code, nil
+}
+
+// newCode returns 80 random bits in a form that a person can type.
+func newCode() string {
+	var buf [10]byte
+	rand.Read(buf[:])
+	code := base32.StdEncoding.EncodeToString(buf[:])
+	return code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:]
 }
 
 func codeDigest(code string) string {
