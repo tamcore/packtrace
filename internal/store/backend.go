@@ -14,6 +14,8 @@ type backend interface {
 	lock(ctx context.Context, tx *sql.Tx, vehicle string) error
 	// ready reports whether a save can succeed now.
 	ready(ctx context.Context, db *sql.DB) error
+	// expire clears the inputs of all expirable reports from before the cutoff.
+	expire(ctx context.Context, tx *sql.Tx, before, now int64) error
 	// flush completes a deletion as far as the application can do that.
 	flush(ctx context.Context, db *sql.DB) error
 }
@@ -62,6 +64,32 @@ func (sqliteBackend) Name() string { return "sqlite" }
 
 // lock has nothing to do, because every transaction starts with BEGIN IMMEDIATE and SQLite has one writer.
 func (sqliteBackend) lock(context.Context, *sql.Tx, string) error { return nil }
+
+// expire clears one report after the other. One statement for all makes SQLite keep every changed page until its end.
+func (sqliteBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64) error {
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM reports"+expirable, before)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+" WHERE id=?", []byte{}, now, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // flush moves zeroed pages into the main file and truncates the WAL when no reader blocks it.
 func (sqliteBackend) flush(ctx context.Context, db *sql.DB) error {

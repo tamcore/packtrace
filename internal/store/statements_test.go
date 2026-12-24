@@ -135,6 +135,37 @@ func TestExpireIsOneTransaction(t *testing.T) {
 	}
 }
 
+// Every other write waits for the schema lock, so the number of round trips must not grow with the reports.
+func TestPostgresExpiresWithOneStatement(t *testing.T) {
+	dir := t.TempDir()
+	postgresOnly(t, dir)
+	db := openDB(t, dir)
+	a, _ := vehicles(t)
+	r, _ := snapshot(t)
+	const reports = 50
+	for i := range reports {
+		if _, err := db.Save(t.Context(), a, time.Unix(int64(i), 0), r, assumed(t), []string{"a"}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, statement := range []string{"CREATE SEQUENCE updates",
+		"CREATE FUNCTION counted() RETURNS trigger LANGUAGE plpgsql AS " +
+			"$$BEGIN PERFORM nextval('updates'); RETURN NULL; END$$",
+		"CREATE TRIGGER counted AFTER UPDATE ON reports FOR EACH STATEMENT EXECUTE FUNCTION counted()"} {
+		if _, err := db.db.pool.ExecContext(t.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, _, err := db.Expire(t.Context(), time.Unix(reports, 0), true); err != nil || n != reports {
+		t.Fatal(n, err)
+	}
+	var updates int
+	const made = "SELECT last_value FROM updates WHERE is_called"
+	if err := db.db.QueryRowContext(t.Context(), made).Scan(&updates); err != nil || updates != 1 {
+		t.Fatal(updates, "statements for", reports, "reports", err)
+	}
+}
+
 func TestStatsEqualGroupedStatement(t *testing.T) {
 	now := time.Unix(1_800_000_000, 7)
 	limits := []time.Time{now.Add(-30 * day), now.Add(-90 * day), now.Add(-365 * day), now.Add(-1000 * day)}

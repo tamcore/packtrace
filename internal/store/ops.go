@@ -31,6 +31,7 @@ const (
 	day         = 24 * time.Hour
 	inputSize   = "length(first_export)+coalesce(length(second_export),0)"
 	clearInputs = "first_export=?,second_export=NULL,inputs_expired=?"
+	expirable   = " WHERE created<? AND inputs_expired IS NULL"
 )
 
 // Stats adds up in the application. A GROUP BY makes SQLite sort complete reports with their sources.
@@ -61,50 +62,23 @@ func (s *Store) Stats(ctx context.Context, now time.Time) ([]Bucket, error) {
 
 // Expire removes the original inputs of reports imported before the cutoff. Reports stay readable.
 func (s *Store) Expire(ctx context.Context, before time.Time, apply bool) (int, int64, error) {
-	var ids []string
+	var n int
 	var size int64
 	err := s.exclusive(ctx, everything, func(tx *sql.Tx) error {
-		var err error
-		if ids, size, err = expirable(ctx, tx, before); err != nil || !apply {
+		err := tx.QueryRowContext(ctx, "SELECT count(*),coalesce(sum("+inputSize+"),0) FROM reports"+expirable,
+			before.UnixNano()).Scan(&n, &size)
+		if err != nil || !apply || n == 0 {
 			return err
 		}
-		// One statement for all reports makes SQLite keep every changed page until its end.
-		now := time.Now().UnixNano()
-		for _, id := range ids {
-			if _, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+" WHERE id=?", []byte{}, now, id); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.expire(ctx, tx, before.UnixNano(), time.Now().UnixNano())
 	})
 	if err != nil {
 		return 0, 0, err
 	}
-	if !apply || len(ids) == 0 {
-		return len(ids), size, nil
+	if !apply || n == 0 {
+		return n, size, nil
 	}
-	return len(ids), size, s.checkpoint(ctx)
-}
-
-// expirable lists the reports from before the cutoff that still have their inputs, and the size of these inputs.
-func expirable(ctx context.Context, tx *sql.Tx, before time.Time) ([]string, int64, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT id,"+inputSize+" FROM reports WHERE created<? AND inputs_expired IS NULL",
-		before.UnixNano())
-	if err != nil {
-		return nil, 0, err
-	}
-	defer func() { _ = rows.Close() }()
-	var ids []string
-	var total int64
-	for rows.Next() {
-		var id string
-		var size int64
-		if err = rows.Scan(&id, &size); err != nil {
-			return nil, 0, err
-		}
-		ids, total = append(ids, id), total+size
-	}
-	return ids, total, rows.Err()
+	return n, size, s.checkpoint(ctx)
 }
 
 // Remove deletes one report or its inputs for exactly this vehicle. It returns the input bytes involved.
