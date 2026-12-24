@@ -47,6 +47,7 @@ func (a appServer) routes() http.Handler {
 	m.HandleFunc("GET /static/theme.js", ui.Script)
 	m.HandleFunc("GET /static/drop.js", ui.DropScript)
 	m.HandleFunc("GET /static/password.js", ui.PasswordScript)
+	m.HandleFunc("GET /static/paste.js", ui.PasteScript)
 	m.HandleFunc("POST /reports", a.create)
 	m.HandleFunc("POST /drop", a.drop)
 	m.HandleFunc("GET /drop", a.ask)

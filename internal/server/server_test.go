@@ -198,7 +198,7 @@ func TestTheme(t *testing.T) {
 		}
 	}
 	for path, ctype := range map[string]string{
-		"/static/theme.js": javascript, "/static/password.js": javascript,
+		"/static/theme.js": javascript, "/static/password.js": javascript, "/static/paste.js": javascript,
 		"/static/app.css": "text/css; charset=utf-8"} {
 		w := check(t, h, httptest.NewRequest("GET", path, nil), 200)
 		if w.Header().Get("Content-Type") != ctype || w.Body.Len() == 0 {

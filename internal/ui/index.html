@@ -9,6 +9,7 @@
 <script src="/static/theme.js"></script>
 <script src="/static/drop.js"></script>
 <script src="/static/password.js"></script>
+<script src="/static/paste.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -30,9 +31,10 @@
 <section class="card" id="open">
 <h2>Open a vehicle</h2>
 <form action="/open" method="post">
-<label for="vin">Vehicle identification number</label>
+{{template "vin" "vin"}}
 <input id="vin" name="vin" required autocomplete="off" autocapitalize="characters" spellcheck="false"
- maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" placeholder="Enter 17 characters">
+ maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" placeholder="Enter 17 characters" aria-describedby="vin-paste">
+<p class="hint" id="vin-paste" role="status"></p>
 <label for="password">Vehicle password <em>only if set</em></label>
 <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128">
 <button>Open vehicle <span>→</span></button>
@@ -41,9 +43,10 @@
 <details><summary>Set or reset a password</summary>
 <form action="/enroll" method="post">
 <p class="hint" id="setup-hint">Ask the operator of this server for a setup code. It works once, only for this vehicle and for 24 hours. The new password replaces any old one, ends all sessions of this vehicle and opens it in your browser. Reports and battery tests stay.</p>
-<label for="setup-vin">Vehicle identification number</label>
+{{template "vin" "setup-vin"}}
 <input id="setup-vin" name="vin" required autocomplete="off" autocapitalize="characters" spellcheck="false"
- maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" aria-describedby="setup-hint">
+ maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" aria-describedby="setup-hint setup-vin-paste">
+<p class="hint" id="setup-vin-paste" role="status"></p>
 <label for="code">Setup code <em>upper or lower case, hyphens optional</em></label>
 <input id="code" name="code" type="password" required autocomplete="one-time-code" maxlength="32">
 <label for="setup-new">New password <em>12 to 128 characters</em></label>

@@ -175,6 +175,7 @@ var withoutVehicleData = map[string]string{
 	"GET /static/theme.js":    staticScript,
 	"GET /static/drop.js":     staticScript,
 	"GET /static/password.js": staticScript,
+	"GET /static/paste.js":    staticScript,
 	"GET /healthz":            "health of the server",
 	"GET /readyz":             "health of the server",
 	"GET /drop":               "names only the VIN suffix in the file that this browser sent",
