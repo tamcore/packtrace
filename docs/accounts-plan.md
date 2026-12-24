@@ -41,7 +41,7 @@ Synthetic data only: `TEST0000000000001`, and `TEST0000000010001` with the same 
 
 ## Implementation issues
 
-One PR for each row, with the tests that its row names and the changes of the docs. [#125](https://github.com/tamcore/packtrace/issues/125) comes before number 8. The account routes exist only in the tests until number 18. Until then, a release has the access of today, with new report IDs.
+One PR for each row, with the tests that its row names and the changes of the docs. The account routes exist only in the tests until number 18. Until then, a release has the access of today, with new report IDs.
 
 **Number 1 needs a new database.** After its merge, each running deployment with data refuses to start until the operator replaces its database. Agree on the time with the maintainer, and say it in the release notes.
 
@@ -54,7 +54,7 @@ One PR for each row, with the tests that its row names and the changes of the do
 | 5 | Store: codes, password, login, role, last admin, deletion of an account | 3, 4 | One-time codes, checks in one transaction, login changes during the slow check, deleted account |
 | 6 | Store: `vehicles` with number and name, `inSession` for accounts | 3, 4 | A and B with the same VIN, vehicle number |
 | 7 | Server: limits of the counters and of the line for Argon2id, also for the VIN routes | – | Limits |
-| 8 | Server: sign-in with **Remember me**, sign-out, session gate, access log | 4, 7, #125 | Remember me, stale sessions, access log |
+| 8 | Server: sign-in with **Remember me**, sign-out, session gate, access log | 4, 7 | Remember me, stale sessions, access log |
 | 9 | Server: page **Account** with password, login and **Sign out everywhere**, page for codes | 5, 8 | One-time codes, stale sessions |
 | 10 | Server: vehicle page, reports, PDFs, tests, trend and profile with an account session | 6, 8 | Every route, A and B with the same VIN |
 | 11 | Server: uploads, `.brc`, ZIP and held uploads with an account session | 10 | Same recording, archives and held uploads |
@@ -68,4 +68,4 @@ One PR for each row, with the tests that its row names and the changes of the do
 | 19 | Chart: access setting, `admin` values, generated and existing Secret, schema, chart README | 18 | Chart |
 | 20 | After at least one release with `accounts` (D8): schema 12, removal of vehicle passwords and VIN routes | 19 | Migration count and version |
 
-**In parallel:** 7 and #125 at any time. After 1: 2, 3 and 4. After 3 and 4: 5 and 6. After 10: 11, 12 and 14. Number 15 can run beside 10 to 14. The numbers 10 to 17 change `index.html` and the route tests, so two open PRs there need a rebase after each merge. The longest chain is 1, 4, 5, 9, 15, 16, 17, 18, 19.
+**In parallel:** 7 at any time. After 1: 2, 3 and 4. After 3 and 4: 5 and 6. After 10: 11, 12 and 14. Number 15 can run beside 10 to 14. The numbers 10 to 17 change `index.html` and the route tests, so two open PRs there need a rebase after each merge. The longest chain is 1, 4, 5, 9, 15, 16, 17, 18, 19.

@@ -316,7 +316,7 @@ The `request` line of an account session has these fields beside those of today 
 
 | Field | Content |
 | --- | --- |
-| `session` | The trace ID from [#125](https://github.com/tamcore/packtrace/issues/125), which comes before the accounts. It stays the same at the sign-in and changes at the sign-out. It is independent of the account session and gives no access. A remembered session that continues after the browser was closed gets a new trace ID. The account ID connects the two |
+| `session` | The [trace ID](deployment.md#trace-a-session-in-the-log) from the cookie `packtrace_trace`, as today. It stays the same at the sign-in. The sign-out starts a new one, as **Close vehicle** does with `newTrace`. It is independent of the account session and gives no access. A remembered session that continues after the browser was closed gets a new trace ID, because this cookie has no `Max-Age`. The account ID connects the two |
 | `account` | The account ID. It stays beside the username, because a username can change, or another account can use it later |
 | `username` | The login, read from the store together with the verified session, never from a form |
 | `remote_ip` | The client address, as today: always the address of the connection, never a value from a header. Behind a proxy it is the address of the proxy |
@@ -327,6 +327,7 @@ The `request` line of an account session has these fields beside those of today 
 - A failed sign-in logs only its status and the addresses. It never logs the typed login, because people sometimes type a password there.
 - An account session logs no `vin`. Vehicle sessions log `vin` as today, as decided in #40 and #69, and no account fields.
 - Codes, passwords, tokens, form values, file names, vehicle names and vehicle numbers are never logged.
+- The line `server error` keeps its fields. Its `session` leads to the `request` lines with the account. New routes answer an unexpected error with `fail` and a cause from the fixed list, so the line contains no login.
 - Admin actions are visible as method, path with the ID of the account or report, status and the fields of the admin. No second log is necessary.
 - [Storage and deployment](deployment.md) must list the new fields with the code. A username can identify a person. The operator is responsible for who can read the logs and how long they are kept.
 - A login has 3 to 32 of the characters `a-z`, `0-9`, `.`, `_` and `-`. It needs no real name and no e-mail address, and the page must say so.
