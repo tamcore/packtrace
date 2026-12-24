@@ -247,6 +247,7 @@ func (a vehicleAnswer) prepare(t *testing.T, h http.Handler, db *store.Store) *h
 }
 
 func TestLiveSessionGetsItsAnswer(t *testing.T) {
+	t.Parallel()
 	for name, a := range vehicleAnswers {
 		t.Run(name, func(t *testing.T) {
 			h, _, req := a.answering(t)
@@ -275,6 +276,7 @@ func TestGateStaysShutWhenTheCheckFails(t *testing.T) {
 }
 
 func TestEndedSessionGetsNoVehicleData(t *testing.T) {
+	t.Parallel()
 	for name, a := range vehicleAnswers {
 		for how, revocation := range revocations {
 			t.Run(name+"/"+how, func(t *testing.T) {

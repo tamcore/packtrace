@@ -132,6 +132,7 @@ func TestFormTellsWhatNativeFilesContain(t *testing.T) {
 
 // Bytes before the header must not turn a file into a recording after the VIN was checked.
 func TestShiftedRecordingIsNeverSaved(t *testing.T) {
+	t.Parallel()
 	h, db := app(t)
 	c := login(t, h, siblingVIN)
 	for _, vin := range []string{testVIN, "", siblingVIN} {

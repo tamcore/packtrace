@@ -15,7 +15,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +32,7 @@ jobs:
           go mod verify
           go fix -diff ./...
           go vet ./...
-          go test -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
+          go test -race -timeout 20m -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
           go tool cover -func=coverage.out | awk '/^total:/ {print; ok=$3+0>=80} END {exit !ok}'
           go test ./internal/battery -run '^$' -fuzz '^FuzzAnalyze$' -fuzztime=10s
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0

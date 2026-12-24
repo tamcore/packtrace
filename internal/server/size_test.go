@@ -62,6 +62,7 @@ func TestLongRecordingInAnArchiveNeedsAnAnswer(t *testing.T) {
 }
 
 func TestArchiveWithTooLargeResultsSavesNothing(t *testing.T) {
+	t.Parallel()
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	src := zigzags(17, 218)
@@ -78,6 +79,7 @@ func TestArchiveWithTooLargeResultsSavesNothing(t *testing.T) {
 }
 
 func TestArchiveWithHundredRecordingsIsImported(t *testing.T) {
+	t.Parallel()
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	listed(t, h, dropped(t, zigzags(100, 11), c))
