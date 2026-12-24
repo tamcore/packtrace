@@ -141,17 +141,24 @@ func (s *Store) writeReport(ctx context.Context, token string, v Vehicle, now ti
 // inSession runs write only while token is a live session of v, checked in the same transaction. A password change or
 // a closed vehicle ends the session, so a request authorized before it is refused with ErrDenied. Every write for a
 // web request goes through it. Writes without a session belong to the operator or open a session themselves.
+//
+// A vehicle with an owner needs a session of this account, and the account must own the vehicle now.
 func (s *Store) inSession(ctx context.Context, token string, v Vehicle, now time.Time,
 	write func(*sql.Tx) error) error {
-	const query = "SELECT EXISTS(SELECT 1 FROM sessions WHERE digest=? AND vehicle=? AND expires>?)"
+	if v.Owner != "" {
+		const owned = "SELECT EXISTS(SELECT 1 FROM vehicles WHERE id=? AND owner=?)"
+		return s.inAccount(ctx, v.Owner, token, Account{ID: v.Owner}, now, func(tx *sql.Tx, _ time.Time) error {
+			if err := allowed(tx.QueryRowContext(ctx, owned, v.Key, v.Owner)); err != nil {
+				return err
+			}
+			return write(tx)
+		})
+	}
+	const live = "SELECT EXISTS(SELECT 1 FROM sessions WHERE digest=? AND vehicle=? AND expires>?)"
 	current := clock(now)
 	return s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
-		var live bool
-		if err := tx.QueryRowContext(ctx, query, digest(token), v.Key, current().Unix()).Scan(&live); err != nil {
+		if err := allowed(tx.QueryRowContext(ctx, live, digest(token), v.Key, current().Unix())); err != nil {
 			return err
-		}
-		if !live {
-			return ErrDenied
 		}
 		return write(tx)
 	})

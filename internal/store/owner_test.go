@@ -49,6 +49,7 @@ const (
 	accountRow      = "account, no vehicle data"
 	accountSession  = "session of an account"
 	bothSessions    = "end of a session of either kind"
+	ownTest         = "vehicles_test.go checks the owner"
 	allRows         = "all rows, for the operator"
 	noRows          = "no rows"
 )
@@ -61,6 +62,8 @@ var withoutOwner = map[string]string{
 	"CreateFirstAdmin": accountRow, "DefaultPasswordWarning": accountRow, "AccountCredential": accountRow,
 	"SignIn": accountSession, "SignedIn": accountSession, "SignOut": accountSession,
 	"SessionEnd": bothSessions, "Ready": noRows, "Close": noRows, "Name": noRows,
+	"AddVehicle": ownTest, "Vehicles": ownTest, "VehicleByID": ownTest, "VehicleOfReport": ownTest,
+	"VehicleOfTest": ownTest, "NameVehicle": ownTest,
 	"Stats": allRows, "Expire": allRows, "Backup": allRows, "Restore": allRows,
 	"AccountHash": accountRow, "AccountForCode": accountRow, addMethod: accountRow, "SetLogin": accountRow,
 	"SetRole": accountRow, "IssueAccountCode": accountRow, "IssueAdminCode": accountRow, useCode: accountRow,
@@ -209,24 +212,27 @@ func TestRightOwnerReadsAndWrites(t *testing.T) {
 	}
 }
 
-// Every case has the vehicle of one history, a live session for it, and another owner.
+// Every case has the vehicle of one history, another owner, and a live session of this owner. Only a session without an
+// owner reaches the statements of the web writes, because inSession refuses the others.
 func TestWrongOwnerFindsAndChangesNothing(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	car, _ := vehicles(t)
 	first, second := accountHistory(t, db, "first", car), accountHistory(t, db, "second", car)
-	public := vinHistory(t, db, car)
+	public, unknown := vinHistory(t, db, car), newReportID()
 	for name, c := range map[string]struct {
 		h     history
 		owner string
 	}{
 		"vehicle of A and owner B":          {first, second.v.Owner},
 		"vehicle of A without an owner":     {first, ""},
-		"vehicle of A and an unknown owner": {first, newReportID()},
+		"vehicle of A and an unknown owner": {first, unknown},
 		"VIN history and owner A":           {public, first.v.Owner},
 	} {
-		v := c.h.v
+		v, token := c.h.v, ""
 		v.Owner = c.owner
-		token := session(t, db, v)
+		if c.owner != unknown {
+			token = session(t, db, v)
+		}
 		before := state(t, db.db.pool)
 		for method, read := range ownerReads(t, db, v, c.h) {
 			if found, err := read(); found || err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -234,7 +240,7 @@ func TestWrongOwnerFindsAndChangesNothing(t *testing.T) {
 			}
 		}
 		for method, write := range ownerWrites(t, db, v, c.h) {
-			if err := write(token); (err == nil) != quiet[method] {
+			if err := write(token); err == nil && !quiet[method] {
 				t.Errorf("%s: %s answered %v", name, method, err)
 			}
 			if !slices.Equal(state(t, db.db.pool), before) {
@@ -285,6 +291,7 @@ func TestImportFindsOnlyRecordingsOfTheOwner(t *testing.T) {
 	}
 	v := h.v
 	v.Owner = ""
+	token = session(t, db, v)
 	if saved, err := db.Import(t.Context(), token, v, time.Now(), batch); !errors.Is(err, sql.ErrNoRows) {
 		t.Error("another owner got an answer", saved, err)
 	}

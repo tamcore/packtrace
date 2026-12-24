@@ -1,0 +1,128 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+)
+
+// openSession opens a session without a sign-in, because the accounts of these tests have no password.
+func openSession(t *testing.T, db *Store, account string, end time.Time) string {
+	t.Helper()
+	token := randomID()
+	put(t, db.db.pool, "INSERT INTO account_sessions VALUES(?,?,?)", digest(token), account, end.Unix())
+	return token
+}
+
+// wrongSessions returns tokens that must not write for first. second is another account with the same VIN.
+func wrongSessions(t *testing.T, db *Store, first, second history, vin Vehicle) map[string]string {
+	t.Helper()
+	now := time.Now()
+	closed := openSession(t, db, first.v.Owner, now.Add(time.Hour))
+	if err := db.SignOut(t.Context(), closed); err != nil {
+		t.Fatal(err)
+	}
+	withoutOwner := first.v
+	withoutOwner.Owner = ""
+	return map[string]string{"signed out": closed, "past its end": openSession(t, db, first.v.Owner, now),
+		"of another account": session(t, db, second.v), "of the VIN": session(t, db, vin),
+		"of the vehicle without its owner": session(t, db, withoutOwner), "that nobody has": "x", "without a token": ""}
+}
+
+// accountVehicleWrites has every method that writes for a web request of an account on its vehicles.
+func accountVehicleWrites(t *testing.T, db *Store, h history, now time.Time) map[string]func(token string) error {
+	t.Helper()
+	out := webWrites(t, db, h.v, now, h.report, h.entry, "")
+	out["NameVehicle"] = func(token string) error { return db.NameVehicle(t.Context(), token, h.v, now, familyCar) }
+	out["AddVehicle"] = func(token string) error {
+		_, car := vehicles(t)
+		_, err := db.AddVehicle(t.Context(), token, h.v.Owner, car, now)
+		return err
+	}
+	return out
+}
+
+func TestEveryWebWriteOfAnAccountNeedsItsSession(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	vin, _ := vehicles(t)
+	first, second := accountHistory(t, db, "first", vin), accountHistory(t, db, "second", vin)
+	wrong := wrongSessions(t, db, first, second, vin)
+	taken, own := second.v, session(t, db, first.v)
+	taken.Owner = first.v.Owner
+	before, now := state(t, db.db.pool), time.Now()
+	for how, token := range wrong {
+		for name, write := range accountVehicleWrites(t, db, first, now) {
+			if err := write(token); !errors.Is(err, ErrDenied) {
+				t.Errorf("%s with a session %s: %v", name, how, err)
+			}
+		}
+	}
+	for name, write := range webWrites(t, db, taken, now, second.report, second.entry, "") {
+		if err := write(own); !errors.Is(err, ErrDenied) {
+			t.Errorf("%s with the vehicle of another account: %v", name, err)
+		}
+	}
+	wantState(t, db.db.pool, before)
+}
+
+// The session ends while each write waits for the lock of its account. So a sign-out also waits for a running write.
+func TestSessionThatEndsDuringTheWaitStopsEveryWrite(t *testing.T) {
+	one, two := servers(t)
+	vin, _ := vehicles(t)
+	h := accountHistory(t, one, "first", vin)
+	writes := accountVehicleWrites(t, two, h, time.Now())
+	data := func() []string {
+		out := make([]string, 0, len(replacedTables)+2)
+		for _, table := range append([]string{"accounts", "vehicles"}, replacedTables...) {
+			out = append(out, dump(t, one.db.pool, table)...)
+		}
+		return out
+	}
+	before := data()
+	for name, write := range writes {
+		token, done := session(t, one, h.v), make(chan error, 1)
+		err := one.exclusive(t.Context(), h.v.Owner, func(tx *sql.Tx) error {
+			go func() { done <- write(token) }()
+			time.Sleep(50 * time.Millisecond)
+			_, err := tx.ExecContext(t.Context(), "DELETE FROM account_sessions WHERE digest=?", digest(token))
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = <-done; !errors.Is(err, ErrDenied) {
+			t.Errorf("%s did not wait for the end of its session: %v", name, err)
+		}
+	}
+	if !slices.Equal(data(), before) {
+		t.Error("a refused write changed something")
+	}
+}
+
+// The operator has no session. The writes wait for the account too.
+func TestOperatorWaitsForTheAccount(t *testing.T) {
+	one, two := servers(t)
+	vin, _ := vehicles(t)
+	h := accountHistory(t, one, "first", vin)
+	for name, write := range operatorWrites(t, two, h.v, time.Now(), h.report) {
+		done := make(chan struct{})
+		err := one.exclusive(t.Context(), h.v.Owner, func(*sql.Tx) error {
+			go func() {
+				defer close(done)
+				_ = write("")
+			}()
+			select {
+			case <-done:
+				t.Error(name, "did not wait")
+			case <-time.After(50 * time.Millisecond):
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		<-done
+	}
+}

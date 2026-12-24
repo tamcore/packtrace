@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -17,6 +18,9 @@ const (
 
 // rowsOf returns the arguments of ofVehicle and ofReport, then more.
 func rowsOf(v Vehicle, more ...any) []any { return append([]any{v.Key, nullable(v.Owner)}, more...) }
+
+// lock returns the key for exclusive. All writes of an account and the end of its sessions share one lock.
+func (v Vehicle) lock() string { return cmp.Or(v.Owner, v.Key) }
 
 // refuseOther returns sql.ErrNoRows if v.Key is a vehicle of another owner. The foreign key accepts a new row without
 // an owner for every vehicle.

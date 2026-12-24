@@ -175,7 +175,12 @@ func (s *Store) Close() error { return s.db.pool.Close() }
 
 // Vehicle is the car of an account or a VIN history. A VIN history has no Owner, and its Key is the digest of the VIN.
 // VIN is empty when the session predates schema 4.
-type Vehicle struct{ Key, Suffix, VIN, Owner string }
+type Vehicle struct {
+	Key, Suffix, VIN, Owner string
+	// Name and Number tell the vehicles of an account apart. The name is optional.
+	Name   string
+	Number int
+}
 
 func VehicleFor(input string) (Vehicle, bool) {
 	vin := strings.ToUpper(strings.TrimSpace(input))
@@ -268,7 +273,7 @@ func (s *Store) Lock(ctx context.Context, token string) error {
 func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
 	raw []string, name string) (string, error) {
 	id := newReportID()
-	return id, s.exclusive(ctx, v.Key, func(tx *sql.Tx) error { return insert(ctx, tx, id, v, now, r, p, raw, name) })
+	return id, s.exclusive(ctx, v.lock(), func(tx *sql.Tx) error { return insert(ctx, tx, id, v, now, r, p, raw, name) })
 }
 
 func insert(ctx context.Context, tx *sql.Tx, id string, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
