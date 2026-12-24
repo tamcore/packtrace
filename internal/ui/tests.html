@@ -6,7 +6,7 @@
 <div><b>{{.Provider}}</b><p>Test of {{.Day}}{{with .Odometer}} · {{.}} km{{end}} · {{entered}}</p></div>
 <b>{{with .Health}}{{.}}% entered{{else}}View{{end}} →</b></a>
 {{end}}
-<p><a href="/tests/new">Enter a battery test</a></p>
+<p class="actions"><a href="/tests/new">Enter a battery test</a></p>
 {{end}}
 
 {{define "test"}}

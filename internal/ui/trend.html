@@ -10,7 +10,7 @@
 <p class="hint">The time zone of a capture time is unknown. The import time never replaces a missing capture time. To enter a date, open the report and use <b>Capture date</b>.</p>
 {{end}}
 {{with .Selected}}<section class="card limits" id="selected"><h2>{{.Label}}</h2>
-<p><a href="{{.Path}}">Open report</a></p>
+<p class="actions"><a href="{{.Path}}">Open report</a></p>
 <dl>{{range .Details}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}
 {{range (.Conditions true).Rows}}<dt>{{.Label}}</dt><dd>{{.Text}}, {{.Origin}}</dd>{{end}}</dl>
 {{with .Warnings}}<h3>Warnings</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}</section>{{end}}
