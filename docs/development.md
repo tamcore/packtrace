@@ -17,7 +17,7 @@ helm unittest charts/packtrace
 
 ## Tests with PostgreSQL
 
-The tests use SQLite and need no service. If `PACKTRACE_TEST_DATABASE_URL` names a PostgreSQL server, the same tests of the packages `store`, `server` and `cmd` use it instead. Each test gets its own schema and drops it at the end. Tests of files, backups and old SQLite schemas stay on SQLite. CI runs both.
+The tests use SQLite and need no service. If `PACKTRACE_TEST_DATABASE_URL` names a PostgreSQL server, the same tests of the packages `store`, `server` and `cmd` use it instead. Each test gets its own schema and drops it at the end. Tests of files, backups and old SQLite schemas stay on SQLite. CI tests every change with SQLite and with PostgreSQL 18 and 19.
 
 ```sh
 docker run -d --rm --name packtrace-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:18

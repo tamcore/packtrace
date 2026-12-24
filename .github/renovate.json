@@ -12,6 +12,32 @@
         "gomod"
       ],
       "automerge": false
+    },
+    {
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "automerge": false
+    },
+    {
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "matchCurrentVersion": "/^18\\./",
+      "allowedVersions": "/^18\\./"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The github-actions manager does not read images in a matrix",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci\\.yaml$/"
+      ],
+      "matchStrings": [
+        "- (?<depName>postgres):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }
