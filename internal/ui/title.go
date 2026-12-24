@@ -1,0 +1,50 @@
+package ui
+
+// Title names the state of the page. Browsers keep titles in tabs and in a synchronized history, so it never
+// contains text of the user or data of the vehicle.
+func (v View) Title() string {
+	title := v.state() + " · Packtrace"
+	if v.Error != "" {
+		return "Error: " + title
+	}
+	return title
+}
+
+// state follows the order of the template.
+func (v View) state() string {
+	switch {
+	case v.Drop != nil && v.Drop.Suffix != "":
+		return "Enter the vehicle password"
+	case v.Drop != nil:
+		return "Which vehicle is this?"
+	case v.Suffix == "":
+		return "Open a vehicle"
+	case v.Entry != nil && v.Latest:
+		return "Recalculated report"
+	case v.Entry != nil:
+		return "Original report"
+	case v.Review != nil && len(v.Review.Mappings) > 0:
+		return "Choose the vehicle profile"
+	case v.Review != nil:
+		return "Check the archive"
+	case v.Test != nil:
+		return v.Test.state()
+	case v.Trend != nil:
+		return "Battery over time"
+	case v.Batch != nil:
+		return "Import result"
+	}
+	return "Vehicle history"
+}
+
+func (p TestPage) state() string {
+	switch {
+	case p.Mode == TestDelete:
+		return "Delete battery test"
+	case p.Mode == TestForm && p.ID != "":
+		return "Edit battery test"
+	case p.Mode == TestForm:
+		return "Enter a battery test"
+	}
+	return "Independent battery test"
+}
