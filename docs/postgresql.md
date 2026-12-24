@@ -57,7 +57,7 @@ The app creates and upgrades the schema at startup, in one transaction. If sever
 
 ## Several processes
 
-Each process opens at most 10 connections. Writes for one vehicle run one after another, also across processes. The check of the session, the search for an equal recording, revisions of battery tests, setup codes and password changes happen under the same lock as the write. Different vehicles do not wait for each other. Retention, upgrades and the copy wait for all writes and keep out new ones. A write that waits longer than 5 seconds fails, and the user can repeat it. A session or a setup code that ends during the wait is refused. So the operator commands are safe while the server runs.
+Each process opens at most 10 connections. Writes for one vehicle run one after another, also across processes. The check of the session, the search for an equal recording, revisions of battery tests, setup codes and password changes happen under the same lock as the write. Different vehicles do not wait for each other. The clean-up of ended sessions and setup codes concerns all vehicles, so it leaves out the rows that another write holds, and the next one deletes them. Retention, upgrades and the copy wait for all writes and keep out new ones. A write that waits longer than 5 seconds fails, and the user can repeat it. A session or a setup code that ends during the wait is refused. So the operator commands are safe while the server runs.
 
 **Run one server replica.** The database allows several, but these things exist only in the memory of one process:
 

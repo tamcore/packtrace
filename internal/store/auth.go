@@ -31,7 +31,7 @@ func (s *Store) IssueSetupCode(ctx context.Context, v Vehicle, now time.Time) (s
 	rand.Read(buf[:])
 	code := base32.StdEncoding.EncodeToString(buf[:])
 	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM setup_codes WHERE expires<=?", now.Unix()); err != nil {
+		if err := s.deleteEnded(ctx, tx, "setup_codes", "vehicle", now); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO setup_codes VALUES(?,?,?)
