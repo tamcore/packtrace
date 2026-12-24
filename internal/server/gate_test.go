@@ -182,6 +182,9 @@ var withoutVehicleData = map[string]string{
 	"POST /open":              "answers with the start page or opens a new session",
 	"POST /close":             "answers with a redirect",
 	"POST /enroll":            "answers with the start page or opens a new session",
+	"GET /sign-in":            "form without data",
+	"POST /sign-in":           "answers with the form or opens a new session",
+	"POST /sign-out":          "answers with a redirect",
 }
 
 // A new route fails here until it has a case in vehicleAnswers or a reason in withoutVehicleData.

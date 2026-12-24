@@ -13,6 +13,16 @@ func (v View) Title() string {
 // state follows the order of the template.
 func (v View) state() string {
 	switch {
+	case v.SignIn:
+		return "Sign in"
+	case v.User.ID != "" && v.Suffix == "":
+		return "My reports"
+	}
+	return v.vehicleState()
+}
+
+func (v View) vehicleState() string {
+	switch {
 	case v.Drop != nil && v.Drop.Suffix != "":
 		return "Enter the vehicle password"
 	case v.Drop != nil:

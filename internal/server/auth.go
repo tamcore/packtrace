@@ -142,6 +142,15 @@ func (a appServer) verify(ctx context.Context, who party, key, hash, password st
 	if !a.passwords.reserve(key, time.Now()) {
 		return http.StatusTooManyRequests
 	}
+	status := a.compare(ctx, who, hash, password)
+	if status == 0 {
+		a.passwords.reset(key)
+	}
+	return status
+}
+
+// compare is verify without a limit for the attempts.
+func (a appServer) compare(ctx context.Context, who party, hash, password string) int {
 	ok := false
 	if !a.argon2(ctx, who, func() { ok = verifyPassword(hash, password) }) {
 		return http.StatusServiceUnavailable
@@ -149,7 +158,6 @@ func (a appServer) verify(ctx context.Context, who party, key, hash, password st
 	if !ok {
 		return http.StatusUnauthorized
 	}
-	a.passwords.reset(key)
 	return 0
 }
 
@@ -197,10 +205,6 @@ func (a appServer) enroll(w http.ResponseWriter, r *http.Request) {
 	if status == 0 {
 		a.codes.reset(v.Key)
 		a.waiting.dropVehicle(v.Key)
-		if err = a.revoke(r); err != nil {
-			fail(w, r, storeEndSession, "Cannot set password", err)
-			return
-		}
 	}
 	if status == http.StatusInternalServerError {
 		fail(w, r, storeEnroll, "Cannot set password", err)
@@ -210,7 +214,7 @@ func (a appServer) enroll(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, r, failure[status], status)
 		return
 	}
-	a.grant(w, r, token)
+	a.grant(w, r, token, vehicleLifetime)
 }
 
 // claim consumes code and stores pw. It returns 0 or the HTTP status of the failure, with the error of a status 500.
@@ -278,5 +282,5 @@ func (a appServer) password(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.waiting.dropVehicle(v.Key)
-	a.grant(w, r, token)
+	a.grant(w, r, token, vehicleLifetime)
 }

@@ -28,6 +28,9 @@ type appServer struct {
 
 	line             *line
 	passwords, codes *throttle // attempts to use them
+	logins           *throttle // attempts to sign in
+
+	accounts bool // adds the routes of accounts and accepts their sessions
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
@@ -35,7 +38,7 @@ func New(db *store.Store, secure bool) http.Handler { return handler(db, secure,
 
 func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
 	return appServer{db, ui.New(), secure, make(chan struct{}, argonSlots), profiles, newWaiting(),
-		&notices{items: map[string]notice{}}, &line{}, newThrottle(), newThrottle()}
+		&notices{items: map[string]notice{}}, &line{}, newThrottle(), newThrottle(), newThrottle(), false}
 }
 
 func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {
@@ -70,6 +73,9 @@ func (a appServer) routes() http.Handler {
 	m.HandleFunc("POST /profile", a.prefer)
 	a.testRoutes(m)
 	a.trendRoutes(m)
+	if a.accounts {
+		a.accountRoutes(m)
+	}
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	m.HandleFunc("GET /readyz", a.ready)
 	handler := a.traced(a.gated(http.NewCrossOriginProtection().Handler(m)))
@@ -84,6 +90,10 @@ func (a appServer) routes() http.Handler {
 }
 
 func (a appServer) home(w http.ResponseWriter, r *http.Request) {
+	if who, ok := a.account(r); ok {
+		a.render(w, r, ui.View{User: who}, http.StatusOK)
+		return
+	}
 	v, ok := a.vehicle(r)
 	if !ok {
 		a.intro(w, r, "", 200)
