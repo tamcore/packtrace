@@ -383,7 +383,7 @@ func TestPDFMissingChannels(t *testing.T) {
 
 func TestPDFDegreeSign(t *testing.T) {
 	s := render(t, analyze(t, "snapshot.txt"))
-	if !strings.Contains(s, "22.00 \xb0C)") || !strings.Contains(s, "24.20 \xb0C    /    2.20 K spread") {
+	if !strings.Contains(s, "22.00 \xb0C)") || !strings.Contains(s, "24.20 \xb0C    /    2.20 \xb0C spread") {
 		t.Error("temperatures lack the degree sign")
 	}
 	if regexp.MustCompile(`\d C\b`).MatchString(s) {

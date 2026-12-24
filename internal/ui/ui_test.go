@@ -90,9 +90,10 @@ func TestReadingsHaveATable(t *testing.T) {
 		`<tr><th scope="row">1</th><td colspan="2">No reading</td></tr>`,
 		`<tr><th scope="row">5</th><td>3.700 V</td><td>−33 mV, lowest</td></tr>`,
 		`<tr><th scope="row">101</th><td>3.800 V</td><td>+67 mV, highest</td></tr>`,
-		`<tr><th scope="row">1</th><td>−1.50 °C</td><td>−1.0 K, lowest</td></tr>`,
+		`<tr><th scope="row">1</th><td>−1.50 °C</td><td>−1.0 °C, lowest</td></tr>`,
+		`<tr><th scope="row">2</th><td>0.50 °C</td><td>+1.0 °C, highest</td></tr>`, "-1.50 – 0.50 °C · 2.00 °C spread",
 		"<dt>No reading</dt><dd>Groups 1, 3, 4, 6–100</dd>", "<dt>No reading</dt><dd>Sensor 3</dd>",
-		"from the average of the available groups in mV", "from the average of the available sensors in K",
+		"from the average of the available groups in mV", "from the average of the available sensors in °C",
 		`<div class="grid" aria-hidden="true">`, "<span>05 ▼</span>3.700", "<span>101 ▲</span>3.800",
 	} {
 		if !strings.Contains(body, want) {
@@ -101,6 +102,9 @@ func TestReadingsHaveATable(t *testing.T) {
 	}
 	if n := strings.Count(body, `<th scope="row">`); n != 104 {
 		t.Errorf("%d rows", n)
+	}
+	if s := regexp.MustCompile(`(\d|in) K\b`).FindString(body); s != "" {
+		t.Errorf("temperature difference in kelvin: %q", s)
 	}
 	if strings.Contains(body, "0.000 V") {
 		t.Error("a missing reading became zero")

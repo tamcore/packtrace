@@ -62,9 +62,12 @@ func TestSpreadNamesExtremes(t *testing.T) {
 		"one missing": {cellsOf(3.701, nan), []string{"1 of the positions 1 to 2 has no reading",
 			"highest: Group 1 at 3.701 V", "across 1 group"}},
 		"temperatures": {Point{Temps: gridOf(-1.5, 0, 1.496, 0)}.TempSpread(), []string{
-			"Lowest: Sensor 1 at −1.50 °C, 1.5 K below the average", "Highest: Sensor 3 at 1.50 °C, 1.5 K above the average",
+			"Lowest: Sensor 1 at −1.50 °C, 1.5 °C below the average", "Highest: Sensor 3 at 1.50 °C, 1.5 °C above the average",
 			"Average: 0.00 °C across 4 sensors"}},
-		"whole degrees": {Point{Temps: gridOf(20, 21)}.TempSpread(), []string{"rounded to 1 K"}},
+		"tied sensors": {Point{Temps: gridOf(20, nan, 22, 20)}.TempSpread(), []string{
+			"Lowest: Sensors 1 and 4 at 20.00 °C, 0.7 °C below the average", "Highest: Sensor 3 at 22.00 °C, 1.3 °C above",
+			"1 of the positions 1 to 4 has no reading", "rounded to 1 °C. Finer differences are not resolved."}},
+		"whole degrees": {Point{Temps: gridOf(20, 21)}.TempSpread(), []string{"rounded to 1 °C"}},
 	} {
 		has(t, name+"\n"+spreadText(c.s), slices.Concat(c.want,
 			[]string{"Charge level, load, temperature and rounding affect the spread", "not a health threshold"})...)

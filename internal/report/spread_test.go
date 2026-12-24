@@ -70,6 +70,26 @@ func TestPDFStatistics(t *testing.T) {
 	}
 }
 
+func TestPDFShowsTemperatureDifferencesInCelsius(t *testing.T) {
+	e := pack(slices.Repeat([]float64{3.78}, 96)...)
+	sensors := slices.Repeat([]float64{20, 22, 24}, 120)
+	e.End.Temps = battery.Grid{Values: sensors, Present: slices.Repeat([]bool{true}, len(sensors)), Count: len(sensors),
+		Min: 20, Max: 24}
+	for _, sanitized := range []bool{false, true} {
+		text := bodyText(t, e, sanitized)
+		for _, want := range []string{"24.00 \xb0C / 4.00 \xb0C spread", "2.0 \xb0C below the average",
+			"2.0 \xb0C above the average", "Temperature sensors / continued", "from the average in \xb0C:",
+			"rounded to 1 \xb0C.", "The spread is 4.00 \xb0C."} {
+			if !strings.Contains(text, squeeze(want)) {
+				t.Errorf("sanitized=%v: missing %q", sanitized, want)
+			}
+		}
+		if s := regexp.MustCompile(`(\.\d+|roundedto1|averagein)K`).FindString(text); s != "" {
+			t.Errorf("sanitized=%v: temperature difference in kelvin: %q", sanitized, s)
+		}
+	}
+}
+
 func TestPDFKeepsNotesWithTheirGrid(t *testing.T) {
 	for n := 60; n <= 240; n += 6 {
 		readings := slices.Repeat([]float64{3.78}, n)
