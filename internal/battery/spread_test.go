@@ -90,6 +90,29 @@ func TestSpreadIgnoresMissingChannels(t *testing.T) {
 	}
 }
 
+func TestSpreadMarksTiesAndMissingChannels(t *testing.T) {
+	nan := math.NaN()
+	for name, c := range map[string]struct {
+		s              Spread
+		marks, missing string
+	}{
+		"ties":        {cellsOf(3.7, 3.8, 3.7, 3.75, 3.8), "l h l - h", ""},
+		"one gap":     {cellsOf(3.7, nan, 3.8), "l - h", "Group 2"},
+		"many gaps":   {cellsOf(nan, nan, nan, 3.7, nan, 3.8), "- - - l - h", "Groups 1–3, 5"},
+		"all equal":   {cellsOf(3.7, 3.7), "- -", ""},
+		"one reading": {cellsOf(3.7, nan), "- -", "Group 2"},
+		"sensors":     {Point{Temps: gridOf(21, nan, 22)}.TempSpread(), "l - h", "Sensor 2"},
+	} {
+		marks := make([]string, len(c.s.Tiles))
+		for i, tile := range c.s.Tiles {
+			marks[i] = (tile.Extreme + "-")[:1]
+		}
+		if got := strings.Join(marks, " "); got != c.marks || c.s.Missing() != c.missing {
+			t.Errorf("%s: %q, missing %q", name, got, c.s.Missing())
+		}
+	}
+}
+
 func TestSpreadShadesHaveFixedMeaning(t *testing.T) {
 	uneven := func(span float64) Spread { return cellsOf(3.700, 3.700+span, 3.700+span/2) }
 	for name, c := range map[string]struct {

@@ -230,9 +230,14 @@
 </dl></section>
 {{end}}
 {{define "spread"}}
-{{if .Count}}<dl class="stats">{{range .Lines}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}</dl>
-<p class="hint">Colors and signed numbers show the deviation from the average in {{.Diff}}:</p>
+{{if .Count}}<dl class="stats">{{range .Lines}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}
+{{with .Missing}}<dt>No reading</dt><dd>{{.}}</dd>{{end}}</dl>
+<p class="hint">Colors and signed numbers show the deviation from the average of the available {{.Noun}}s in {{.Diff}}.{{if ne (len .Low.Channels) .Count}} ▼ marks each lowest reading and ▲ each highest reading.{{end}}</p>
 <ul class="legend">{{range .Legend}}<li class="{{shade .Shade}}">{{.Text}}</li>{{end}}</ul>{{end}}
-<div class="grid">{{range .Tiles}}<div class="{{if .Present}}{{shade .Shade}}{{else}}missing{{end}}"><span>{{printf "%02d" .ID}}</span>{{.Value}}<span>{{.Deviation}}</span></div>{{end}}</div>
+<div class="grid" aria-hidden="true">{{range .Tiles}}<div class="{{if .Present}}{{shade .Shade}}{{else}}missing{{end}}"><span>{{printf "%02d" .ID}}{{with .Extreme}}{{if eq . "lowest"}} ▼{{else}} ▲{{end}}{{end}}</span>{{.Value}}<span>{{.Deviation}}</span></div>{{end}}</div>
+<details><summary>All {{.Noun}} readings as a table</summary>
+<table><thead><tr><th scope="col">Number</th><th scope="col">Reading</th><th scope="col">Deviation from the average</th></tr></thead>
+<tbody>{{range .Tiles}}<tr><th scope="row">{{.ID}}</th>{{if .Present}}<td>{{.Value}} {{$.Unit}}</td><td>{{.Deviation}} {{$.Diff}}{{with .Extreme}}, {{.}}{{end}}</td>{{else}}<td colspan="2">No reading</td>{{end}}</tr>
+{{end}}</tbody></table></details>
 {{range .Notes}}<p class="hint">{{.}}</p>{{end}}
 {{end}}

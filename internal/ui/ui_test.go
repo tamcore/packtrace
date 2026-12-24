@@ -59,10 +59,10 @@ func TestChannelStatistics(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`<div class="s0"><span>02</span>3.720<span>−53</span></div>`,
-		`<div class="s5"><span>01</span>3.800<span>+27</span></div>`,
+		`<div class="s0"><span>02 ▼</span>3.720<span>−53</span></div>`,
+		`<div class="s5"><span>01 ▲</span>3.800<span>+27</span></div>`,
 		`<div class="missing"><span>03</span>–<span></span></div>`,
-		`<div class="s4"><span>02</span>25.00<span>+1.8</span></div>`,
+		`<div class="s4"><span>02 ▲</span>25.00<span>+1.8</span></div>`,
 		"3 of 4", "2 of 2",
 	} {
 		if !strings.Contains(body, want) {
@@ -73,6 +73,32 @@ func TestChannelStatistics(t *testing.T) {
 		if strings.Contains(body, bad) {
 			t.Errorf("page contains %q", bad)
 		}
+	}
+}
+
+func TestReadingsHaveATable(t *testing.T) {
+	cells := make([]float64, 101)
+	cells[1], cells[4], cells[100] = 3.7, 3.7, 3.8
+	body := render(t, battery.Point{Cells: grid(cells...), Temps: grid(-1.5, 0.5, 0)})
+	for _, want := range []string{
+		"<summary>All group readings as a table</summary>", "<summary>All sensor readings as a table</summary>",
+		`<tr><th scope="row">1</th><td colspan="2">No reading</td></tr>`,
+		`<tr><th scope="row">5</th><td>3.700 V</td><td>−33 mV, lowest</td></tr>`,
+		`<tr><th scope="row">101</th><td>3.800 V</td><td>+67 mV, highest</td></tr>`,
+		`<tr><th scope="row">1</th><td>−1.50 °C</td><td>−1.0 K, lowest</td></tr>`,
+		"<dt>No reading</dt><dd>Groups 1, 3, 4, 6–100</dd>", "<dt>No reading</dt><dd>Sensor 3</dd>",
+		"from the average of the available groups in mV", "from the average of the available sensors in K",
+		`<div class="grid" aria-hidden="true">`, "<span>05 ▼</span>3.700", "<span>101 ▲</span>3.800",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if n := strings.Count(body, `<th scope="row">`); n != 104 {
+		t.Errorf("%d rows", n)
+	}
+	if strings.Contains(body, "0.000 V") {
+		t.Error("a missing reading became zero")
 	}
 }
 

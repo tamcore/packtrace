@@ -15,7 +15,7 @@ The choice applies per browser profile. Private windows and browsers that block 
 - `/static/drop.js` accepts a file that you drop on the start page, shows that the upload runs, and stops a second submission. The browser sends the normal form, so the policy needs no exception and the page works without script.
 - The Content Security Policy allows only same-origin scripts: `default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'`.
 
-Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same colors in both themes and in the PDF, so a report reads the same everywhere. Each tile also shows its deviation with a sign, so the map works without color. See [the color steps](analysis.md#cell-group-and-temperature-spread).
+Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same colors in both themes and in the PDF, so a report reads the same everywhere. Each tile also shows its deviation with a sign and marks the lowest and highest readings, so the map works without color. A table below the map has the same values. See [the color steps](analysis.md#cell-group-and-temperature-spread).
 
 ## Titles and navigation
 

@@ -77,7 +77,9 @@ Reports from before this rule compared samples of any age. The stored analysis s
 
 Above each map, HTML and PDF name the lowest and the highest channel, the average and both deviations. All tied channels are named. More than five are counted first and listed as ranges, for example "12 groups at 3.780 V, 8 mV below the average: 1–7, 9, 11–14". The average covers only channels with a reading, inside the declared count of the profile. A missing channel never counts as zero, and the report states how many positions have no reading. If the profile declares no count, the report states only the number of channels in the export.
 
-The number with a sign in each tile is its deviation from the average, in mV or K (a difference of 1 K equals 1 °C). The tile color repeats it in fixed steps, blue below and orange above the average:
+In HTML, the summary also names the positions without a reading. The map marks each lowest reading with ▼ and each highest reading with ▲. If all readings are equal, it has no mark. Below the map, **All group readings as a table** and **All sensor readings as a table** list each number with its reading, its deviation and the same marks as words. Screen readers get the table and not the map, so they do not read the values twice. The PDF is unchanged.
+
+The number with a sign in each tile is its deviation from the average, in mV or K (a difference of 1 K equals 1 °C). Packtrace calculates it from the exact average, so it can differ by 1 mV from the difference of the shown numbers. The tile color repeats it in fixed steps, blue below and orange above the average:
 
 | Shade | Cell groups | Temperature sensors |
 | --- | --- | --- |

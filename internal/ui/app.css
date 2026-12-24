@@ -54,7 +54,7 @@ aside p{color:inherit}
 ul{margin:6px 0 0;padding-left:17px}
 .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:18px;font-variant-numeric:tabular-nums}
 .grid div{font-weight:650;font-size:14px;text-align:center;padding:7px 0;border-radius:5px}
-.grid span{display:block;font-weight:480;font-size:11px}
+.grid span{display:block;font-weight:480;font-size:13px}
 .s0{color:#ffffff;background:#1d5c94}.s1{color:#142f32;background:#7fb2dc}.s2{color:#142f32;background:#c4ddf0}.s3{color:#142f32;background:#e3e7e6}.s4{color:#142f32;background:#f8d9b0}.s5{color:#142f32;background:#eea04f}.s6{color:#ffffff;background:#94460f}
 .missing{outline:1px dashed var(--field);outline-offset:-1px}
 .legend{display:flex;flex-wrap:wrap;gap:4px;padding:0;list-style:none;font-size:12px;font-variant-numeric:tabular-nums}.legend li{padding:3px 8px;border-radius:5px;white-space:nowrap}
@@ -65,12 +65,12 @@ dl{display:grid;grid-template-columns:auto auto;margin-bottom:0}dt,dd{padding:6p
 footer{padding:22px 0 42px;border-top:1px solid var(--line);margin-top:46px}
 @media(max-width:820px){
 .intro,.split{grid-template-columns:100%;gap:18px}.art{display:none}.copy{max-width:490px;margin:auto}
-.grid{grid-template-columns:repeat(6,1fr)}.heading{align-items:flex-start;flex-direction:column}
+.grid{grid-template-columns:repeat(auto-fill,minmax(54px,1fr))}.heading{align-items:flex-start;flex-direction:column}
 .metrics{grid-template-columns:100%;gap:12px}.metrics div{display:flex;align-items:center;justify-content:space-between}
 .metrics small{max-width:42%;letter-spacing:.5px}
 nav,main{padding-inline:16px}nav,nav form{gap:9px;font-size:12px}nav{min-height:62px;row-gap:0}main{padding-top:30px}
 .card,.metrics{padding:16px}.logo{font-size:19px;gap:6px}.logo i{width:17px;height:18px}
-.grid div,.row p{font-size:12px}.buttons{font-size:14px}.button{padding:12px}
+.row p{font-size:12px}.buttons{font-size:14px}.button{padding:12px}
 h2{font-size:19px}dl,footer{font-size:13px}
 :is(.conditions,.limits) dl{grid-template-columns:100%}:is(.conditions,.limits) dt{padding-bottom:0;color:var(--muted)}:is(.conditions,.limits) dd{padding-top:0;text-align:left}.conditions span{display:inline;margin-left:8px}
 }
