@@ -37,6 +37,7 @@ const (
 	damaged     = "damaged"
 	badStart    = "start time"
 	badTime     = "sample time"
+	badPlace    = "time of a position"
 	noSample    = "no complete sample"
 	noHeader    = "header is incomplete"
 	badTag      = "unknown record"
@@ -78,6 +79,7 @@ func TestNativeRecordsRejected(t *testing.T) {
 	head := brctest.Header(2, brctest.Model, midnight)
 	soc := slices.Clip(slices.Clone(head).Channel(1, display, percentCode))
 	ok := slices.Clip(charge(head))
+	two := slices.Clip(slices.Clone(ok).Channel(2, "x", 0))
 	define := slices.Clip(ok.U32(brctest.ChannelTag).U32(2))
 	long := strings.Repeat("canary", maxFault)
 	many := slices.Clone(head)
@@ -96,6 +98,8 @@ func TestNativeRecordsRejected(t *testing.T) {
 		"defined twice":        {ok.Channel(1, display, percentCode), "defined twice"},
 		"decreasing time":      {ok.Sample(4, 1, 80), badTime},
 		"decreasing, no value": {ok.Sample(4, 1, math.NaN()).Sample(6, 1, 80), badTime},
+		"late and decreasing":  {two.Sample(3, 2, 1).Sample(2, 2, 1), badTime},
+		"late and negative":    {two.Sample(-1, 2, 1), badTime},
 		"negative time":        {soc.Sample(-1, 1, 80), badTime},
 		"time is no number":    {ok.Sample(math.NaN(), 1, 80), badTime},
 		"infinite time":        {ok.Sample(math.Inf(1), 1, 80), badTime},
@@ -107,6 +111,29 @@ func TestNativeRecordsRejected(t *testing.T) {
 		"huge length":          {append(define, 0xff, 0xff, 0xff, 0xff, 0x07), damaged},
 		"endless length":       {append(define, slices.Repeat([]byte{0x80}, 12)...), damaged},
 		"too many channels":    {many, "channels"},
+	} {
+		rejected(t, name, string(c.src), c.reason)
+	}
+}
+
+func TestNativePositionsRejected(t *testing.T) {
+	ok := slices.Clip(charge(brctest.Header(2, brctest.Model, midnight)))
+	at := func(b brctest.Raw, times ...float64) brctest.Raw {
+		for _, s := range times {
+			b = b.Position(brctest.Place{At: s, Latitude: brctest.Position, Longitude: brctest.Longitude})
+		}
+		return b
+	}
+	for name, c := range map[string]struct {
+		src    brctest.Raw
+		reason string
+	}{
+		"decreasing":     {at(ok, 3, 2), badPlace},
+		"negative":       {at(ok, -1), badPlace},
+		"no number":      {at(ok, math.NaN()), badPlace},
+		"over a year":    {at(ok, maxElapsed+1), badPlace},
+		"no sample":      {at(brctest.Header(2, brctest.Model, midnight), 1), noSample},
+		"unknown record": {at(ok, 3).U32(0xcafe), badTag},
 	} {
 		rejected(t, name, string(c.src), c.reason)
 	}
