@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -235,6 +236,32 @@ func TestPDFShowsStoredProfile(t *testing.T) {
 			if text := pdfText(t, b); !strings.Contains(text, want) || strings.Contains(text, "77 kWh") {
 				t.Errorf("sanitized=%v: missing %q or shows a capacity", sanitized, want)
 			}
+		}
+	}
+}
+
+// A saved report has the times of excluded readings in a finished text.
+func TestSanitizedPDFHasNoTimeOfDay(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/midtrip.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	evening := regexp.MustCompile(`(?m)^\d+`).ReplaceAllStringFunc(string(raw), func(s string) string {
+		at, _ := strconv.Atoi(s)
+		return strconv.Itoa(at + 63720) // 17:42:00
+	})
+	r := analyzeText(t, evening)
+	r.Misread = []string{"1 displayed charge reading was excluded as wrongly decoded: 5.0% at 17:51:00. No estimate."}
+	for sanitized, want := range map[bool][]string{false: {"(17:42:00 ", "5.0% at 17:51:00. No"},
+		true: {"(0:00:00 ", "5.0%. No"}} {
+		text := bodyText(t, store.Entry{Alias: "VIN ending 0001", Report: r}, sanitized)
+		for _, s := range want {
+			if !strings.Contains(text, drawnAs(s)) {
+				t.Errorf("sanitized=%v: PDF lacks %q", sanitized, s)
+			}
+		}
+		if sanitized && regexp.MustCompile(`1[789]:\d\d:\d\d`).MatchString(text) {
+			t.Error("the sanitized PDF shows the time of day")
 		}
 	}
 }

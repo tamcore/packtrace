@@ -120,11 +120,12 @@ func (p *page) limits(ls []battery.Line) {
 	}
 }
 
-// PDF renders the report. A sanitized copy also replaces the document dates with a fixed epoch.
+// PDF renders the report. A sanitized copy has no time of day and replaces the document dates with a fixed epoch.
 func PDF(e store.Entry, sanitized bool) ([]byte, error) {
 	p := newPage(e, sanitized)
 	p.SetTitle("Packtrace battery report", false)
 	if sanitized {
+		e.Report = e.Sanitized()
 		p.SetCreationDate(time.Unix(0, 0).UTC())
 		p.SetModificationDate(time.Unix(0, 0).UTC())
 	}
