@@ -18,6 +18,7 @@ type sessionGate struct {
 	http.ResponseWriter
 	r             *http.Request
 	check         func() error // nil while the request uses no session
+	lost          error        // the session lookup failed, so nobody knows if a vehicle is open
 	started, shut bool
 }
 
@@ -29,18 +30,18 @@ func (g *sessionGate) WriteHeader(status int) {
 		return
 	}
 	g.started = true
+	err := g.lost
 	// A redirect carries no data and follows a write that can end the session itself, such as a password change.
-	if g.check == nil || status/100 == 3 {
-		g.ResponseWriter.WriteHeader(status)
-		return
+	if err == nil && g.check != nil && status/100 != 3 {
+		err = g.check()
 	}
-	err := g.check()
 	if err == nil {
 		g.ResponseWriter.WriteHeader(status)
 		return
 	}
 	g.shut = true
 	g.Header().Del("Content-Disposition")
+	g.Header().Del("Location")
 	if errors.Is(err, sql.ErrNoRows) {
 		err = store.ErrDenied
 	}
@@ -62,6 +63,17 @@ func (a appServer) gated(next http.Handler) http.Handler {
 		g := &sessionGate{ResponseWriter: w, r: r}
 		next.ServeHTTP(g, r.WithContext(context.WithValue(r.Context(), gateKey{}, g)))
 	})
+}
+
+// unread answers a request that would act without a vehicle although its session lookup failed. All other handlers
+// only write an answer then, which the gate replaces.
+func unread(w http.ResponseWriter, r *http.Request) bool {
+	g, ok := r.Context().Value(gateKey{}).(*sessionGate)
+	if !ok || g.lost == nil {
+		return false
+	}
+	w.WriteHeader(http.StatusInternalServerError)
+	return true
 }
 
 // uses ties the answer of r to a session.

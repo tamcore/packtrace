@@ -17,6 +17,21 @@ type serverError struct{ text, state string }
 
 func (e serverError) Error() string { return e.text }
 
+// Primary result codes of SQLite.
+const (
+	sqliteBusy   = 5
+	sqliteLocked = 6
+)
+
+// IsBusy reports that another write holds the lock or that no connection is free, so a new attempt can work.
+func IsBusy(err error) bool {
+	if e, ok := errors.AsType[serverError](err); ok {
+		return e.state == "SQLSTATE 55P03" || e.state == "SQLSTATE 53300"
+	}
+	e, ok := errors.AsType[*sqlite.Error](err)
+	return ok && (e.Code()&0xff == sqliteBusy || e.Code()&0xff == sqliteLocked)
+}
+
 // ErrorClass names the kind of an error for the log: a fixed word, a code of the database or the Go type. It never
 // repeats the text of the error, which can quote stored values, file names or addresses.
 func ErrorClass(err error) string {

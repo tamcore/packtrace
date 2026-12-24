@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -35,6 +36,9 @@ func (r reader) QueryRowContext(ctx context.Context, query string, args ...any) 
 // everything is the lock key for an operation that concerns all vehicles.
 const everything = ""
 
+// beforeCommit lets a test end a request between its last statement and the commit.
+var beforeCommit = func(*sql.Tx) {}
+
 // exclusive runs write in a transaction that no other write for the vehicle overlaps.
 func (s *Store) exclusive(ctx context.Context, vehicle string, write func(*sql.Tx) error) error {
 	tx, err := s.db.pool.BeginTx(ctx, nil)
@@ -42,13 +46,18 @@ func (s *Store) exclusive(ctx context.Context, vehicle string, write func(*sql.T
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err = s.lock(ctx, tx, vehicle); err != nil {
-		return err
+	if err = s.lock(ctx, tx, vehicle); err == nil {
+		err = write(tx)
 	}
-	if err = write(tx); err != nil {
-		return err
+	if err == nil {
+		beforeCommit(tx)
+		err = tx.Commit()
 	}
-	return tx.Commit()
+	// The end of ctx rolls tx back in the background. A statement or a commit after that only says ErrTxDone.
+	if errors.Is(err, sql.ErrTxDone) && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 
 // clock continues a given time. A wait for a lock or a connection can outlast a session or a setup code, so a

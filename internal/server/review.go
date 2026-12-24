@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -76,7 +77,7 @@ func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	key := binding(r)
 	end, err := a.sessionEnd(r)
 	if err == nil && !a.waiting.hold(key, p, end) {
-		note(r.Context(), overloadHeld, nil)
+		note(r.Context(), overloadHeld, "")
 		a.history(w, r, v, tooManyWait, http.StatusServiceUnavailable)
 		return
 	}
@@ -86,7 +87,10 @@ func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	}
 	if err != nil {
 		a.waiting.drop(key)
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, http.ErrNoCookie) {
+			err = store.ErrDenied
+		}
+		writeFailed(w, r, storeSession, err, "Could not check the session")
 		return
 	}
 	http.Redirect(w, r, "/import", http.StatusSeeOther)

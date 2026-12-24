@@ -265,5 +265,5 @@ func TestTestsNeedDatabase(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	check(t, h, confirmForm(c, testsPath, minimal()), 401)
+	check(t, h, confirmForm(c, testsPath, minimal()), 500)
 }

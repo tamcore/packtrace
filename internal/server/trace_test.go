@@ -258,7 +258,7 @@ func TestOnlyAnOverloadIsAWarning(t *testing.T) {
 		h := AccessLog(slog.New(slog.NewJSONHandler(&buf, nil)), http.HandlerFunc(
 			func(w http.ResponseWriter, r *http.Request) {
 				for _, op := range c.causes {
-					note(r.Context(), op, nil)
+					note(r.Context(), op, "")
 				}
 				w.WriteHeader(c.status)
 			}))

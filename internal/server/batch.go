@@ -264,7 +264,7 @@ func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 		return
 	}
 	if err != nil {
-		fail(w, r, storeImport, "Could not save report. Nothing was saved.", err)
+		fail(w, r, storeImport, notSaved, err)
 		return
 	}
 	http.Redirect(w, r, a.outcome(r, p, reports), http.StatusSeeOther)

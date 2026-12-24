@@ -132,7 +132,7 @@ func loadFailed(w http.ResponseWriter, r *http.Request, err error) bool {
 	case errors.Is(err, store.ErrExpired):
 		http.Error(w, expiredMessage, http.StatusGone)
 	default:
-		fail(w, r, storeReport, "Could not open report", err)
+		fail(w, r, storeReport, notOpened, err)
 	}
 	return true
 }
@@ -235,6 +235,9 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	e, notice, err := a.follow(r, v, e)
+	if broke(w, r, notOpened, err) {
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return

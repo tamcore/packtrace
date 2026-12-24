@@ -56,6 +56,9 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 		a.join(w, r, open, p, "")
 		return
 	}
+	if unread(w, r) {
+		return
+	}
 	owner := id.owner
 	if !id.known {
 		a.park(w, r, p)
@@ -87,7 +90,10 @@ func (a appServer) join(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	if p.nameless = (id.native || p.landed) && !id.known && !p.confirmed; p.nameless {
 		want = askFirst
 	}
-	if p, err = a.evaluate(r, v, p, want); err != nil {
+	if p, err = a.evaluate(r, v, p, want); broke(w, r, notSaved, err) {
+		return
+	}
+	if err != nil {
 		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
@@ -97,6 +103,9 @@ func (a appServer) join(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 // admit opens an authorized vehicle for an upload that can be imported. hash is the credential that was checked.
 func (a appServer) admit(w http.ResponseWriter, r *http.Request, v store.Vehicle, hash string, p pending) {
 	p, err := a.evaluate(r, v, p, "")
+	if broke(w, r, notSaved, err) {
+		return
+	}
 	if err != nil {
 		a.unpark(w, r)
 		a.intro(w, r, err.Error(), http.StatusUnprocessableEntity)
@@ -130,7 +139,7 @@ func withSession(r *http.Request, token string) *http.Request {
 func (a appServer) evaluate(r *http.Request, v store.Vehicle, p pending, want string) (pending, error) {
 	next, err := a.choice(r.Context(), v)
 	if err != nil {
-		return p, errors.New("could not read the remembered profile")
+		return p, internalError{err, storePreference}
 	}
 	p.parts = slices.Clone(p.parts)
 	for i := range p.parts {
@@ -163,7 +172,7 @@ func (a appServer) park(w http.ResponseWriter, r *http.Request, p pending) {
 	token := rand.Text()
 	p.id, p.anonymous = rand.Text(), true
 	if !a.waiting.hold(dropKey(token), p, time.Now().Add(reviewTime)) {
-		note(r.Context(), overloadParked, nil)
+		note(r.Context(), overloadParked, "")
 		a.intro(w, r, tooManyDrops, http.StatusServiceUnavailable)
 		return
 	}
@@ -247,6 +256,9 @@ func named(r *http.Request) (store.Vehicle, string) {
 // unlock continues a parked upload with an open session of its vehicle or with the password.
 func (a appServer) unlock(w http.ResponseWriter, r *http.Request, key string, p pending, owner store.Vehicle) {
 	open, isOpen := a.vehicle(r)
+	if unread(w, r) {
+		return
+	}
 	if isOpen && open.Key != owner.Key {
 		a.askOwner(w, r, p, otherOpen, http.StatusConflict)
 		return
