@@ -190,6 +190,20 @@ The report counts the excluded readings, lists the first ten of each channel wit
 
 **Change in `segments/5`.** Up to `segments/4`, such a reading made the interval ambiguous. Recordings without an excluded reading have the same intervals and figures as before. Saved reports stay unchanged until you select **Recalculate**. As with every new algorithm version, confirmations and dashboard readings of a recording do not carry over.
 
+## Size of a result
+
+For each interval with measured counters, a report keeps the readings of all cell groups and temperature sensors at both ends. So you can select every interval later, also after its original files were removed. The saved result therefore grows with the number of intervals and channels.
+
+| Limit | Value | Margin |
+| --- | --- | --- |
+| Result of one recording | 1 MiB | About 220 measured intervals with 96 cell groups and 24 temperature sensors. An interval of this size needs about 4.7 kB. The largest number of channels, 999 of each kind, leaves room for about 20 intervals |
+| Results of one ZIP archive together | 16 MiB | 100 recordings with 10 such intervals each need about 5 MB |
+
+- **A recording above its limit** gives no report. The message states the limit and the number of intervals. In an archive, Packtrace asks before it imports the other recordings without this one. Record shorter sessions, or export the recording as CSV and split it.
+- **An archive above its limit** is refused as a whole, and nothing is saved. Import the recordings in several smaller archives.
+- Packtrace never shortens a result and never leaves out an interval because of its size.
+- The limits apply to new imports only. Saved reports of any size stay as they are, and **Recalculate** also works for them, because it saves nothing.
+
 ## Integrated cross-check
 
 For a recording with `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Current`, Packtrace integrates pack power P = V × I with the trapezoid rule. The signal mapping declares that positive current leaves the pack. It joins two power samples only if they are at most 60 s apart and voltage and current are each at most 5 s old. Output (P > 0) and input (P < 0) are integrated and compared separately with the discharge and charge counters, so regeneration never hides a difference. A step whose power changes sign is split at the zero crossing. Each part goes to its own direction, and the two parts share the step's sampling and quantization bounds by time. A ramp from +40 to −40 kW over 60 s therefore counts 0.1667 kWh output and 0.1667 kWh input. An interval boundary inside a step splits it the same way. The power at the boundary is interpolated linearly, and each part goes to its own interval. Time that two power samples do not bracket, for example before the first sample of a recording, counts as a gap and lowers the coverage. Coverage is never clipped, so no interval can hold more time or energy than its own span. Snapshot pairs and reports saved before this check have no cross-check.

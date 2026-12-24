@@ -26,8 +26,16 @@ const (
 		"recordings separately, one .brc file at a time. Reason: %w"
 	namelessPart = "recording %d of %d has no valid VIN. Nothing was saved. Drop this .brc file on its own and enter " +
 		"the VIN there. Then import the others without it"
+	largeResult = "the result of this recording is larger than %d MiB, the limit for one report. It has %d intervals, " +
+		"and Packtrace keeps the readings of all cell groups and sensors for both ends of each one. Nothing of it is " +
+		"saved. Record shorter sessions, or export the recording as CSV and split it"
+	largeResults = "the results of this archive are larger than %d MiB together, the limit for one upload. Nothing was " +
+		"saved. Import the recordings in several smaller archives"
 	leaveFirst = "Some recordings cannot be imported. Confirm that Packtrace leaves them out, or cancel."
 )
+
+// maxResults limits the results of one upload in bytes. They stay in memory until the save.
+const maxResults = 16 * battery.MaxResult
 
 // part is the input of one report. Every import has at least one.
 type part struct {
@@ -102,20 +110,39 @@ func (p pending) identify() (identity, error) {
 	return id, nil
 }
 
-// analyze fills in the results of all parts that have a profile.
+// analyze fills in the results of all parts that have a profile. It keeps no result above the limits.
 func (a appServer) analyze(p pending) (pending, error) {
 	p.parts = slices.Clone(p.parts)
+	total := 0
 	for i := range p.parts {
 		t := &p.parts[i]
 		if t.fault != "" || t.profile.Provenance == "" {
 			continue
 		}
-		var err error
-		if t.result, err = a.profiles.Analyze(t.files, t.profile); err != nil {
+		r, size, err := a.sized(*t)
+		if err != nil {
 			t.fault = err.Error()
+			continue
 		}
+		if total += size; total > maxResults {
+			return p, fmt.Errorf(largeResults, maxResults>>20)
+		}
+		t.result = r
 	}
 	return p, p.hopeless()
+}
+
+// sized analyzes one part. A recalculation has no limit, because it saves nothing.
+func (a appServer) sized(t part) (battery.Report, int, error) {
+	r, err := a.profiles.Analyze(t.files, t.profile)
+	if err != nil {
+		return r, 0, err
+	}
+	size, err := r.Size()
+	if err == nil && size > battery.MaxResult {
+		err = fmt.Errorf(largeResult, battery.MaxResult>>20, len(r.Intervals))
+	}
+	return r, size, err
 }
 
 // answer applies the profile that the user selected to the parts of the question.

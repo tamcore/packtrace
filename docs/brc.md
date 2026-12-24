@@ -66,6 +66,7 @@ Packtrace reads archives only in memory and extracts no file. It counts what is 
 | Upload | 16 MiB, as for every import |
 | Content after unpacking | 16 MiB for one file and for all files together, also those that are not imported. The time to unpack and analyze an archive has the same bound as for a single upload |
 | Files and folders | 100 |
+| Results of all recordings | [16 MiB](analysis.md#size-of-a-result). An archive above it is refused as a whole. One recording can have 1 MiB |
 | Path of an entry | 1024 bytes |
 
 An archive that waits for a password or an answer counts with its unpacked size in the [limits for held uploads](import.md#review-page).
@@ -114,7 +115,7 @@ Packtrace checks the complete file before it uses the first sample. It rejects t
 - no complete sample
 - a limit is exceeded: 4096 bytes for a text, 65,536 bytes for a fault code, 2048 channels, 1,048,576 samples
 
-The limit of 16 MiB for one upload also applies. Memory use follows the bytes in the file, never a length that the file declares.
+The limit of 16 MiB for one upload also applies, and the [limit for the result](analysis.md#size-of-a-result). Memory use follows the bytes in the file, never a length that the file declares.
 
 **Limit of the check:** a wrong length near the end of a file can look like an incomplete last record. Up to about 64 KiB can then be missing. The note about the incomplete record is always in the report. If the recording seems too short, compare it with the CSV.
 

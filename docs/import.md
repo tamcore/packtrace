@@ -68,6 +68,7 @@ Matching labels do not prove that a value has the same meaning in another vehicl
 - **This Car Scanner recording (.brc) cannot be imported:** the file is damaged or has an unsupported form. The message gives the [reason](brc.md#how-packtrace-reads-it). Export the recording as CSV, open the vehicle and upload the CSV there.
 - **A recording needs no second file:** two recordings, or a recording and a snapshot, never form a pair. Upload one recording alone, or two snapshots.
 - **This ZIP archive cannot be imported:** the archive is unsafe, damaged, too large or has no recording. See [limits and rejected archives](brc.md#limits-and-rejected-archives).
+- **The result is larger than 1 MiB, or 16 MiB for an archive:** the recording has very many intervals. Nothing of it is saved. See [Size of a result](analysis.md#size-of-a-result).
 - **No supported battery readings:** no mapping knows a signal with a valid value. Check the Car Scanner profile and use English sensor names.
 - **None in a supported unit:** the signals are known, but every unit differs. The message names one signal and its unit. If only some units differ, a snapshot import continues and the report warns about excluded readings.
 - **Invalid charge or counter reading:** the recording has a displayed charge or a kWh counter outside its range, in another unit or without a number. The message names the signal and what it needs. Look for this value in the export, and record again if it is wrong. A displayed charge [slightly above 100 %](analysis.md#displayed-charge-above-100-) is accepted.
