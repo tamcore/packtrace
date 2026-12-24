@@ -12,17 +12,36 @@ import (
 	"github.com/tamcore/packtrace/internal/store"
 )
 
-// accountEnds are the ways to end an account session that exist in the store or in the database. A changed role, a new
-// password and a deleted account delete the rows of the account, see the tests of the store.
+const signedOut = "signed out"
+
+// accountEnds are all ways to end every session of account A, and the end of one session.
 func accountEnds(t *testing.T, s site, c *http.Cookie) map[string]func() {
-	return map[string]func(){
-		"signed out": func() {
-			if err := s.db.SignOut(t.Context(), c.Value); err != nil {
+	ctx, now := t.Context(), time.Now()
+	own := store.Account{ID: idA, Login: ownLogin}
+	do := func(end func() error) func() {
+		return func() {
+			if err := end(); err != nil {
 				t.Error(err)
 			}
-		},
-		"all sessions of the account": func() { s.exec(t, "DELETE FROM account_sessions WHERE account='"+idA+"'") },
-		"expired":                     func() { s.exec(t, "UPDATE account_sessions SET expires=1 WHERE account='"+idA+"'") },
+		}
+	}
+	return map[string]func(){
+		signedOut:    do(func() error { return s.db.SignOut(ctx, c.Value) }),
+		"everywhere": do(func() error { return s.db.SignOutEverywhere(ctx, s.token(t, ownLogin), own, now) }),
+		"changed password": do(func() error {
+			hash, err := s.db.AccountHash(ctx, own)
+			if err == nil {
+				_, err = s.db.SetAccountPassword(ctx, s.token(t, ownLogin), own, hash, "new hash", now)
+			}
+			return err
+		}),
+		"code used": do(func() error {
+			_, err := s.db.UseAccountCode(ctx, own, s.code(t, idA), "new hash", now)
+			return err
+		}),
+		"new role": do(func() error { return s.db.SetRole(ctx, s.token(t, otherLogin), idA, store.RoleAdmin, now) }),
+		"deleted":  do(func() error { return s.db.DeleteAccount(ctx, s.token(t, otherLogin), idA, now) }),
+		"expired":  func() { s.exec(t, "UPDATE account_sessions SET expires=1 WHERE account='"+idA+"'") },
 	}
 }
 
@@ -38,13 +57,13 @@ func TestEndedAccountSessionGetsNoData(t *testing.T) {
 					accountEnds(t, s, c)[how]()
 					ended = true
 				}})
-				if w := check(t, s.h, req, http.StatusUnauthorized); w.Body.String() != "Sign in again\n" || !ended {
+				if w := check(t, s.h, req, http.StatusUnauthorized); w.Body.String() != signInAgain+"\n" || !ended {
 					t.Errorf("ended %v, got %q", ended, w.Body)
 				}
 				// The browser can still send the cookie of a session that has ended.
 				lacks(t, page(t, s.h, c, "/"), ownLogin)
 				contains(t, page(t, s.h, other, "/"), otherLogin)
-				if body := page(t, s.h, second, "/"); strings.Contains(body, ownLogin) != (how == "signed out") {
+				if body := page(t, s.h, second, "/"); strings.Contains(body, ownLogin) != (how == signedOut) {
 					t.Error("the second session of the account:", body)
 				}
 			})
@@ -166,7 +185,7 @@ func TestFailuresOfASignInNameTheirCause(t *testing.T) {
 		text  string
 	}{
 		"account_sessions": {func() *http.Request { return signInReq(ownLogin, password) }, storeSignIn, "Cannot sign in"},
-		"accounts":         {func() *http.Request { return visit("/", person) }, storeSession, "Could not check the session"},
+		tableAccounts:      {func() *http.Request { return visit("/", person) }, storeSession, "Could not check the session"},
 	} {
 		s.exec(t, "ALTER TABLE "+table+" RENAME TO away")
 		client := newClient(t, s.h)

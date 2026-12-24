@@ -155,8 +155,10 @@ type View struct {
 	Tests    []store.TestEntry
 	Batch    *Batch
 	// User is empty without an account session. Accounts says that the server has accounts.
-	User             store.Account
-	Accounts, SignIn bool
+	User     store.Account
+	Accounts bool
+	// Page names a page of an account. Saved says what the request before has changed.
+	Page, Saved string
 }
 
 // Lost reports that the remembered profile cannot read the upload under review.

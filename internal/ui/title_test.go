@@ -23,7 +23,9 @@ func TestEveryStateHasItsOwnPrivateTitle(t *testing.T) {
 	seen := map[string]bool{}
 	for want, v := range map[string]View{
 		"Open a vehicle":             {},
-		"Sign in":                    {SignIn: true},
+		"Sign in":                    {Page: PageSignIn},
+		"Account":                    {Page: PageAccount, User: store.Account{ID: private, Login: private}},
+		"Set a password with a code": {Page: PageCode},
 		"My reports":                 {User: store.Account{ID: private, Login: private}},
 		"Which vehicle is this?":     {Drop: &Drop{ID: private}},
 		"Enter the vehicle password": {Drop: &Drop{ID: private, Suffix: private}},

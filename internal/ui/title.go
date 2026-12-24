@@ -10,11 +10,22 @@ func (v View) Title() string {
 	return title
 }
 
+// The pages of an account.
+const (
+	PageSignIn  = "sign-in"
+	PageAccount = "account"
+	PageCode    = "code"
+)
+
+var pageTitles = map[string]string{PageSignIn: "Sign in", PageAccount: "Account",
+	PageCode: "Set a password with a code"}
+
 // state follows the order of the template.
 func (v View) state() string {
+	if title := pageTitles[v.Page]; title != "" {
+		return title
+	}
 	switch {
-	case v.SignIn:
-		return "Sign in"
 	case v.User.ID != "" && v.Suffix == "":
 		return "My reports"
 	}

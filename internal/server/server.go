@@ -28,7 +28,8 @@ type appServer struct {
 
 	line             *line
 	passwords, codes *throttle // attempts to use them
-	logins           *throttle // attempts to sign in
+	logins, invites  *throttle // attempts to sign in, and to use the code of an account
+	own              *throttle // attempts with the present password of an account
 
 	accounts bool // adds the routes of accounts and accepts their sessions
 }
@@ -38,7 +39,8 @@ func New(db *store.Store, secure bool) http.Handler { return handler(db, secure,
 
 func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
 	return appServer{db, ui.New(), secure, make(chan struct{}, argonSlots), profiles, newWaiting(),
-		&notices{items: map[string]notice{}}, &line{}, newThrottle(), newThrottle(), newThrottle(), false}
+		&notices{items: map[string]notice{}}, &line{}, newThrottle(), newThrottle(), newThrottle(), newThrottle(),
+		newThrottle(), false}
 }
 
 func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {

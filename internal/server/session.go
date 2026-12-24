@@ -130,6 +130,11 @@ func (a appServer) close(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, storeEndSession, "Cannot end session", err)
 		return
 	}
+	a.leave(w, r)
+}
+
+// leave makes the browser forget its session, which has ended.
+func (a appServer) leave(w http.ResponseWriter, r *http.Request) {
 	a.unpark(w, r)
 	a.setCookie(w, r, cookieName, "", -1)
 	if _, err := r.Cookie(traceCookie); err == nil {
@@ -146,7 +151,7 @@ func (a appServer) bound(w http.ResponseWriter, r *http.Request) (store.Vehicle,
 func (a appServer) boundWithin(w http.ResponseWriter, r *http.Request, size int64) (store.Vehicle, bool) {
 	v, ok := a.vehicle(r)
 	if !ok {
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		http.Error(w, ended(r), http.StatusUnauthorized)
 		return v, false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, size)
@@ -173,7 +178,11 @@ func writeFailed(w http.ResponseWriter, r *http.Request, op cause, err error, ms
 
 func sameSession(w http.ResponseWriter, r *http.Request) bool {
 	if r.PostForm.Get("binding") != binding(r) {
-		http.Error(w, "Vehicle changed. Refresh first.", http.StatusConflict)
+		msg := "Vehicle changed. Refresh first."
+		if g := gateOf(r); g != nil && g.user.ID != "" {
+			msg = "Another session was opened in this browser. Refresh first."
+		}
+		http.Error(w, msg, http.StatusConflict)
 		return false
 	}
 	return true

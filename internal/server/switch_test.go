@@ -66,7 +66,7 @@ func TestDropOfASignedInBrowserReachesOnlyTheVINHistory(t *testing.T) {
 		}
 	}
 	after := contents(t, s.dir)
-	for _, table := range []string{"accounts", "vehicles"} {
+	for _, table := range []string{tableAccounts, "vehicles"} {
 		if strings.Join(after[table], "") != strings.Join(before[table], "") {
 			t.Error("the drop changed", table)
 		}
