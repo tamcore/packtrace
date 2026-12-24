@@ -212,9 +212,10 @@ func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
 }
 
 // recalculate demands the stored kind only from this build. Another engine version may legitimately differ.
+// The inner query sorts IDs only, because the sources can be large.
 func recalculate(ctx context.Context, db *sql.DB, sum *Summary) error {
 	q := "SELECT result,engine,first_export,second_export," + profileColumn(sum.Version) +
-		" FROM reports WHERE length(first_export)>0 ORDER BY created DESC LIMIT ?"
+		" FROM reports WHERE id IN (SELECT id FROM reports WHERE length(first_export)>0 ORDER BY created DESC LIMIT ?)"
 	rows, err := db.QueryContext(ctx, q, sample)
 	if err != nil {
 		return err

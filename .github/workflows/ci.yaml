@@ -53,10 +53,7 @@ jobs:
           mkdir -p linux/amd64
           CGO_ENABLED=0 go build -trimpath -o linux/amd64/packtrace ./cmd/packtrace
           docker build --platform linux/amd64 -t packtrace:ci .
-          id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
-            --tmpfs /data:rw,uid=65532,gid=65532,mode=0700 -p 127.0.0.1:8080:8080 packtrace:ci)
-          trap 'docker rm -f "$id"' EXIT
-          curl --retry 8 --retry-connrefused --fail http://127.0.0.1:8080/readyz
+          bash scripts/smoke-container.sh packtrace:ci
 
   postgres:
     runs-on: ubuntu-latest

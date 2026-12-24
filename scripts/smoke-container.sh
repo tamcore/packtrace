@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Runs an image read-only, without any temporary directory, and uses the commands on a filled SQLite database.
+set -euo pipefail
+
+image=$1 port=${2:-8080}
+base=http://127.0.0.1:$port
+work=$(mktemp -d)
+id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --tmpfs /data:rw,uid=65532,gid=65532,mode=0700 -p "127.0.0.1:$port:8080" "$image")
+trap 'docker rm -f "$id" >/dev/null; rm -rf "$work"' EXIT
+
+curl --retry 8 --retry-connrefused --fail "$base/readyz"
+
+vin=TEST0000000000001
+curl -fsS -o /dev/null -c "$work/cookies" -d "vin=$vin" "$base/open"
+binding=$(curl -fsS -b "$work/cookies" "$base/" | sed -n '/name="binding"/{s/.*name="binding" value="\([^"]*\)".*/\1/p;q;}')
+cp testdata/snapshot.txt "$work/scan.txt"
+seq -f 'synthetic filler line %g' 14000 >>"$work/scan.txt"
+for _ in {1..25}; do
+  curl -fsS -o /dev/null -b "$work/cookies" -F "binding=$binding" -F "start=@$work/scan.txt" "$base/reports"
+done
+
+# expect runs a command in the container and checks its output.
+expect() {
+  local want=$1 out
+  shift
+  out=$(docker exec "$id" packtrace "$@" 2>&1) || { echo "$1 failed: $out" >&2; exit 1; }
+  grep -qE "$want" <<<"$out" || { echo "$1 printed: $out" >&2; exit 1; }
+}
+expect 'under 30 days +25 +25 ' stats --data /data
+expect ' 25 reports' backup --data /data --out /data/backup.db
+expect ' 25 reports' restore --data /data/restored --from /data/backup.db --yes
+expect ' 25 reports' retention --data /data --older-than 1ms --yes
+expect 'under 30 days +25 +0 ' stats --data /data
+expect 'under 30 days +25 +25 ' stats --data /data/restored
+expect '.' setup-code --data /data --vin "$vin"
+curl -fsS -o /dev/null -b "$work/cookies" "$base/"
+curl -fsS -o /dev/null -b "$work/cookies" "$base/trend"
+echo "The commands work without a temporary directory."
