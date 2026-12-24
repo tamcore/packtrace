@@ -59,10 +59,12 @@ func (a appServer) owned(w http.ResponseWriter, r *http.Request) (store.Account,
 	return who, sameSession(w, r)
 }
 
-// present checks the present password. It returns the hash for the write, or "" after it has answered the request.
-func (a appServer) present(w http.ResponseWriter, r *http.Request, who store.Account) string {
+// present checks the present password. It returns the hash for the write, or "" after it has answered the request. It
+// answers a refused password with form.
+func (a appServer) present(w http.ResponseWriter, r *http.Request, who store.Account,
+	form func(msg string, status int)) string {
 	if !a.own.reserve(who.ID, time.Now()) {
-		a.ownForm(w, r, busy, http.StatusTooManyRequests)
+		form(busy, http.StatusTooManyRequests)
 		return ""
 	}
 	hash, err := a.db.AccountHash(r.Context(), who)
@@ -74,7 +76,7 @@ func (a appServer) present(w http.ResponseWriter, r *http.Request, who store.Acc
 		if status == http.StatusUnauthorized {
 			msg = deniedOwn
 		}
-		a.ownForm(w, r, msg, status)
+		form(msg, status)
 		return ""
 	}
 	a.own.reset(who.ID)
@@ -86,7 +88,7 @@ func (a appServer) newLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	hash := a.present(w, r, who)
+	hash := a.present(w, r, who, func(msg string, status int) { a.ownForm(w, r, msg, status) })
 	if hash == "" {
 		return
 	}
@@ -123,7 +125,7 @@ func (a appServer) newOwnPassword(w http.ResponseWriter, r *http.Request) {
 		a.ownForm(w, r, msg, http.StatusBadRequest)
 		return
 	}
-	checked := a.present(w, r, who)
+	checked := a.present(w, r, who, func(msg string, status int) { a.ownForm(w, r, msg, status) })
 	if checked == "" {
 		return
 	}

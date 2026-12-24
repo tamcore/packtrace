@@ -103,7 +103,7 @@ func TestAccountAccessThatEndsDuringTheWaitIsRefused(t *testing.T) {
 	one, two := servers(t)
 	admin, a := join(t, one, adminLogin, RoleAdmin), join(t, one, ownLogin, RoleUser)
 	soon := time.Now().Add(2 * time.Second)
-	code, err := one.IssueAccountCode(ctx, admin.token, a.ID, soon.Add(-SetupTTL))
+	code, err := one.IssueAccountCode(ctx, admin.acting(), a.ID, soon.Add(-SetupTTL))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestAccountAccessThatEndsDuringTheWaitIsRefused(t *testing.T) {
 		})
 	}
 	hold(t, one, append(tasks, func() {
-		if _, err := two.IssueAccountCode(ctx, admin.token, a.ID, now); !errors.Is(err, ErrDenied) {
+		if _, err := two.IssueAccountCode(ctx, admin.acting(), a.ID, now); !errors.Is(err, ErrDenied) {
 			t.Error("an ended session of an admin issued a code", err)
 		}
 	})...)
@@ -145,7 +145,7 @@ func TestNewAccessStartsAfterTheWait(t *testing.T) {
 			t.Error(err)
 		}
 	}, func() {
-		if _, err := two.IssueAccountCode(ctx, admin.token, admin.ID, now); err != nil {
+		if _, err := two.IssueAccountCode(ctx, admin.acting(), admin.ID, now); err != nil {
 			t.Error(err)
 		}
 	})

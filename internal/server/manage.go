@@ -14,14 +14,18 @@ const (
 	accountsPath = "/admin/accounts"
 	savedRole    = "role"
 	savedDeleted = "deleted"
+	savedSame    = "same-role"
 	ownInstead   = "This is your own account. Change its username and password on the page Account, with the present " +
 		"password. Nothing changed."
+	needsPassword = "Enter your present password. This gives a person the access of an admin, and a stolen session " +
+		"must not be able to do that. Nothing changed."
 	lastAdmin = "No other admin has set a password, so nobody could manage the accounts. Nothing changed."
 )
 
 var accountSaved = map[string]string{
 	savedLogin:   "The username was changed. The sessions of the account stay.",
 	savedRole:    "The role was changed. All sessions and the code of the account have ended.",
+	savedSame:    "The account already has this role. Nothing changed, and its sessions and its code stay.",
 	savedDeleted: "The account was deleted. Its reports and battery tests stay without an owner.",
 }
 
@@ -58,7 +62,8 @@ func (a appServer) managed(w http.ResponseWriter, r *http.Request, page string) 
 
 // addAccount shows the code in its answer, because nobody can read it later.
 func (a appServer) addAccount(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.administered(w, r); !ok {
+	admin, ok := a.administered(w, r)
+	if !ok {
 		return
 	}
 	page := ui.View{Page: ui.PageAccounts}
@@ -68,12 +73,31 @@ func (a appServer) addAccount(w http.ResponseWriter, r *http.Request) {
 		a.accountList(w, r, page, http.StatusBadRequest)
 		return
 	}
-	who, code, err := a.db.AddAccount(r.Context(), session(r), r.PostForm.Get("login"), role, time.Now())
+	by, ok := a.confirmed(w, r, admin, role, page)
+	if !ok {
+		return
+	}
+	who, code, err := a.db.AddAccount(r.Context(), by, r.PostForm.Get("login"), role, time.Now())
 	if a.unmanaged(w, r, page, err) {
 		return
 	}
 	page.Code = &ui.Code{Login: who.Login, Text: code}
 	a.accountList(w, r, page, http.StatusOK)
+}
+
+// confirmed checks the present password of the admin if the role needs it and the form has it. The store decides again
+// with the role in its transaction. It reports false after it has answered the request.
+func (a appServer) confirmed(w http.ResponseWriter, r *http.Request, admin store.Account, role string,
+	page ui.View) (store.Acting, bool) {
+	by := store.Acting{Token: session(r)}
+	if role != store.RoleAdmin || r.PostForm.Get("current") == "" {
+		return by, true
+	}
+	by.Checked = a.present(w, r, admin, func(msg string, status int) {
+		page.Error = msg
+		a.accountList(w, r, page, status)
+	})
+	return by, by.Checked != ""
 }
 
 func roleOf(r *http.Request) (string, bool) {
@@ -84,8 +108,11 @@ func roleOf(r *http.Request) (string, bool) {
 // unmanaged answers a failed change of an account and reports whether it did.
 func (a appServer) unmanaged(w http.ResponseWriter, r *http.Request, page ui.View, err error) bool {
 	msg, status := loginFailure(err)
-	if errors.Is(err, store.ErrLastAdmin) {
+	switch {
+	case errors.Is(err, store.ErrLastAdmin):
 		msg, status = lastAdmin, http.StatusConflict
+	case errors.Is(err, store.ErrPresentPassword):
+		msg, status = needsPassword, http.StatusBadRequest
 	}
 	switch {
 	case status != 0:
@@ -99,23 +126,29 @@ func (a appServer) unmanaged(w http.ResponseWriter, r *http.Request, page ui.Vie
 	return true
 }
 
-// other returns true if the form is for another account than the one of the session. A stolen session of an admin must
+// other reports whether the form is for another account than the one of the session. A stolen session of an admin must
 // not replace the password of this admin without the present one.
-func (a appServer) other(w http.ResponseWriter, r *http.Request) bool {
-	who, ok := a.administered(w, r)
-	if ok && who.ID == r.PathValue("id") {
+func (a appServer) other(w http.ResponseWriter, r *http.Request) (store.Account, bool) {
+	admin, ok := a.administered(w, r)
+	if ok && admin.ID == r.PathValue("id") {
 		a.accountList(w, r, ui.View{Page: ui.PageManage, Error: ownInstead}, http.StatusConflict)
-		return false
+		return admin, false
 	}
-	return ok
+	return admin, ok
 }
 
 func (a appServer) issueCode(w http.ResponseWriter, r *http.Request) {
-	if !a.other(w, r) {
+	admin, ok := a.other(w, r)
+	if !ok {
 		return
 	}
 	page := ui.View{Page: ui.PageManage}
-	code, err := a.db.IssueAccountCode(r.Context(), session(r), r.PathValue("id"), time.Now())
+	// Only the store knows the present role of the account, so a password in the form is always checked.
+	by, ok := a.confirmed(w, r, admin, store.RoleAdmin, page)
+	if !ok {
+		return
+	}
+	code, err := a.db.IssueAccountCode(r.Context(), by, r.PathValue("id"), time.Now())
 	if a.unmanaged(w, r, page, err) {
 		return
 	}
@@ -124,7 +157,7 @@ func (a appServer) issueCode(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a appServer) renameAccount(w http.ResponseWriter, r *http.Request) {
-	if !a.other(w, r) {
+	if _, ok := a.other(w, r); !ok {
 		return
 	}
 	id := r.PathValue("id")
@@ -146,14 +179,22 @@ func (a appServer) changeRole(w http.ResponseWriter, r *http.Request) {
 		a.accountList(w, r, page, http.StatusBadRequest)
 		return
 	}
-	if a.unmanaged(w, r, page, a.db.SetRole(r.Context(), session(r), id, role, time.Now())) {
+	by, ok := a.confirmed(w, r, who, role, page)
+	if !ok {
+		return
+	}
+	saved, err := savedRole, a.db.SetRole(r.Context(), by, id, role, time.Now())
+	if errors.Is(err, store.ErrSameRole) {
+		saved, err = savedSame, nil
+	}
+	if a.unmanaged(w, r, page, err) {
 		return
 	}
 	if who.ID == id && role != store.RoleAdmin {
 		a.leave(w, r)
 		return
 	}
-	http.Redirect(w, r, accountsPath+"/"+id+"?saved="+savedRole, http.StatusSeeOther)
+	http.Redirect(w, r, accountsPath+"/"+id+"?saved="+saved, http.StatusSeeOther)
 }
 
 func (a appServer) deleteAccount(w http.ResponseWriter, r *http.Request) {

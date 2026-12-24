@@ -41,7 +41,7 @@ func TestAdminCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	for login, role := range map[string]string{second: store.RoleAdmin, person: store.RoleUser} {
-		if _, _, err = db.AddAccount(ctx, token, login, role, time.Now()); err != nil {
+		if _, _, err = db.AddAccount(ctx, store.Acting{Token: token, Checked: hash}, login, role, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}

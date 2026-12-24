@@ -14,15 +14,26 @@ const RoleUser = "user"
 var (
 	ErrLogin      = errors.New("a login has 3 to 32 of the characters a-z, 0-9, '.', '_' and '-'")
 	ErrLoginTaken = errors.New("another account has this login")
+	// ErrSameRole says that the account already has the role. Its sessions and its code stay.
+	ErrSameRole = errors.New("the account already has this role")
+	// ErrPresentPassword refuses to give the access of an admin without Acting.Checked.
+	ErrPresentPassword = errors.New("the access of an admin needs the present password of the acting admin")
 	// ErrLastAdmin refuses a change after which no admin with a password remains.
 	ErrLastAdmin = errors.New("no other admin has set a password")
 )
 
-// AddAccount creates an account without a password and returns it with its first code. Token must be a session of an
-// admin, as for all methods that change another account.
-func (s *Store) AddAccount(ctx context.Context, token, login, role string, now time.Time) (Account, string, error) {
+// Acting is the admin who changes an account. Checked is the hash of the present password that the caller has checked,
+// or "" without a check. Without it, a stolen session could create or take over an admin and keep its access.
+type Acting struct{ Token, Checked string }
+
+// AddAccount creates an account without a password and returns it with its first code. An admin needs by.Checked. The
+// token must be a session of an admin, as for all methods that change another account.
+func (s *Store) AddAccount(ctx context.Context, by Acting, login, role string, now time.Time) (Account, string, error) {
 	a, code := Account{ID: newReportID(), Role: role}, newCode()
-	err := s.asAdmin(ctx, token, now, func(tx *sql.Tx, now time.Time) (err error) {
+	err := s.asAdmin(ctx, by.Token, now, func(tx *sql.Tx, now time.Time) (err error) {
+		if err = by.mayGive(ctx, tx, role); err != nil {
+			return err
+		}
 		if a.Login, err = freeLogin(ctx, tx, a.ID, login); err != nil {
 			return err
 		}
@@ -39,12 +50,20 @@ func (s *Store) AddAccount(ctx context.Context, token, login, role string, now t
 }
 
 // IssueAccountCode replaces the earlier code of an account. The password and the sessions stay until the code is used.
-func (s *Store) IssueAccountCode(ctx context.Context, token, id string, now time.Time) (string, error) {
+// The code of an admin needs by.Checked.
+func (s *Store) IssueAccountCode(ctx context.Context, by Acting, id string, now time.Time) (string, error) {
 	if err := checkUUID(id); err != nil {
 		return "", err
 	}
 	code := newCode()
-	err := s.asAdmin(ctx, token, now, func(tx *sql.Tx, now time.Time) error {
+	err := s.asAdmin(ctx, by.Token, now, func(tx *sql.Tx, now time.Time) error {
+		role, err := roleOf(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err = by.mayGive(ctx, tx, role); err != nil {
+			return err
+		}
 		return storeCode(ctx, tx, code, now, "id=?", id)
 	})
 	if err != nil {
@@ -103,9 +122,9 @@ func freeLogin(ctx context.Context, tx *sql.Tx, id, input string) (string, error
 	return login, nil
 }
 
-// SetRole changes the role and ends the sessions and the code of the account. The present role changes nothing.
-func (s *Store) SetRole(ctx context.Context, token, id, role string, now time.Time) error {
-	return s.changeAccess(ctx, token, id, role, now, func(tx *sql.Tx) error {
+// SetRole changes the role and ends the sessions and the code of the account. The role of an admin needs by.Checked.
+func (s *Store) SetRole(ctx context.Context, by Acting, id, role string, now time.Time) error {
+	return s.changeAccess(ctx, by, id, role, now, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "UPDATE accounts SET role=? WHERE id=?", role, id)
 		return err
 	})
@@ -114,7 +133,7 @@ func (s *Store) SetRole(ctx context.Context, token, id, role string, now time.Ti
 // DeleteAccount deletes an account with its sessions and its code. Its vehicles, reports and all other data stay
 // without an owner, so that only admins see them.
 func (s *Store) DeleteAccount(ctx context.Context, token, id string, now time.Time) error {
-	return s.changeAccess(ctx, token, id, "", now, func(tx *sql.Tx) error {
+	return s.changeAccess(ctx, Acting{Token: token}, id, "", now, func(tx *sql.Tx) error {
 		if err := removeOwner(ctx, tx, id); err != nil {
 			return err
 		}
@@ -123,17 +142,22 @@ func (s *Store) DeleteAccount(ctx context.Context, token, id string, now time.Ti
 	})
 }
 
-// changeAccess ends all access of the account and runs change, unless the account already has the role. It returns
-// ErrLastAdmin and changes nothing if no admin with a password would be left.
-func (s *Store) changeAccess(ctx context.Context, token, id, role string, now time.Time,
+// changeAccess ends all access of the account and runs change. It returns ErrSameRole if the account already has the
+// role, and ErrLastAdmin if no admin with a password would be left. Then nothing changes.
+func (s *Store) changeAccess(ctx context.Context, by Acting, id, role string, now time.Time,
 	change func(*sql.Tx) error) error {
 	if err := checkUUID(id); err != nil {
 		return err
 	}
-	return s.asAdmin(ctx, token, now, func(tx *sql.Tx, _ time.Time) error {
-		var present string
-		err := tx.QueryRowContext(ctx, "SELECT role FROM accounts WHERE id=?", id).Scan(&present)
-		if err != nil || present == role {
+	return s.asAdmin(ctx, by.Token, now, func(tx *sql.Tx, _ time.Time) error {
+		present, err := roleOf(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if present == role {
+			return ErrSameRole
+		}
+		if err = by.mayGive(ctx, tx, role); err != nil {
 			return err
 		}
 		if err = endAccess(ctx, tx, id); err != nil {
@@ -144,6 +168,25 @@ func (s *Store) changeAccess(ctx context.Context, token, id, role string, now ti
 		}
 		return adminLeft(ctx, tx)
 	})
+}
+
+func roleOf(ctx context.Context, tx *sql.Tx, id string) (string, error) {
+	var role string
+	err := tx.QueryRowContext(ctx, "SELECT role FROM accounts WHERE id=?", id).Scan(&role)
+	return role, err
+}
+
+// mayGive checks the present password again if the change gives a person the access of an admin.
+func (by Acting) mayGive(ctx context.Context, tx *sql.Tx, role string) error {
+	if role != RoleAdmin {
+		return nil
+	}
+	if by.Checked == "" {
+		return ErrPresentPassword
+	}
+	const query = `SELECT EXISTS(SELECT 1 FROM account_sessions s JOIN accounts a ON a.id=s.account
+WHERE s.digest=? AND a.hash=?)`
+	return allowed(tx.QueryRowContext(ctx, query, digest(by.Token), by.Checked))
 }
 
 func adminLeft(ctx context.Context, tx *sql.Tx) error {

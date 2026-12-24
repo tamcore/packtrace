@@ -39,7 +39,7 @@ func accountEnds(t *testing.T, s site, c *http.Cookie) map[string]func() {
 			_, err := s.db.UseAccountCode(ctx, own, s.code(t, idA), "new hash", now)
 			return err
 		}),
-		"new role": do(func() error { return s.db.SetRole(ctx, s.token(t, otherLogin), idA, store.RoleAdmin, now) }),
+		"new role": do(func() error { return s.db.SetRole(ctx, s.acting(t, otherLogin), idA, store.RoleAdmin, now) }),
 		"deleted":  do(func() error { return s.db.DeleteAccount(ctx, s.token(t, otherLogin), idA, now) }),
 		"expired":  func() { s.exec(t, "UPDATE account_sessions SET expires=1 WHERE account='"+idA+"'") },
 	}

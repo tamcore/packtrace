@@ -11,6 +11,11 @@
 <label for="login">Username <em>3 to 32 of a-z, 0-9, “.”, “_” and “-”</em></label>
 <input id="login" name="login" required autocomplete="off" autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]+">
 {{end}}
+{{define "present-password"}}
+<label for="current">Your present password{{if not .Managed}} <em>only for the role Admin</em>{{else if ne .Managed.Role "admin"}} <em>only for the role Admin</em>{{end}}</label>
+<input id="current" name="current" type="password" maxlength="128" autocomplete="current-password" aria-describedby="current-hint"{{with .Managed}}{{if eq .Role "admin"}} required{{end}}{{end}}>
+<p class="hint" id="current-hint">This gives a person the access of an admin. A stolen session must not be able to do that.</p>
+{{end}}
 {{define "accounts"}}
 <a href="/">← My reports</a>
 <section class="heading"><div><h1>Accounts</h1><p>Each account sees only its own reports. An admin also manages the accounts and sees all reports.</p></div></section>
@@ -27,6 +32,7 @@
 {{template "username-field"}}
 <label for="role">Role</label>
 <select id="role" name="role"><option value="user">User</option><option value="admin">Admin</option></select>
+{{template "present-password" .}}
 <button>Add account <span>→</span></button>
 </form></section>
 {{end}}
@@ -45,7 +51,8 @@
 <form action="/admin/accounts/{{.Managed.ID}}/code" method="post">
 <input type="hidden" name="binding" value="{{.Binding}}">
 <p class="hint">For a new account or a forgotten password. The present password and the sessions stay until the person uses the code.</p>
-<button>Issue a code <span>→</span></button>
+{{if eq .Managed.Role "admin"}}{{template "present-password" .}}
+{{end}}<button>Issue a code <span>→</span></button>
 </form></section>
 <section class="card"><h2>New username</h2>
 <form action="/admin/accounts/{{.Managed.ID}}/username" method="post">
@@ -61,7 +68,8 @@
 <p class="hint">A new role ends all sessions and an open code of this account. If you take the role from an admin, also issue new codes for all accounts with an open code, because this person can know them.</p>
 <label for="role">Role</label>
 <select id="role" name="role"><option value="user"{{if eq .Managed.Role "user"}} selected{{end}}>User</option><option value="admin"{{if eq .Managed.Role "admin"}} selected{{end}}>Admin</option></select>
-<button>Change role <span>→</span></button>
+{{if ne .Managed.Role "admin"}}{{template "present-password" .}}
+{{end}}<button>Change role <span>→</span></button>
 </form></section>
 <p><a href="/admin/accounts/{{.Managed.ID}}/delete">Delete this account</a></p>
 {{end}}

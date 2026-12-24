@@ -36,7 +36,7 @@ func adminReq(c *http.Cookie, path string, form url.Values) *http.Request {
 }
 
 func roleReq(c *http.Cookie, id, role string) *http.Request {
-	return adminReq(c, accountsPath+"/"+id+"/role", url.Values{fieldRole: {role}})
+	return adminReq(c, accountsPath+"/"+id+"/role", url.Values{fieldRole: {role}, fieldCurrent: {password}})
 }
 
 // adminRequests has a valid request for every route of an admin.
@@ -95,7 +95,7 @@ func TestFormerAdminChangesAndSeesNothing(t *testing.T) {
 		return map[string]func() error{
 			signedOut: func() error { return s.db.SignOut(t.Context(), c.Value) },
 			"lost role": func() error {
-				return s.db.SetRole(t.Context(), s.token(t, ownLogin), idB, store.RoleUser, time.Now())
+				return s.db.SetRole(t.Context(), s.acting(t, ownLogin), idB, store.RoleUser, time.Now())
 			},
 			"deletion": func() error { return s.db.DeleteAccount(t.Context(), s.token(t, ownLogin), idB, time.Now()) },
 		}
@@ -140,7 +140,7 @@ func TestAdminAddsAnAccount(t *testing.T) {
 	admin := signIn(t, s.h, otherLogin)
 	add := func(login, role string, status int) string {
 		t.Helper()
-		form := url.Values{fieldLogin: {login}, fieldRole: {role}}
+		form := url.Values{fieldLogin: {login}, fieldRole: {role}, fieldCurrent: {password}}
 		return check(t, s.h, adminReq(admin, accountsPath, form), status).Body.String()
 	}
 	for login, role := range map[string]string{strings.ToUpper(addedName): store.RoleUser,

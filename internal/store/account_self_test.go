@@ -33,9 +33,12 @@ func join(t *testing.T, db *Store, login, role string) person {
 	return person{a, signIn(t, db, a, oldHash, true, time.Now())}
 }
 
+// acting has the hash that join stores.
+func (p person) acting() Acting { return Acting{p.token, oldHash} }
+
 func codeFor(t *testing.T, db *Store, admin person, id string) string {
 	t.Helper()
-	code, err := db.IssueAccountCode(t.Context(), admin.token, id, time.Now())
+	code, err := db.IssueAccountCode(t.Context(), admin.acting(), id, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

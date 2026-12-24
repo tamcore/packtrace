@@ -16,7 +16,7 @@ import (
 // removals are the two ways to take the rights of an account away.
 func removals(ctx context.Context, db *Store, token, id string) map[string]func() error {
 	return map[string]func() error{
-		"role":     func() error { return db.SetRole(ctx, token, id, RoleUser, time.Now()) },
+		"role":     func() error { return db.SetRole(ctx, Acting{Token: token}, id, RoleUser, time.Now()) },
 		"deletion": func() error { return db.DeleteAccount(ctx, token, id, time.Now()) },
 	}
 }
@@ -56,7 +56,7 @@ func TestLastAdminStays(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	admin := join(t, db, adminLogin, RoleAdmin)
 	// This admin has no password yet, so nobody could sign in.
-	second, code, err := db.AddAccount(ctx, admin.token, "second", RoleAdmin, now)
+	second, code, err := db.AddAccount(ctx, admin.acting(), "second", RoleAdmin, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestLastAdminStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.SetRole(ctx, admin.token, admin.ID, RoleUser, now); err != nil {
+	if err = db.SetRole(ctx, admin.acting(), admin.ID, RoleUser, now); err != nil {
 		t.Error("another admin has a password now", err)
 	}
 	if err = db.DeleteAccount(ctx, token, second.ID, now); !errors.Is(err, ErrLastAdmin) {
@@ -94,15 +94,15 @@ func TestTwoAdminsCannotRemoveEachOther(t *testing.T) {
 					switch err := removals(ctx, db, p.token, id)[how](); {
 					case err == nil:
 						won.Add(1)
-					case !errors.Is(err, ErrDenied) && !errors.Is(err, ErrLastAdmin) && !errors.Is(err, sql.ErrNoRows):
+					case !errors.Is(err, ErrDenied) && !errors.Is(err, ErrLastAdmin) && !errors.Is(err, sql.ErrNoRows) &&
+						!errors.Is(err, ErrSameRole):
 						t.Error(err)
 					}
 				}
 			}
 			together(try(one, a, b.ID), try(two, b, a.ID), try(two, a, a.ID), try(one, b, b.ID))
 			admins := lines(t, one.db, "SELECT id FROM accounts WHERE role='admin'")
-			// Two requests can take the role from the same admin. The second one then changes nothing.
-			if won.Load() < 1 || len(admins) != 1 {
+			if won.Load() != 1 || len(admins) != 1 {
 				t.Fatal(how, "round", i, "removals", won.Load(), "admins", len(admins))
 			}
 		}
@@ -163,7 +163,7 @@ func TestNewAccountWithAnOldLoginSeesNothing(t *testing.T) {
 	if err := db.DeleteAccount(ctx, admin.token, a.v.Owner, now); err != nil {
 		t.Fatal(err)
 	}
-	next, _, err := db.AddAccount(ctx, admin.token, ownLogin, RoleUser, now)
+	next, _, err := db.AddAccount(ctx, admin.acting(), ownLogin, RoleUser, now)
 	if err != nil || next.ID == a.v.Owner {
 		t.Fatal(next, err)
 	}

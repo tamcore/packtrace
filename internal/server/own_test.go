@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tamcore/packtrace/internal/store"
 )
 
 const (
@@ -56,9 +58,19 @@ func (s site) token(t *testing.T, login string) string {
 	return token
 }
 
+// acting is a session with the checked hash of the present password.
+func (s site) acting(t *testing.T, login string) store.Acting {
+	t.Helper()
+	_, hash, err := s.db.AccountCredential(t.Context(), login)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store.Acting{Token: s.token(t, login), Checked: hash}
+}
+
 func (s site) code(t *testing.T, id string) string {
 	t.Helper()
-	code, err := s.db.IssueAccountCode(t.Context(), s.token(t, otherLogin), id, time.Now())
+	code, err := s.db.IssueAccountCode(t.Context(), s.acting(t, otherLogin), id, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
