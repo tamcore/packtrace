@@ -71,7 +71,7 @@
 </section>
 {{if .Expired}}<p class="hint">The operator removed the original inputs of this report. Recalculation is disabled. The saved analysis remains.</p>
 {{else if $.Fixed}}<p class="hint">This version of Packtrace does not contain the profile of this report. Recalculation is disabled. The saved report stays unchanged.</p>
-{{else if $.Latest}}<p class="hint">This preview analyzes the original files again. Opening or downloading it changes nothing: the saved report and <a href="/trend">Battery over time</a> keep the saved analysis.</p>
+{{else if $.Latest}}<p class="hint">Opening or downloading this new analysis changes nothing: the saved report and <a href="/trend">Battery over time</a> keep the saved analysis.</p>
 {{else}}<p class="hint"><b>Recalculate</b> opens a preview by this version of Packtrace. It does not change the saved analysis.</p>{{end}}
 {{with $.Notice}}<aside><p><b>Another interval:</b> {{.}}</p></aside>{{end}}
 <div class="metrics">

@@ -79,9 +79,9 @@ func moved(was, now string) string {
 	case before == "" || after == "":
 		return ""
 	case before == after:
-		return "The bounds of " + after + " differ by less than one second between the two analyses."
+		return "The bounds of the interval " + after + " differ by less than one second between the two analyses."
 	}
-	return "The other analysis shows " + before + ". This analysis shows " + after + "."
+	return "The other analysis shows " + before + ". This one shows " + after + "."
 }
 
 func spanOf(s string) string {
@@ -94,7 +94,7 @@ func spanOf(s string) string {
 	if errFrom != nil || errTo != nil || !(a >= 0 && a < b && b < math.MaxInt32) {
 		return ""
 	}
-	return "the interval " + battery.Interval{From: a, To: b}.Span()
+	return battery.Interval{From: a, To: b}.Span()
 }
 
 // marked flags the intervals that a user confirmed under the algorithm of e.

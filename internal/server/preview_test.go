@@ -53,7 +53,7 @@ func TestPreviewIsNamedAndChangesNothing(t *testing.T) {
 		"Analyzed with Packtrace dev")
 	preview := page(t, h, c, path+"/latest")
 	contains(t, preview, previewTitle, "Download the recalculated preview", "Back to the saved report",
-		"Opening or downloading it changes nothing", "Battery over time")
+		"Opening or downloading this new analysis changes nothing", "Battery over time")
 	for _, body := range []string{report, preview} {
 		if strings.Contains(body, "dev@unknown") {
 			t.Error("shows the build string")
@@ -155,7 +155,7 @@ func TestSwitchTellsWhenIntervalIsNotShown(t *testing.T) {
 		*r = short
 	})
 	latest := page(t, h, c, switched(t, page(t, h, c, path)))
-	contains(t, latest, otherNotice, "This analysis shows no interval", "Confirm and select")
+	contains(t, latest, otherNotice, "This one shows no interval", "Confirm and select")
 	contains(t, page(t, h, c, switched(t, latest)), otherNotice, "The other analysis shows no interval")
 	contains(t, page(t, h, c, path+"?was=0.001-900"), otherNotice)
 	for _, bad := range []string{"x", "5-1", "NaN-NaN", "1-Inf", "-", "<b>-2"} {
@@ -187,6 +187,6 @@ func TestValuesComeBeforeActions(t *testing.T) {
 }
 
 func TestMovedNamesSmallChanges(t *testing.T) {
-	contains(t, moved("0-60", "0-60.2"), "differ by less than one second")
-	contains(t, moved("0-60", "0-61"), "0:00:00 – 0:01:00. This analysis shows the interval 0:00:00 – 0:01:01")
+	contains(t, moved("0-60", "0-60.2"), "The bounds of the interval 0:00:00 – 0:01:00 differ by less than one second")
+	contains(t, moved("0-60", "0-61"), "The other analysis shows 0:00:00 – 0:01:00. This one shows 0:00:00 – 0:01:01.")
 }
