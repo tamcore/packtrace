@@ -3,6 +3,8 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -112,7 +114,7 @@ func TestExpireEqualsOneStatement(t *testing.T) {
 }
 
 // The index accepts the first report without inputs and refuses the second one.
-func TestExpireIsOneTransaction(t *testing.T) {
+func TestExpireStepIsOneTransaction(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	r, _ := snapshot(t)
@@ -132,6 +134,65 @@ func TestExpireIsOneTransaction(t *testing.T) {
 	}
 	if !slices.Equal(content(t, db), start) {
 		t.Fatal("a failed retention changed a report")
+	}
+}
+
+// bulky saves reports whose inputs have together eight times the size of one step.
+func bulky(t *testing.T) (*Store, string) {
+	t.Helper()
+	sqliteOnly(t)
+	dir := t.TempDir()
+	db := openDB(t, dir)
+	a, _ := vehicles(t)
+	r, _ := snapshot(t)
+	for i := range 8 {
+		raw := []string{strings.Repeat("a", expireStep)}
+		if _, err := db.Save(t.Context(), a, time.Unix(int64(i), 0), r, assumed(t), raw, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.checkpoint(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return db, filepath.Join(dir, databaseFile+"-wal")
+}
+
+// SQLite writes the cleared inputs as zeros into its log first. A full volume must not stop the retention.
+func TestRetentionNeedsLittleSpace(t *testing.T) {
+	db, log := bulky(t)
+	largest := int64(0)
+	t.Cleanup(func() { beforeCommit = func(*sql.Tx) {} })
+	beforeCommit = func(*sql.Tx) {
+		if info, err := os.Stat(log); err == nil {
+			largest = max(largest, info.Size())
+		}
+	}
+	n, size, err := db.Expire(t.Context(), time.Unix(99, 0), true)
+	if err != nil || n != 8 || size != 8*expireStep {
+		t.Fatal(n, size, err)
+	}
+	if largest == 0 || largest > 3*expireStep {
+		t.Errorf("the log had %d MiB for %d MiB of inputs", largest>>20, size>>20)
+	}
+	if info, err := os.Stat(log); err != nil || info.Size() != 0 {
+		t.Error("the log keeps its size", err)
+	}
+}
+
+func TestFailedRetentionKeepsItsFinishedSteps(t *testing.T) {
+	db, log := bulky(t)
+	put(t, db.db.pool, `CREATE TRIGGER late BEFORE UPDATE ON reports
+WHEN (SELECT count(*) FROM reports WHERE inputs_expired IS NOT NULL)=3 BEGIN SELECT RAISE(ABORT,'full'); END`)
+	n, size, err := db.Expire(t.Context(), time.Unix(99, 0), true)
+	if err == nil || n != 3 || size != 3*expireStep {
+		t.Fatal("want three finished steps", n, size, err)
+	}
+	if info, err := os.Stat(log); err != nil || info.Size() != 0 {
+		t.Error("the failed retention keeps the space of its log", err)
+	}
+	put(t, db.db.pool, "DROP TRIGGER late")
+	if n, _, err = db.Expire(t.Context(), time.Unix(99, 0), true); err != nil || n != 5 {
+		t.Error("the repetition must do the rest", n, err)
 	}
 }
 

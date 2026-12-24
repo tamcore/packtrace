@@ -32,6 +32,8 @@ const (
 	inputSize   = "length(first_export)+coalesce(length(second_export),0)"
 	clearInputs = "first_export=?,second_export=NULL,inputs_expired=?"
 	expirable   = " WHERE created<? AND inputs_expired IS NULL"
+
+	countExpirable = "SELECT count(*),coalesce(sum(" + inputSize + "),0) FROM reports" + expirable
 )
 
 // Stats adds up in the application. A GROUP BY makes SQLite sort complete reports with their sources.
@@ -60,25 +62,28 @@ func (s *Store) Stats(ctx context.Context, now time.Time) ([]Bucket, error) {
 	return out, rows.Err()
 }
 
-// Expire removes the original inputs of reports imported before the cutoff. Reports stay readable.
-func (s *Store) Expire(ctx context.Context, before time.Time, apply bool) (int, int64, error) {
-	var n int
-	var size int64
-	err := s.exclusive(ctx, everything, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, "SELECT count(*),coalesce(sum("+inputSize+"),0) FROM reports"+expirable,
-			before.UnixNano()).Scan(&n, &size)
-		if err != nil || !apply || n == 0 {
+// Expire removes the original inputs of reports imported before the cutoff. Reports stay readable. It works in steps
+// that are complete in themselves. After an error, the result counts the finished steps. Another call does the rest.
+func (s *Store) Expire(ctx context.Context, before time.Time, apply bool) (n int, size int64, err error) {
+	if !apply {
+		err = s.db.QueryRowContext(ctx, countExpirable, before.UnixNano()).Scan(&n, &size)
+		return n, size, err
+	}
+	for {
+		var reports int
+		var inputs int64
+		err = s.exclusive(ctx, everything, func(tx *sql.Tx) (err error) {
+			reports, inputs, err = s.expire(ctx, tx, before.UnixNano(), time.Now().UnixNano())
 			return err
+		})
+		if err == nil {
+			n, size = n+reports, size+inputs
 		}
-		return s.expire(ctx, tx, before.UnixNano(), time.Now().UnixNano())
-	})
-	if err != nil {
-		return 0, 0, err
+		// Also after an error, so that a full volume gets its space back.
+		if err = errors.Join(err, s.checkpoint(ctx)); err != nil || reports == 0 {
+			return n, size, err
+		}
 	}
-	if !apply || n == 0 {
-		return n, size, nil
-	}
-	return n, size, s.checkpoint(ctx)
 }
 
 // Remove deletes one report or its inputs for exactly this vehicle. It returns the input bytes involved.

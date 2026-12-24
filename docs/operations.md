@@ -89,6 +89,8 @@ The [remembered profile](profiles.md#remembered-profile) belongs to the vehicle,
 
 [Entered battery tests](independent-tests.md) also belong to the vehicle. They stay when you delete a report, also the last one, because the user entered them independently of any report. The list of reports ends with the number of entries. `--scope tests` without `--report` deletes all entries of exactly this VIN. Without `--yes` it prints the number and changes nothing. The user deletes a single entry on its page. To remove everything that a vehicle has in the history, delete each report and the entered tests.
 
+**Space and time.** SQLite writes removed data as zeros into its write-ahead log first. The command therefore works in steps of about 16 MiB, each in its own transaction, and frees the log after each step. It needs free space for one or two steps, or for the largest single report. The server can save between two steps, but a save or a page can wait for a moment, so run a large first retention in a quiet time. If the command stops, the finished steps stay, and a repetition does the rest. The database file does not get smaller: new imports use the free space in it. With PostgreSQL, everything is one transaction.
+
 ## Memory of commands beside the server
 
 A command that you run in the container of the server, for example with `kubectl exec` or `docker exec`, shares its memory limit. `packtrace backup` calculates up to three reports again. With originals of nearly 16 MiB, it needs up to about 110 MiB beside the server.
