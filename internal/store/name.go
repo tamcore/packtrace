@@ -12,5 +12,5 @@ func nullable(name string) sql.NullString { return sql.NullString{String: name, 
 // untouched.
 func (s *Store) Rename(ctx context.Context, token string, v Vehicle, now time.Time, id, name string) error {
 	const query = "UPDATE reports SET name=? WHERE id=? AND vehicle=?"
-	return s.writeReport(ctx, token, v, now, query, nullable(name), id, v.Key)
+	return s.writeReport(ctx, token, v, now, id, query, nullable(name), id, v.Key)
 }

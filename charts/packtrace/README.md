@@ -211,6 +211,8 @@ kubectl -n packtrace exec packtrace-shell -- rm -rf /data/packtrace
 kubectl -n packtrace exec -i packtrace-shell -- tar -C /data -xf - < packtrace-backup.tar
 ```
 
+**The release with schema 11 needs a new database.** A pod with old reports does not start and changes nothing. Before the upgrade, make a backup with the running release, and keep its claim: set `persistence.existingClaim` to a new, empty claim. See [Start with a new database](../../docs/operations.md#start-with-a-new-database).
+
 For a verified snapshot without downtime, run `packtrace backup` as described in [Operator data lifecycle](../../docs/operations.md). The archive contains original inputs, which can include coordinates, identifiers and timestamps. Encrypt it and restrict access. The app refuses a database from a newer schema version, so restore into the same or a newer release.
 
 ## Tests

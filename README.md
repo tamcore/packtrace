@@ -45,4 +45,4 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 - [Development](docs/development.md): checks, releases and conventions
 - [Themes](docs/ui.md): light, dark and automatic theme selection
 - [Report names](docs/names.md): naming, renaming and the rules for names
-- [Accounts and report ownership](docs/accounts-design.md): the approved design, not implemented yet
+- [Accounts and report ownership](docs/accounts-design.md): the approved design. Only its tables and report IDs exist so far

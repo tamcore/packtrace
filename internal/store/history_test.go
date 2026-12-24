@@ -88,7 +88,7 @@ func TestCorrectionLifecycle(t *testing.T) {
 	}
 	wantCorrected(t, target, a, id, correctedDay)
 	broken := editedBackup(t, "PRAGMA ignore_check_constraints=1",
-		"INSERT INTO captures SELECT id,'yesterday',1 FROM reports")
+		"INSERT INTO captures SELECT id,NULL,'yesterday',1 FROM reports")
 	if _, err := Verify(ctx, broken, t.TempDir()); err == nil {
 		t.Error("accepted a malformed capture date")
 	}

@@ -53,6 +53,8 @@ Packtrace uses [pgx](https://github.com/jackc/pgx) through `database/sql`. It is
 
 The app creates and upgrades the schema at startup, in one transaction. If several instances start together, one does the work and the others wait. The app refuses a schema from a newer release. `/readyz` returns 503 in an old process after a newer one has upgraded the schema. Stop all old processes before you start a new release, and make a dump first. An older release cannot use an upgraded schema.
 
+**Schema 11 needs a new database or schema** if the old one has reports or entries. The app then stops with a message and changes nothing. Follow [Start with a new database](operations.md#start-with-a-new-database): make a dump, keep the old schema for the old release, create another schema and select it with `&search_path=NAME`.
+
 ## Several processes
 
 Each process opens at most 10 connections. Writes for one vehicle run one after another, also across processes. The check of the session, the search for an equal recording, revisions of battery tests, setup codes and password changes happen under the same lock as the write. Different vehicles do not wait for each other. Retention, upgrades and the copy wait for all writes and keep out new ones. A write that waits longer than 5 seconds fails, and the user can repeat it. A session or a setup code that ends during the wait is refused. So the operator commands are safe while the server runs.
@@ -104,6 +106,8 @@ These commands show the connection string in the process list. On a shared host 
 
 ```text
 Table                Source  Copied  Present  Payload bytes  SHA-256
+accounts             0       0       0        0              e3b0…
+vehicles             0       0       0        0              e3b0…
 reports              4       4       0        69600          5d1c…
 credentials          1       1       0        0              9a0f…
 ```
@@ -118,7 +122,8 @@ credentials          1       1       0        0              9a0f…
 - **A target that somebody has opened is a conflict.** A session or a setup code in the target would open the copied history without its password. The command refuses such a target, also if all other data is the same. So a repetition works only until the first user opens a vehicle in PostgreSQL.
 - **Other data is a conflict.** If the target has any other row, a changed row or only a part of the rows, the command refuses it and changes nothing. It never merges, because it cannot know which side is right, and because it would bring back deleted reports. Use an empty database or schema.
 - **A source in use is refused** if the server writes to it during the copy. The command cannot detect a write after its end, so stop the server first.
-- Databases of old releases can contain confirmations or readings whose report no longer exists. PostgreSQL refuses them. The command names the table and stops.
+- **A source from before schema 11 is refused** if it has reports or entries, see [Start with a new database](operations.md#start-with-a-new-database). The same applies to such a target.
+- If another tool has left a confirmation or a reading without its report, the command names the table and stops.
 
 | Exit code | Meaning |
 | --- | --- |

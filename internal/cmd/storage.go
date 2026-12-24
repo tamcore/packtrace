@@ -51,6 +51,9 @@ func openStore(dir string) (*store.Store, error) {
 		return store.OpenPostgres(context.Background(), url)
 	}
 	db, err := store.Open(dir)
+	if errors.Is(err, store.ErrOldData) {
+		return nil, store.ErrOldData
+	}
 	if err != nil {
 		return nil, errors.New("cannot open state directory")
 	}

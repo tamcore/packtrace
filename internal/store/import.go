@@ -52,7 +52,7 @@ func saveOnce(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, u Uploa
 			return Saved{id, true}, err
 		}
 	}
-	id := randomID()
+	id := newReportID()
 	return Saved{ID: id}, insert(ctx, tx, id, v, now, u.Report, u.Profile, u.Raw, u.Name)
 }
 

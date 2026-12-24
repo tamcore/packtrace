@@ -28,8 +28,10 @@ const (
 var (
 	//go:embed pg010.sql
 	pgSchema10 string
+	//go:embed pg011.sql
+	pgSchema11 string
 	// pgMigrations continues with one script for every later SQLite migration.
-	pgMigrations = []string{pgSchema10}
+	pgMigrations = []string{pgSchema10, pgSchema11}
 )
 
 type postgresBackend struct{}
@@ -118,7 +120,11 @@ func upgradePostgres(ctx context.Context, tx *sql.Tx) error {
 			return errors.New("unsupported schema version")
 		}
 	}
-	for _, m := range pgMigrations[max(version-pgFirst+1, 0):] {
+	first := max(version-pgFirst+1, 0)
+	for i, m := range pgMigrations[first:] {
+		if err := refuseOldData(ctx, tx, pgFirst+first+i); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, m, pgx.QueryExecModeSimpleProtocol); err != nil {
 			return fmt.Errorf("cannot upgrade the schema: %w", err)
 		}

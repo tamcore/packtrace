@@ -25,12 +25,12 @@ type copied struct {
 
 // copiedTables is in the order of the references. Sessions and setup codes stay behind on purpose: they give access
 // and end with the move.
-var copiedTables = []copied{{"reports", 1}, {"credentials", 1}, {"confirmations", 4}, {"dashboards", 4},
-	{"profile_preferences", 1}, {"independent_tests", 1}, {"captures", 1}}
+var copiedTables = []copied{{"accounts", 1}, {"vehicles", 1}, {"reports", 1}, {"credentials", 1}, {"confirmations", 4},
+	{"dashboards", 4}, {"profile_preferences", 1}, {"independent_tests", 1}, {"captures", 1}}
 
-// grantTables give access to a vehicle. A row that the target has from before the copy would open the copied history
-// without its password, so the target must not have any.
-var grantTables = []string{"sessions", "setup_codes"}
+// grantTables give access to a vehicle or an account. A row that the target has from before the copy would open the
+// copied history without its password, so the target must not have any.
+var grantTables = []string{"sessions", "setup_codes", "account_sessions", "account_codes"}
 
 // CopiedTable counts the rows of the source, those that the copy inserts, and those that the target already had.
 // Digest is the SHA-256 of the keys and the binary columns as read back from the target, Bytes the size of these

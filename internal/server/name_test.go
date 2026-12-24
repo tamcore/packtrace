@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/tamcore/packtrace/internal/store"
 )
@@ -112,5 +113,30 @@ func TestLongNameCanWrap(t *testing.T) {
 		if !strings.Contains(css, rule) {
 			t.Fatal("missing rule", rule)
 		}
+	}
+}
+
+// Every other form of an ID gets the same answer as an unknown one, on both databases and without a server error.
+func TestAddressesNeedTheCanonicalID(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	path := imported(t, h, c, fixture(t, startFile))
+	id := strings.TrimPrefix(path, "/reports/")
+	unknown := check(t, h, visit("/reports/"+uuid.NewV7().String(), c), http.StatusNotFound).Body.String()
+	for _, other := range []string{strings.ToUpper(id), "{" + id + "}", "urn:uuid:" + id, strings.ReplaceAll(id, "-", ""),
+		" " + id, id + "0", strings.Repeat("a", 48), "other", "'"} {
+		at := "/reports/" + url.PathEscape(other)
+		for _, page := range []string{"", "/pdf", "/latest", "/latest/pdf"} {
+			if body := check(t, h, visit(at+page, c), http.StatusNotFound).Body.String(); body != unknown {
+				t.Errorf("%s%s has another answer than an unknown report: %s", at, page, body)
+			}
+		}
+		for _, write := range []*http.Request{rename(c, at, tripName), capture(c, at, "2026-01-02"),
+			confirmForm(c, at+"/intervals", bounds(t, "false")), confirmForm(c, at+"/dashboard", dashboardForm("100", "12"))} {
+			check(t, h, write, http.StatusNotFound)
+		}
+	}
+	if body := page(t, h, c, path); strings.Contains(body, tripName) {
+		t.Error("a wrong address changed the report")
 	}
 }

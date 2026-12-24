@@ -3,7 +3,6 @@ package store
 import (
 	"database/sql"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -95,7 +94,7 @@ func TestRestoreRejectsBeforeReplacing(t *testing.T) {
 		"gross reference":      editedBackup(t, `UPDATE reports SET profile=replace(profile,'"net"','"gross"')`),
 		"usable reference":     editedBackup(t, `UPDATE reports SET profile=replace(profile,'"net"','"usable"')`),
 		"Ah reference":         editedBackup(t, `UPDATE reports SET profile=replace(profile,'"kWh"','"Ah"')`),
-		"broken test":          editedBackup(t, "INSERT INTO independent_tests VALUES('x','v',1,1,'{}')"),
+		"broken test":          editedBackup(t, "INSERT INTO independent_tests VALUES('x',NULL,'v',1,1,'{}')"),
 		"broken unsampled row": editedBackup(t, "UPDATE reports SET result=X'7B',first_export=X''"),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -108,30 +107,5 @@ func TestRestoreRejectsBeforeReplacing(t *testing.T) {
 				t.Error("dry run accepted an invalid backup")
 			}
 		})
-	}
-}
-
-func TestRestoreUpgradesOlderBackup(t *testing.T) {
-	sqliteOnly(t)
-	ctx := t.Context()
-	a, _ := VehicleFor("TEST0000000000001")
-	for version := 1; version <= len(migrations); version++ {
-		dir, scratch := t.TempDir(), t.TempDir()
-		id := seedSchema(t, dir, version, a)
-		file := filepath.Join(dir, "packtrace.db")
-		if sum, err := Verify(ctx, file, scratch); err != nil || sum.Version != version {
-			t.Fatal(version, sum, err)
-		}
-		if left, _ := os.ReadDir(scratch); len(left) != 0 {
-			t.Fatal("trial copy left behind", left)
-		}
-		db, _ := live(t)
-		if _, err := db.Restore(ctx, file); err != nil {
-			t.Fatal(version, err)
-		}
-		if _, raw, err := db.Get(ctx, a, id, true); err != nil || !slices.Equal(raw, rawPair()) {
-			t.Fatal(version, raw, err)
-		}
-		profileAfterUpgrade(t, db, a, id)
 	}
 }

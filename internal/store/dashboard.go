@@ -16,14 +16,17 @@ func (s *Store) SetDashboard(ctx context.Context, token string, v Vehicle, now t
 SELECT id,?,?,?,?,?,? FROM reports WHERE id=? AND vehicle=?
 ON CONFLICT (report,algorithm,from_s,to_s) DO UPDATE
 SET start_pct=excluded.start_pct,end_pct=excluded.end_pct,created=excluded.created`
-	return s.writeReport(ctx, token, v, now, query, b.Algorithm, b.From, b.To, d.Start, d.End, now.UnixNano(), id,
-		v.Key)
+	return s.writeReport(ctx, token, v, now, id, query, b.Algorithm, b.From, b.To, d.Start, d.End, now.UnixNano(),
+		id, v.Key)
 }
 
 // Dashboard returns the readings of one selection, or nil when none were entered.
 func (s *Store) Dashboard(ctx context.Context, v Vehicle, id string, b Bounds) (*battery.Dashboard, error) {
 	const query = `SELECT d.start_pct,d.end_pct FROM dashboards d JOIN reports r ON r.id=d.report
 WHERE r.id=? AND r.vehicle=? AND d.algorithm=? AND d.from_s=? AND d.to_s=?`
+	if checkReportID(id) != nil {
+		return nil, nil // as for an unknown report
+	}
 	var d battery.Dashboard
 	err := s.db.QueryRowContext(ctx, query, id, v.Key, b.Algorithm, b.From, b.To).Scan(&d.Start, &d.End)
 	if errors.Is(err, sql.ErrNoRows) {

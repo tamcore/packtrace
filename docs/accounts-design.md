@@ -1,6 +1,6 @@
 # Accounts and report ownership
 
-**Status: approved design for [#98](https://github.com/tamcore/packtrace/issues/98), decided by the maintainer on 2026-12-24. It is not implemented.** The rules that apply today are in [Vehicle passwords](passwords.md). The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
+**Status: approved design for [#98](https://github.com/tamcore/packtrace/issues/98), decided by the maintainer on 2026-12-24. Only number 1 of the [implementation issues](accounts-plan.md#implementation-issues) is implemented: the tables and the report IDs. No account works yet.** The rules that apply today are in [Vehicle passwords](passwords.md). The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
 
 **The case to solve.** A uploads a report and sells the car. B later uploads a report for the same VIN. Each sees only their own report. The VIN describes the car and gives no access.
 

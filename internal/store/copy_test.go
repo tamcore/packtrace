@@ -42,14 +42,14 @@ func pairWithBOM(t *testing.T) []string {
 	return out
 }
 
-// oldData fills dir with two vehicles that share a suffix, a report of an old release, a paired upload, a report
-// without its inputs and one row in every table.
-func oldData(t *testing.T, dir string) {
+// fullData fills dir with two vehicles that share a suffix, a paired upload, a report without its inputs, an account
+// with a report and at least one row in every table.
+func fullData(t *testing.T, dir string) {
 	t.Helper()
 	ctx, now := t.Context(), time.Now()
 	a, b := vehicles(t)
-	legacy := seedSchema(t, dir, 7, a)
 	db := openLite(t, dir)
+	single := seed(t, db, a, now)
 	raw := pairWithBOM(t)
 	r, err := battery.Analyze(raw)
 	if err != nil {
@@ -71,11 +71,16 @@ func oldData(t *testing.T, dir string) {
 	exact := Bounds{battery.Algorithm, math.SmallestNonzeroFloat64, 900.1000000000001}
 	if err = errors.Join(db.Confirm(ctx, token, b, now, pair, exact),
 		db.SetDashboard(ctx, token, b, now, pair, exact, battery.Dashboard{Start: 99.9, End: 0.1}),
-		db.Confirm(ctx, session(t, db, a), a, now, legacy, Bounds{"y", -1.5, math.MaxFloat64}),
+		db.Confirm(ctx, session(t, db, a), a, now, single, Bounds{"y", -1.5, math.MaxFloat64}),
 		db.Remember(ctx, token, b, now, assumed(t).Variant)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.IssueSetupCode(ctx, a, now); err != nil || db.Close() != nil {
+	accountWithReport(t, db.db.pool, "first", a)
+	if _, err = db.IssueSetupCode(ctx, a, now); err != nil {
+		t.Fatal(err)
+	}
+	put(t, db.db.pool, "INSERT INTO credentials VALUES(?,?)", a.Key, HashPassword("synthetic passphrase 1"))
+	if err = db.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -135,7 +140,7 @@ func wantCopied(t *testing.T, c Copy, copied, present bool) {
 		if present {
 			want.Present = table.Source
 		}
-		if table != want || table.Source == 0 || len(table.Digest) != 64 || (table.Name == "reports") != (table.Bytes > 0) {
+		if table != want || table.Source == 0 || len(table.Digest) != 64 || (table.Name == reportTable) != (table.Bytes > 0) {
 			t.Errorf("%+v", table)
 		}
 	}
@@ -144,7 +149,7 @@ func wantCopied(t *testing.T, c Copy, copied, present bool) {
 func TestCopyIsExactAndRepeatable(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	dsn := postgresOnly(t, dir)
-	oldData(t, dir)
+	fullData(t, dir)
 	before := fileSum(t, dir)
 	dry, err := CopyToPostgres(ctx, dir, dsn, false)
 	if err != nil {
@@ -193,7 +198,7 @@ func TestCopyIsExactAndRepeatable(t *testing.T) {
 func TestInterruptedCopyLeavesNothing(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	dsn := postgresOnly(t, dir)
-	oldData(t, dir)
+	fullData(t, dir)
 	target := openDB(t, dir)
 	free := trap(t, target, "BEFORE INSERT", "captures")
 	if _, err := CopyToPostgres(ctx, dir, dsn, true); err == nil || errors.Is(err, ErrConflict) {
@@ -215,21 +220,21 @@ func TestInterruptedCopyLeavesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCopied(t, c, true, false)
-	if n := rowCount(t, target, "reports"); n != 4 {
+	if n := rowCount(t, target, "reports"); n != 5 {
 		t.Error("reports", n)
 	}
 }
 
 func TestCopyRefusesOtherData(t *testing.T) {
 	for name, change := range map[string]string{
-		"changed": "UPDATE reports SET name='Renamed' WHERE id=(SELECT min(id) FROM reports)",
+		"changed": "UPDATE reports SET name='Renamed' WHERE id=(SELECT id FROM reports ORDER BY id LIMIT 1)",
 		"missing": "DELETE FROM independent_tests",
 		"more":    "INSERT INTO credentials VALUES('another vehicle','hash')",
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()
 			dsn := postgresOnly(t, dir)
-			oldData(t, dir)
+			fullData(t, dir)
 			if _, err := CopyToPostgres(ctx, dir, dsn, true); err != nil {
 				t.Fatal(err)
 			}
@@ -312,25 +317,25 @@ func TestCopyUpgradesItsOwnFile(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	dsn := postgresOnly(t, dir)
 	a, _ := vehicles(t)
-	id := seedSchema(t, dir, 1, a)
+	hash := oldSchema(t, dir, 2, a)
 	before := fileSum(t, dir)
-	if c, err := CopyToPostgres(ctx, dir, dsn, true); err != nil || c.Summary.Version != 1 {
+	if c, err := CopyToPostgres(ctx, dir, dsn, true); err != nil || c.Summary.Version != 2 {
 		t.Fatal(c, err)
 	}
 	if fileSum(t, dir) != before {
 		t.Error("the copy upgraded the source")
 	}
-	if e, raw, err := openDB(t, dir).Get(ctx, a, id, true); err != nil || !slices.Equal(raw, rawPair()) {
-		t.Error(e, raw, err)
+	if got, err := openDB(t, dir).Credential(ctx, a); err != nil || got != hash {
+		t.Error("password lost", err)
 	}
 }
 
-// SQLite does not enforce the references between tables, so an old database can contain rows without a report.
+// Only the connections of the store enforce the references. Another tool can leave rows without a report.
 func TestCopyNamesRowsWithoutAReport(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	dsn := postgresOnly(t, dir)
-	oldData(t, dir)
-	edit(t, filepath.Join(dir, databaseFile), "INSERT INTO confirmations VALUES('gone','x',1,2,3)")
+	fullData(t, dir)
+	edit(t, filepath.Join(dir, databaseFile), "INSERT INTO confirmations VALUES('gone','x',1,2,NULL,3)")
 	if _, err := CopyToPostgres(ctx, dir, dsn, true); err == nil || !strings.Contains(err.Error(), "confirmations") {
 		t.Fatal(err)
 	}
