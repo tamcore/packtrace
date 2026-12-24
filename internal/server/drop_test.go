@@ -362,8 +362,7 @@ func TestParkedDropIsCleared(t *testing.T) {
 			check(t, h, dropped(t, nativeFor(t, siblingVIN).BRC(), c), http.StatusSeeOther)
 		},
 		"password change": func(*http.Cookie, string) {
-			owner = given(check(t, h, post("/password", url.Values{fieldCurrent: {password}, fieldNew: {password},
-				fieldRepeat: {password}}, owner), http.StatusSeeOther))[0]
+			owner = given(check(t, h, confirmForm(owner, "/password", change(password)), http.StatusSeeOther))[0]
 		},
 		"setup code": func(*http.Cookie, string) {
 			owner = enroll(t, h, testVIN, setupCode(t, db, testVIN), password, http.StatusSeeOther)

@@ -85,12 +85,12 @@ var webWrites = map[string]func(*testing.T, http.Handler, *store.Store) *http.Re
 	},
 	"POST /password#change": func(t *testing.T, h http.Handler, db *store.Store) *http.Request {
 		const next = "another synthetic passphrase"
-		return post("/password", url.Values{fieldCurrent: {password}, fieldNew: {next}, fieldRepeat: {next}},
-			enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303))
+		return confirmForm(enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303), "/password",
+			url.Values{fieldCurrent: {password}, fieldNew: {next}, fieldRepeat: {next}})
 	},
 	"POST /password#remove": func(t *testing.T, h http.Handler, db *store.Store) *http.Request {
-		return post("/password", url.Values{fieldCurrent: {password}, fieldAction: {"remove"}},
-			enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303))
+		return confirmForm(enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303), "/password",
+			url.Values{fieldCurrent: {password}, fieldAction: {removeAction}})
 	},
 }
 
