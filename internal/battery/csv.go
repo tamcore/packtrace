@@ -79,6 +79,7 @@ type recorder struct {
 	missed    uint8   // key signals excluded since the last set
 	broken    float64 // time of the last counter reversal or conflicting duplicate
 	watches   [len(watched)]watch
+	crowded   bool // a watch had too many suspects, so nothing is excluded
 	misreads  misreads
 	day       time.Time // midnight before the start, zero for a CSV
 	native    *Native
@@ -98,6 +99,9 @@ func recording(src string, p *profile) (Report, error) {
 	}
 	report, err := summarize(rec.runs, rec.gauges())
 	report.Excess, report.Misread = excess(rec.cur), rec.misreads.lines()
+	if rec.crowded {
+		report.Misread, report.Algorithm = []string{uncheckedNote}, Algorithm+unchecked
+	}
 	report.Native, report.Over = rec.native, rec.cur.over
 	if err != nil && p.unknown {
 		report.Unmeasured, err = sentence(err), nil
@@ -111,10 +115,15 @@ func record(src string, p *profile) (*recorder, error) {
 	if err != nil {
 		return rec, err
 	}
-	if wrong := rec.wrong(); len(wrong.lines()) > 0 {
-		return replay(src, p, wrong)
+	wrong := rec.wrong()
+	if len(wrong.lines()) == 0 {
+		return rec, nil
 	}
-	return rec, nil
+	rec, err = replay(src, p, wrong)
+	if rec != nil {
+		rec.crowded = false // the first reading completed the check
+	}
+	return rec, err
 }
 
 // replay streams a CSV recording into runs. It keeps only the latest values, run boundaries and suspects.

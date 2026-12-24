@@ -187,7 +187,7 @@ func (r Row) Details() []Line {
 		out = append(out, Line{"Interval", text})
 	}
 	method := r.Method() + ", Packtrace " + r.Engine
-	if r.Algorithm != "" && r.Algorithm != Algorithm {
+	if r.Algorithm != "" && strings.TrimSuffix(r.Algorithm, unchecked) != Algorithm {
 		method += ". Newer rules exist (" + Algorithm + "). The saved figures stay"
 	}
 	out = append(out, Line{"Method", method}, r.Profile.Line())

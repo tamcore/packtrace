@@ -90,6 +90,26 @@ func (r *Recording) Add(at float64, c Channel, v float64) {
 	r.Samples = append(r.Samples, Sample{at, i, v})
 }
 
+// Jumps is a discharge from 90 to 20 % for a pack of 77 kWh with n single readings of 5 % between good ones.
+func Jumps(n int) Recording {
+	const energy = "kWh"
+	r := Recording{Start: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), VIN: VIN, Model: Model}
+	for i := range 4*n + 1 {
+		at, share := float64(i), float64(i)/float64(4*n)
+		charge := math.Round(90 - 70*share)
+		if i%4 == 2 {
+			charge = 5
+		}
+		r.Add(at, Channel{"[8C.BMS] State of charge Display", "%"}, charge)
+		if i%40 == 0 || i%40 == 22 { // beside a good and beside a wrong reading
+			r.Add(at, Channel{"[8C.BMS] Total accumulated charge (kWh)", energy}, 2000)
+			r.Add(at, Channel{"[8C.BMS] Total accumulated discharge (kWh)", energy}, -3000-math.Round(5390*share)/100)
+			r.Add(at, Channel{"[8C.BMS] Odometer", "km"}, float64(1000+i/40))
+		}
+	}
+	return r
+}
+
 // BRC writes the native format with metadata canaries. A channel is defined just before its first sample.
 func (r Recording) BRC() string {
 	w, places := header(2, r.VIN, r.Model, r.Start), r.Places

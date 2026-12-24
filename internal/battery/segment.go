@@ -11,6 +11,10 @@ import (
 // Algorithm versions the segmentation rules. Change it whenever boundaries or statuses can change.
 const Algorithm = "segments/5"
 
+// unchecked marks the version of a recording with too many suspects. Its statuses can differ from those of the plain
+// version, so confirmations and dashboard readings do not carry over between the two.
+const unchecked = "/unchecked"
+
 const (
 	hysteresis = 3.0   // percentage points of sustained displayed change
 	briefInput = 1.0   // kWh of stationary input that cannot pass as regeneration

@@ -123,7 +123,7 @@ func (r Report) exclusions() string {
 	if r.End.Bad || r.Start != nil && r.Start.Bad {
 		out = append(out, "readings that failed range or unit checks")
 	}
-	if len(r.Misread) > 0 {
+	if len(r.Misread) > 0 && !strings.HasSuffix(r.Algorithm, unchecked) {
 		out = append(out, "wrong single charge readings")
 	}
 	if len(r.Excess) > 0 {

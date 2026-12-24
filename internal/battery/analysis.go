@@ -100,7 +100,7 @@ type Report struct {
 	Manual            *Manual     `json:",omitempty"`
 	Excess            []string    `json:",omitempty"`
 	Unmeasured        string      `json:",omitempty"` // why a partial report has no energy figures
-	Misread           []string    `json:",omitempty"` // excluded wrong charge readings of a recording
+	Misread           []string    `json:",omitempty"` // excluded wrong charge readings of a recording, or uncheckedNote
 	Native            *Native     `json:",omitempty"` // set only for a native .brc recording
 	Over              bool        `json:",omitempty"` // a displayed charge slightly above 100 % counts as 100 %
 }
