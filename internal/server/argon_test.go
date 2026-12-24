@@ -151,7 +151,7 @@ func TestArgonSlotsReleasedAfterErrors(t *testing.T) {
 }
 
 func TestArgonWaitEndsWithRequest(t *testing.T) {
-	a := appServer{argon: make(chan struct{}, argonSlots), line: &line{}}
+	a := appServer{argon: make(chan struct{}, argonSlots), line: passwordLine()}
 	for range argonSlots {
 		a.argon <- struct{}{}
 	}

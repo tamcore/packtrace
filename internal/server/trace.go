@@ -63,6 +63,7 @@ const (
 	overloadPassword  cause = overload + "wait for a password check"
 	overloadParked    cause = overload + "uploads that wait for a vehicle"
 	overloadHeld      cause = overload + "uploads that wait for a decision"
+	overloadUpload    cause = overload + "work on other uploads"
 	timeoutPassword   cause = "timeout: wait for a password check"
 	crashed           cause = "panic"
 	notRecorded       cause = "not recorded"

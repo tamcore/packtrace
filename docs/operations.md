@@ -65,6 +65,14 @@ The [remembered profile](profiles.md#remembered-profile) belongs to the vehicle,
 
 [Entered battery tests](independent-tests.md) also belong to the vehicle. They stay when you delete a report, also the last one, because the user entered them independently of any report. The list of reports ends with the number of entries. `--scope tests` without `--report` deletes all entries of exactly this VIN. Without `--yes` it prints the number and changes nothing. The user deletes a single entry on its page. To remove everything that a vehicle has in the history, delete each report and the entered tests.
 
+## Memory of commands beside the server
+
+A command that you run in the container of the server, for example with `kubectl exec` or `docker exec`, shares its memory limit. `packtrace backup` calculates up to three reports again. With originals of nearly 16 MiB, it needs up to about 110 MiB beside the server.
+
+In a container with 384 MiB and [`GOMEMLIMIT=300MiB`](deployment.md#memory-and-simultaneous-uploads), backups during the largest simultaneous uploads and full held uploads reached 335 MiB. With constant password checks in addition, the kernel ended the server and the backup. The same load reached 391 MiB with a limit of 512 MiB.
+
+Run `backup`, `retention` and other commands at a quiet time. If you cannot do that, for example with a scheduled backup on a busy server, set the memory limit to 512 MiB and keep `GOMEMLIMIT` at 300 MiB. If the kernel ends a backup, delete the incomplete output file and do not use it.
+
 ## Backup
 
 ```sh

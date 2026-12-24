@@ -31,6 +31,27 @@ kubectl logs deploy/packtrace | grep '"session":"<ID>"'
 
 The `cause` names the operation from a fixed list in `internal/server/trace.go`, for example `store: save reports`. The class of the error follows in parentheses: `timeout`, `canceled`, `connection lost`, `no connection`, a SQLite result code such as `sqlite 13`, an `SQLSTATE` code, the name of a template or the Go type. It never contains the text of the error, because this text can quote stored values. The readiness check has its own `not ready` line without a trace ID.
 
+## Memory and simultaneous uploads
+
+Packtrace reads, unpacks, analyzes and saves an upload in memory. To keep the memory bounded, it works on at most **two uploads at the same time**, and at most one of them can come from a browser without an open vehicle. This includes the last step of an upload that [waited for an answer](import.md#review-page).
+
+- **No free slot:** the answer is 503 and says that nothing was saved. The [log](#trace-a-session-in-the-log) has the cause `overload: work on other uploads`. There is no queue. Packtrace still receives the refused file to its end and keeps nothing of it, because a browser shows the answer only after it sent the file.
+- **Slow clients:** an upload ends with 408 if the client sends nothing for 15 seconds, or if the file needs more than 90 seconds. Its slot is free then. The page shows nothing of an open vehicle, because it does not use the database. A refused file that is too slow gets the same page with 503. For 16 MiB in 90 seconds, a client needs about 1.5 Mbit/s.
+- **What this does not prevent:** a person without a session can still take the only slot for the start page again and again, so that other visitors get 503. Uploads of open vehicles continue. A person who knows the VIN of a vehicle without a password can open it and use the second slot too. If the server is public, limit the requests to `/drop` and `/reports` at the proxy.
+
+**Memory limit:** give the process 384 MiB and set the environment variable `GOMEMLIMIT` to `300MiB`. The [Helm chart](../charts/packtrace/README.md) does both. `GOMEMLIMIT` tells the Go runtime to collect garbage earlier. It is an addition and does not replace the limit for uploads. Keep it at no more than about 80 % of the memory limit, because SQLite uses more memory beside it, and [commands in the same container](operations.md#memory-of-commands-beside-the-server) do, too.
+
+The peak of the process memory was measured in a container with synthetic files of 16 MiB, six to eight uploads at the same time in several rounds, and held uploads of 32 MiB. The first row also covers archives whose results have almost the [limit of 16 MiB](brc.md#limits-and-rejected-archives), and recordings with very many suspected charge readings:
+
+| Load | `GOMEMLIMIT` | Peak |
+| --- | --- | --- |
+| Also password checks all the time, SQLite | 300 MiB | 315 MiB |
+| Without password checks, PostgreSQL | 300 MiB | 302 MiB |
+| Also password checks all the time, SQLite | 200 MiB | 230 MiB, but single requests took up to 10 seconds |
+| Also password checks all the time, SQLite | not set | 366 MiB |
+
+With 256 MiB and without `GOMEMLIMIT`, the same load ended the process.
+
 The `scratch` image contains the static Packtrace binary and license notices. For SQLite, mount a writable data volume. Packtrace needs no writable `/tmp`, because SQLite keeps temporary data in memory. The image has no time zone data, so the log times are in UTC, also if you set `TZ`. For [PostgreSQL certificate verification](postgresql.md#encryption), mount the database CA certificate or bundle read-only.
 
 To build a local Linux image on amd64 or arm64 with Docker BuildKit, run from the project root.
@@ -41,6 +62,7 @@ CGO_ENABLED=0 GOOS=linux go build -trimpath -o "linux/$arch/packtrace" ./cmd/pac
 bash scripts/notices.sh
 docker build --platform "linux/$arch" -t packtrace:local .
 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --memory 384m -e GOMEMLIMIT=300MiB \
   -p 127.0.0.1:8080:8080 -v packtrace-data:/data packtrace:local
 ```
 

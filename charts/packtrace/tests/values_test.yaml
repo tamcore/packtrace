@@ -32,6 +32,9 @@ tests:
   - it: refuses a malformed digest
     set: {image.digest: latest}
     asserts: [{failedTemplate: {errorPattern: "/image/digest"}}]
+  - it: refuses a memory target that Go cannot read
+    set: {goMemoryLimit: 300Mi}
+    asserts: [{failedTemplate: {errorPattern: "/goMemoryLimit"}}]
   - it: refuses unknown values
     set: {replicas: 2}
     asserts: [{failedTemplate: {errorPattern: "replicas"}}]

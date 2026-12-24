@@ -115,6 +115,7 @@
       "properties": { "sizeLimit": { "type": "string", "minLength": 1 } }
     },
     "resources": { "type": "object" },
+    "goMemoryLimit": { "type": "string", "pattern": "^([0-9]+([KMG]iB)?)?$" },
     "startupProbe": { "$ref": "#/definitions/probe" },
     "readinessProbe": { "$ref": "#/definitions/probe" },
     "livenessProbe": { "$ref": "#/definitions/probe" },

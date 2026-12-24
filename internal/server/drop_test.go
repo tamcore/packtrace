@@ -148,7 +148,7 @@ func TestDropJoinsExistingHistory(t *testing.T) {
 }
 
 func TestRepeatedDropSavesOnce(t *testing.T) {
-	h, db := app(t)
+	h, db := roomy(t)
 	src := native(t).BRC()
 	path, c := saved(t, h, dropped(t, src))
 	var wait sync.WaitGroup

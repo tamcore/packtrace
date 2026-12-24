@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 
@@ -26,7 +27,8 @@ type appServer struct {
 	waiting  *waiting
 	notices  *notices
 
-	line             *line
+	line             *line     // waits for an Argon2id slot
+	uploads          *line     // has a slot for the work on an upload
 	passwords, codes *throttle // attempts to use them
 	logins, invites  *throttle // attempts to sign in, and to use the code of an account
 	own              *throttle // attempts with the present password of an account
@@ -39,8 +41,8 @@ func New(db *store.Store, secure bool) http.Handler { return handler(db, secure,
 
 func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
 	return appServer{db, ui.New(), secure, make(chan struct{}, argonSlots), profiles, newWaiting(),
-		&notices{items: map[string]notice{}}, &line{}, newThrottle(), newThrottle(), newThrottle(), newThrottle(),
-		newThrottle(), false}
+		&notices{items: map[string]notice{}}, passwordLine(), uploadLine(),
+		newThrottle(), newThrottle(), newThrottle(), newThrottle(), newThrottle(), false}
 }
 
 func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {
@@ -165,40 +167,46 @@ func readFiles(r *http.Request) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		b, err := io.ReadAll(f)
+		var b strings.Builder
+		b.Grow(int(items[0].Size))
+		_, err = io.Copy(&b, f)
 		_ = f.Close()
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, string(b))
+		files = append(files, b.String())
 	}
+	r.MultipartForm = nil // it holds a second copy of the files
 	return files, nil
 }
 
-// uploaded checks the session, size and binding of an upload form.
-func (a appServer) uploaded(w http.ResponseWriter, r *http.Request) (store.Vehicle, bool) {
-	v, ok := a.vehicle(r)
-	if !ok {
-		a.intro(w, r, "Open the vehicle again, then repeat the upload. Nothing was saved.", http.StatusUnauthorized)
-		return v, false
-	}
+// uploaded checks the size and binding of the upload form of an open vehicle.
+func (a appServer) uploaded(w http.ResponseWriter, r *http.Request, v store.Vehicle) bool {
 	msg, status := parseUpload(w, r)
 	if status == 0 && r.PostForm.Get("binding") != binding(r) {
 		msg, status = "Another vehicle was opened in this browser. Nothing was saved. Check the VIN, then repeat the "+
 			"upload.", http.StatusConflict
 	}
-	if status != 0 {
+	switch status {
+	case 0:
+		return true
+	case http.StatusRequestTimeout:
+		a.cutOff(w, r, msg, status)
+	default:
 		a.history(w, r, v, msg, status)
 	}
-	return v, status == 0
+	return false
 }
 
 // parseUpload returns the message and status of a failure, or 0.
 func parseUpload(w http.ResponseWriter, r *http.Request) (string, int) {
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	err := r.ParseMultipartForm(limit)
-	if err == nil {
+	err := paced(w, r, func() error { return r.ParseMultipartForm(limit) })
+	switch {
+	case err == nil:
 		return "", 0
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return "The upload took too long. Nothing was saved. Send the file again over a faster connection.",
+			http.StatusRequestTimeout
 	}
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 		return "The upload is larger than 16 MiB. Nothing was saved. Select a smaller file.",
@@ -208,8 +216,16 @@ func parseUpload(w http.ResponseWriter, r *http.Request) (string, int) {
 }
 
 func (a appServer) create(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.uploaded(w, r)
+	v, ok := a.vehicle(r)
 	if !ok {
+		a.intro(w, r, "Open the vehicle again, then repeat the upload. Nothing was saved.", http.StatusUnauthorized)
+		return
+	}
+	if !a.enter(w, r, member, func() { a.history(w, r, v, tooManyUploads, http.StatusServiceUnavailable) }) {
+		return
+	}
+	defer a.uploads.leave(member)
+	if !a.uploaded(w, r, v) {
 		return
 	}
 	name, err := report.Name(r.PostForm.Get("name"))

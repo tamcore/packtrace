@@ -209,7 +209,7 @@ func nothingKept(t *testing.T, h http.Handler, db *store.Store, c *http.Cookie) 
 }
 
 func TestSimultaneousFirstDropsSaveOnce(t *testing.T) {
-	h, db := app(t)
+	h, db := roomy(t)
 	src := native(t).BRC()
 	paths := make([]string, 4)
 	var wait sync.WaitGroup

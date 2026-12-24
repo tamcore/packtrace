@@ -63,6 +63,7 @@ Each process opens at most 10 connections. Writes for one vehicle run one after 
 
 - An [upload that waits for a decision](import.md#review-page). Another replica does not know it, and the user must upload the file again.
 - The limits for wrong passwords and for simultaneous password checks. With N replicas an attacker has N times as many attempts.
+- The limit for [simultaneous uploads](deployment.md#memory-and-simultaneous-uploads), which protects the memory of each process.
 
 The Helm chart allows one replica only. If you run several yourself, the proxy must send each browser to the same replica (sticky sessions), and it must limit requests to `/open`, `/drop/open`, `/password` and `/enroll` itself.
 
