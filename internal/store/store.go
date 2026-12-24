@@ -173,8 +173,9 @@ func migrate(db *sql.DB) error {
 
 func (s *Store) Close() error { return s.db.pool.Close() }
 
-// Vehicle has an empty VIN when its session predates schema 4.
-type Vehicle struct{ Key, Suffix, VIN string }
+// Vehicle is the car of an account or a VIN history. A VIN history has no Owner, and its Key is the digest of the VIN.
+// VIN is empty when the session predates schema 4.
+type Vehicle struct{ Key, Suffix, VIN, Owner string }
 
 func VehicleFor(input string) (Vehicle, bool) {
 	vin := strings.ToUpper(strings.TrimSpace(input))
@@ -182,7 +183,7 @@ func VehicleFor(input string) (Vehicle, bool) {
 	if !ok {
 		return Vehicle{}, false
 	}
-	return Vehicle{digest("vehicle:" + vin), vin[13:], vin}, true
+	return Vehicle{Key: digest("vehicle:" + vin), Suffix: vin[13:], VIN: vin}, true
 }
 
 func digest(key string) string {
@@ -285,17 +286,20 @@ func insert(ctx context.Context, tx *sql.Tx, id string, v Vehicle, now time.Time
 	if len(raw) == 2 {
 		second = []byte(raw[1])
 	}
-	const query = `INSERT INTO reports(id,vehicle,created,result,engine,first_export,second_export,name,profile)
-VALUES(?,?,?,?,?,?,?,?,?)`
-	_, err = tx.ExecContext(ctx, query, id, v.Key, now.UnixNano(), data, build(), []byte(raw[0]), second,
-		nullable(name), profile)
+	if err = refuseOther(ctx, tx, v); err != nil {
+		return err
+	}
+	const query = `INSERT INTO reports(id,owner,vehicle,created,result,engine,first_export,second_export,name,profile)
+VALUES(?,?,?,?,?,?,?,?,?,?)`
+	_, err = tx.ExecContext(ctx, query, id, nullable(v.Owner), v.Key, now.UnixNano(), data, build(), []byte(raw[0]),
+		second, nullable(name), profile)
 	return err
 }
 
 func build() string { return version.Version + "@" + version.Commit }
 
 const entryFields = "id,created,result,engine,name,inputs_expired IS NOT NULL,profile," +
-	"(SELECT captured FROM captures WHERE report=reports.id)"
+	"(SELECT captured FROM captures c WHERE c.report=reports.id AND c.owner IS NOT DISTINCT FROM reports.owner)"
 
 type scanner interface{ Scan(...any) error }
 
@@ -321,16 +325,17 @@ func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
 // Get avoids loading large input blobs unless the user requests recalculation.
 func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry, []string, error) {
 	const fields = "SELECT " + entryFields
-	const where = " FROM reports WHERE vehicle=? AND id=?"
+	const where = " FROM reports" + ofVehicle + " AND id=?"
 	if err := checkUUID(id); err != nil {
 		return Entry{}, nil, err
 	}
 	if !raw {
-		e, err := entry(s.db.QueryRowContext(ctx, fields+where, v.Key, id), v)
+		e, err := entry(s.db.QueryRowContext(ctx, fields+where, rowsOf(v, id)...), v)
 		return e, nil, err
 	}
 	var a, b []byte
-	e, err := entry(s.db.QueryRowContext(ctx, fields+",first_export,second_export"+where, v.Key, id), v, &a, &b)
+	const inputs = ",first_export,second_export"
+	e, err := entry(s.db.QueryRowContext(ctx, fields+inputs+where, rowsOf(v, id)...), v, &a, &b)
 	if err == nil && e.Expired {
 		return e, nil, ErrExpired
 	}
@@ -342,8 +347,8 @@ func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry,
 }
 
 func (s *Store) List(ctx context.Context, v Vehicle) ([]Entry, error) {
-	const q = "SELECT " + entryFields + " FROM reports WHERE vehicle=? ORDER BY created DESC,id"
-	rows, err := s.db.QueryContext(ctx, q, v.Key)
+	const q = "SELECT " + entryFields + " FROM reports" + ofVehicle + " ORDER BY created DESC,id"
+	rows, err := s.db.QueryContext(ctx, q, rowsOf(v)...)
 	if err != nil {
 		return nil, err
 	}

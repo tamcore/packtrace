@@ -57,22 +57,25 @@ func (s *Store) AddTest(ctx context.Context, token string, v Vehicle, now time.T
 	}
 	id := randomID()
 	return id, s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		const q = "INSERT INTO independent_tests(id,vehicle,created,revision,data) VALUES(?,?,?,1,?)"
-		_, err := tx.ExecContext(ctx, q, id, v.Key, now.UnixNano(), data)
+		if err := refuseOther(ctx, tx, v); err != nil {
+			return err
+		}
+		const q = "INSERT INTO independent_tests(vehicle,owner,id,created,revision,data) VALUES(?,?,?,?,1,?)"
+		_, err := tx.ExecContext(ctx, q, rowsOf(v, id, now.UnixNano(), data)...)
 		return err
 	})
 }
 
-const oneTest = "SELECT id,revision,data FROM independent_tests WHERE vehicle=? AND id=?"
+const oneTest = "SELECT id,revision,data FROM independent_tests" + ofVehicle + " AND id=?"
 
 func (s *Store) Test(ctx context.Context, v Vehicle, id string) (TestEntry, error) {
-	return testEntry(s.db.QueryRowContext(ctx, oneTest, v.Key, id))
+	return testEntry(s.db.QueryRowContext(ctx, oneTest, rowsOf(v, id)...))
 }
 
 // Tests returns the entries of one vehicle in the order of their test dates, oldest first.
 func (s *Store) Tests(ctx context.Context, v Vehicle) ([]TestEntry, error) {
-	const q = "SELECT id,revision,data FROM independent_tests WHERE vehicle=? ORDER BY created,id"
-	rows, err := s.db.QueryContext(ctx, q, v.Key)
+	const q = "SELECT id,revision,data FROM independent_tests" + ofVehicle + " ORDER BY created,id"
+	rows, err := s.db.QueryContext(ctx, q, rowsOf(v)...)
 	if err != nil {
 		return nil, err
 	}
@@ -97,8 +100,8 @@ func (s *Store) UpdateTest(ctx context.Context, token string, v Vehicle, now tim
 		return err
 	}
 	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE independent_tests SET data=?,revision=revision+1
-WHERE vehicle=? AND id=? AND revision=?`, data, v.Key, id, revision)
+		const q = "UPDATE independent_tests SET data=?,revision=revision+1" + ofVehicle + " AND id=? AND revision=?"
+		res, err := tx.ExecContext(ctx, q, append([]any{data}, rowsOf(v, id, revision)...)...)
 		return changed(ctx, tx, v, id, res, err)
 	})
 }
@@ -107,8 +110,8 @@ WHERE vehicle=? AND id=? AND revision=?`, data, v.Key, id, revision)
 func (s *Store) RemoveTest(ctx context.Context, token string, v Vehicle, now time.Time, id string,
 	revision int) error {
 	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		const q = "DELETE FROM independent_tests WHERE vehicle=? AND id=? AND revision=?"
-		res, err := tx.ExecContext(ctx, q, v.Key, id, revision)
+		const q = "DELETE FROM independent_tests" + ofVehicle + " AND id=? AND revision=?"
+		res, err := tx.ExecContext(ctx, q, rowsOf(v, id, revision)...)
 		return changed(ctx, tx, v, id, res, err)
 	})
 	if err != nil {
@@ -125,7 +128,7 @@ func changed(ctx context.Context, tx *sql.Tx, v Vehicle, id string, res sql.Resu
 	if n, err := res.RowsAffected(); err != nil || n > 0 {
 		return err
 	}
-	if _, err = testEntry(tx.QueryRowContext(ctx, oneTest, v.Key, id)); err != nil {
+	if _, err = testEntry(tx.QueryRowContext(ctx, oneTest, rowsOf(v, id)...)); err != nil {
 		return err
 	}
 	return ErrStale
@@ -136,16 +139,16 @@ func changed(ctx context.Context, tx *sql.Tx, v Vehicle, id string, res sql.Resu
 func (s *Store) RemoveTests(ctx context.Context, v Vehicle, apply bool) (int64, error) {
 	if !apply {
 		var n int64
-		err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM independent_tests WHERE vehicle=?", v.Key).Scan(&n)
+		err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM independent_tests"+ofVehicle, rowsOf(v)...).Scan(&n)
 		return n, err
 	}
-	return s.clear(ctx, v, "DELETE FROM independent_tests WHERE vehicle=?")
+	return s.clear(ctx, v, "DELETE FROM independent_tests"+ofVehicle)
 }
 
-// clear deletes rows of one vehicle for the operator and returns their number.
+// clear runs a deletion with ofVehicle for the operator and returns the number of rows.
 func (s *Store) clear(ctx context.Context, v Vehicle, statement string) (n int64, err error) {
 	err = s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, statement, v.Key)
+		res, err := tx.ExecContext(ctx, statement, rowsOf(v)...)
 		if err == nil {
 			n, err = res.RowsAffected()
 		}
