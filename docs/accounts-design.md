@@ -222,7 +222,7 @@ A random token in the same cookie as today, so a browser has either a vehicle se
 | Without **Remember me**, the default | 12 hours after the sign-in | Session cookie without `Max-Age`. The browser removes it when it closes. A browser that restores its tabs can keep it, but never longer than the 12 hours on the server |
 | With **Remember me** | 30 days after the sign-in | `Max-Age` of 30 days |
 
-The server decides with its stored time, also if a cookie lives longer. No request extends a session, so both times are fixed upper limits. The 12 hours and the choice are decided (D6). **The 30 days are a proposal of this design**, as one constant. The box is off by default, and its text warns about shared devices. A password change or a code opens a session of 12 hours, also in a browser that was remembered.
+The server decides with its stored time, also if a cookie lives longer. Both times are fixed and start at the sign-in. No request and no other use of a session extends one of them. The maintainer decided the 12 hours and, for now, the 30 days on 2026-12-24 (D6). The constant `RememberTTL` in the store is the one place in the code to change the 30 days. The box is off by default, and its text warns about shared devices. A password change or a code opens a session of 12 hours, also in a browser that was remembered.
 
 Each sign-in deletes all rows of `account_sessions` that have ended, as `Unlock` does today. `HttpOnly`, `SameSite=Strict` and `--secure-cookies` apply to both kinds.
 
@@ -345,7 +345,7 @@ The maintainer decided these points on 2026-12-24.
 | D3 | Reports of a deleted account stay for admins until assigned or deleted | Nothing is lost by mistake. Data of a former user stays until an admin acts |
 | D4 | Only an admin gives an owner to a report without one | A vehicle password is no proof, because a previous owner can know it |
 | D5 | A new user sets the first password with a one-time code | The admin never knows the password |
-| D6 | A session lasts 12 hours, fixed. **Remember me** gives a longer one | The length of 30 days is a proposal of this design |
+| D6 | A session lasts 12 hours. With **Remember me** it lasts 30 days for now. Use extends neither | Each session ends at the time that the sign-in stored. `RememberTTL` is the one place in the code to change the 30 days |
 | D7 | An admin reads all reports and can assign each one to another account, but not edit or delete it | An assignment corrects a mistake. The present owner is not asked |
 | D8 | Vehicle passwords end with schema 12, after at least one release in which the maintainer runs `accounts` and `stats` shows no VIN history | `accounts` is then the only mode |
 | D9 | Schema 11 starts with a new database. No conversion and no downgrade | Existing data may be lost at this stage. The operator does the reset, never the app |
