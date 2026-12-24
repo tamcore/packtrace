@@ -195,3 +195,35 @@ func TestStatsEqualGroupedStatement(t *testing.T) {
 		t.Error(found, "buckets", err)
 	}
 }
+
+// SQLite can use an index for a missing owner too. It would then read the reports of all VIN histories.
+func TestStatementsSearchTheVehicleAndNotTheOwner(t *testing.T) {
+	sqliteOnly(t)
+	db := openDB(t, t.TempDir())
+	a, _ := vehicles(t)
+	const vehicle = "vehicle=?"
+	for name, c := range map[string]struct{ query, want string }{
+		"list":          {"SELECT " + entryFields + " FROM reports" + ofVehicle + " ORDER BY created DESC,id", vehicle},
+		"number":        {"SELECT count(*) FROM reports" + ofVehicle, vehicle},
+		"one report":    {"SELECT " + entryFields + " FROM reports" + ofVehicle + " AND id='x'", "id=?"},
+		"tests":         {"SELECT data FROM independent_tests" + ofVehicle + " ORDER BY created,id", vehicle},
+		"confirmations": {"SELECT x.algorithm FROM confirmations" + ofReport, vehicle},
+	} {
+		plan := ""
+		rows, err := db.db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+c.query, rowsOf(a)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id, parent, unused int
+			var step string
+			if err = rows.Scan(&id, &parent, &unused, &step); err != nil {
+				t.Fatal(err)
+			}
+			plan += step + "\n"
+		}
+		if err = rows.Close(); err != nil || !strings.Contains(plan, c.want) {
+			t.Errorf("%s: %v\n%s", name, err, plan)
+		}
+	}
+}

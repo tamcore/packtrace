@@ -33,7 +33,7 @@ func decodeProfile(data []byte) (battery.Profile, error) {
 // Preference returns the variant that the user remembered for future imports, or nil.
 func (s *Store) Preference(ctx context.Context, v Vehicle) (*battery.Ref, error) {
 	var r battery.Ref
-	err := s.db.QueryRowContext(ctx, "SELECT variant,version FROM profile_preferences WHERE vehicle=?", v.Key).
+	err := s.db.QueryRowContext(ctx, "SELECT variant,version FROM profile_preferences"+ofVehicle, rowsOf(v)...).
 		Scan(&r.ID, &r.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -47,19 +47,22 @@ func (s *Store) Preference(ctx context.Context, v Vehicle) (*battery.Ref, error)
 // Remember sets the variant for future imports of v in a live session. Stored reports keep their own profile.
 func (s *Store) Remember(ctx context.Context, token string, v Vehicle, now time.Time, r battery.Ref) error {
 	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO profile_preferences(vehicle,variant,version,created) VALUES(?,?,?,?)
-ON CONFLICT (vehicle) DO UPDATE SET variant=excluded.variant,version=excluded.version,created=excluded.created`,
-			v.Key, r.ID, r.Version, now.UnixNano())
-		return err
+		if err := refuseOther(ctx, tx, v); err != nil {
+			return err
+		}
+		return found(tx.ExecContext(ctx, `INSERT INTO profile_preferences(vehicle,owner,variant,version,created)
+VALUES(?,?,?,?,?)
+ON CONFLICT (vehicle) DO UPDATE SET variant=excluded.variant,version=excluded.version,created=excluded.created
+WHERE profile_preferences.owner IS NOT DISTINCT FROM excluded.owner`, rowsOf(v, r.ID, r.Version, now.UnixNano())...))
 	})
 }
 
-const forget = "DELETE FROM profile_preferences WHERE vehicle=?"
+const forget = "DELETE FROM profile_preferences" + ofVehicle
 
 // Forget clears the preference of v in a live session.
 func (s *Store) Forget(ctx context.Context, token string, v Vehicle, now time.Time) error {
 	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, forget, v.Key)
+		_, err := tx.ExecContext(ctx, forget, rowsOf(v)...)
 		return err
 	})
 	if err != nil {

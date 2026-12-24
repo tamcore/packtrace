@@ -91,7 +91,7 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 	}
 	var size int64
 	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, "SELECT "+inputSize+" FROM reports WHERE vehicle=? AND id=?", v.Key, id).
+		err := tx.QueryRowContext(ctx, "SELECT "+inputSize+" FROM reports"+ofVehicle+" AND id=?", rowsOf(v, id)...).
 			Scan(&size)
 		if err != nil || !apply {
 			return err
@@ -99,8 +99,8 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 		if scope == ScopeReport {
 			return removeReport(ctx, tx, v, id)
 		}
-		_, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+" WHERE vehicle=? AND id=?",
-			[]byte{}, time.Now().UnixNano(), v.Key, id)
+		_, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+ofVehicle+" AND id=?",
+			append([]any{[]byte{}, time.Now().UnixNano()}, rowsOf(v, id)...)...)
 		return err
 	})
 	if err != nil {
@@ -116,15 +116,16 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 // profile goes with the last report, so that nothing about the vehicle model stays behind.
 func removeReport(ctx context.Context, tx *sql.Tx, v Vehicle, id string) error {
 	for _, table := range entryTables {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE report=?", id); err != nil {
+		query := "DELETE FROM " + table + " WHERE report=? AND owner IS NOT DISTINCT FROM ?"
+		if _, err := tx.ExecContext(ctx, query, id, nullable(v.Owner)); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM reports WHERE vehicle=? AND id=?", v.Key, id); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM reports"+ofVehicle+" AND id=?", rowsOf(v, id)...); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM profile_preferences WHERE vehicle=?1
-AND NOT EXISTS (SELECT 1 FROM reports WHERE vehicle=?1)`, v.Key)
+	_, err := tx.ExecContext(ctx, `DELETE FROM profile_preferences WHERE vehicle=?1 AND owner IS NOT DISTINCT FROM ?2
+AND NOT EXISTS (SELECT 1 FROM reports WHERE vehicle=?1 AND owner IS NOT DISTINCT FROM ?2)`, rowsOf(v)...)
 	return err
 }
 

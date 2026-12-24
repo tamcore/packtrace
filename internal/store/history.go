@@ -14,21 +14,23 @@ import (
 // CorrectCapture stores the capture date of a report beside the original, or clears it with an empty day.
 // It writes only while token is a live session of v.
 func (s *Store) CorrectCapture(ctx context.Context, token string, v Vehicle, now time.Time, id, day string) error {
+	if day != "" {
+		const query = "INSERT INTO captures(report,owner,captured,created) SELECT id,owner,?,? FROM reports" + ofVehicle +
+			` AND id=? ON CONFLICT (report) DO UPDATE SET captured=excluded.captured,created=excluded.created
+WHERE captures.owner IS NOT DISTINCT FROM excluded.owner`
+		return s.writeReport(ctx, token, v, now, id, query, append([]any{day, now.UnixNano()}, rowsOf(v, id)...)...)
+	}
 	return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
 		if err := checkUUID(id); err != nil {
 			return err
 		}
-		var found string
-		err := tx.QueryRowContext(ctx, "SELECT id FROM reports WHERE id=? AND vehicle=?", id, v.Key).Scan(&found)
+		var report string
+		err := tx.QueryRowContext(ctx, "SELECT id FROM reports"+ofVehicle+" AND id=?", rowsOf(v, id)...).Scan(&report)
 		if err != nil {
 			return err
 		}
-		if day == "" {
-			_, err = tx.ExecContext(ctx, "DELETE FROM captures WHERE report=?", found)
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO captures(report,captured,created) VALUES(?,?,?)
-ON CONFLICT (report) DO UPDATE SET captured=excluded.captured,created=excluded.created`, found, day, now.UnixNano())
+		_, err = tx.ExecContext(ctx, "DELETE FROM captures WHERE report=? AND owner IS NOT DISTINCT FROM ?", report,
+			nullable(v.Owner))
 		return err
 	})
 }
@@ -46,13 +48,13 @@ type Past struct {
 // Past returns the newest imports of v, at most limit, and the number of all its reports.
 func (s *Store) Past(ctx context.Context, v Vehicle, limit int) ([]Past, int, error) {
 	var total int
-	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM reports WHERE vehicle=?", v.Key).
+	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM reports"+ofVehicle, rowsOf(v)...).
 		Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	const q = "SELECT " + entryFields + ",length(first_export),coalesce(length(second_export),-1)" +
-		" FROM reports WHERE vehicle=? ORDER BY created DESC,id LIMIT ?"
-	rows, err := s.db.QueryContext(ctx, q, v.Key, limit)
+		" FROM reports" + ofVehicle + " ORDER BY created DESC,id LIMIT ?"
+	rows, err := s.db.QueryContext(ctx, q, rowsOf(v, limit)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -75,8 +77,8 @@ func (s *Store) Past(ctx context.Context, v Vehicle, limit int) ([]Past, int, er
 }
 
 func (s *Store) addConfirmed(ctx context.Context, v Vehicle, ps []Past, index map[string]int) error {
-	return s.each(ctx, `SELECT c.report,c.algorithm,c.from_s,c.to_s FROM confirmations c
-JOIN reports r ON r.id=c.report WHERE r.vehicle=?`, v, func(row scanner) error {
+	const query = "SELECT x.report,x.algorithm,x.from_s,x.to_s FROM confirmations" + ofReport
+	return s.each(ctx, query, v, func(row scanner) error {
 		var id string
 		var b Bounds
 		err := row.Scan(&id, &b.Algorithm, &b.From, &b.To)
@@ -88,8 +90,8 @@ JOIN reports r ON r.id=c.report WHERE r.vehicle=?`, v, func(row scanner) error {
 }
 
 func (s *Store) addReadings(ctx context.Context, v Vehicle, ps []Past, index map[string]int) error {
-	return s.each(ctx, `SELECT d.report,d.algorithm,d.from_s,d.to_s,d.start_pct,d.end_pct FROM dashboards d
-JOIN reports r ON r.id=d.report WHERE r.vehicle=?`, v, func(row scanner) error {
+	const query = "SELECT x.report,x.algorithm,x.from_s,x.to_s,x.start_pct,x.end_pct FROM dashboards" + ofReport
+	return s.each(ctx, query, v, func(row scanner) error {
 		var id string
 		var b Bounds
 		var d battery.Dashboard
@@ -105,7 +107,7 @@ JOIN reports r ON r.id=d.report WHERE r.vehicle=?`, v, func(row scanner) error {
 }
 
 func (s *Store) each(ctx context.Context, query string, v Vehicle, use func(scanner) error) error {
-	rows, err := s.db.QueryContext(ctx, query, v.Key)
+	rows, err := s.db.QueryContext(ctx, query, rowsOf(v)...)
 	if err != nil {
 		return err
 	}
@@ -139,8 +141,8 @@ func (s *Store) markCopies(ctx context.Context, v Vehicle, ps []Past) error {
 			continue
 		}
 		var a, b []byte
-		err := s.db.QueryRowContext(ctx, "SELECT first_export,second_export FROM reports WHERE vehicle=? AND id=?",
-			v.Key, p.ID).Scan(&a, &b)
+		err := s.db.QueryRowContext(ctx, "SELECT first_export,second_export FROM reports"+ofVehicle+" AND id=?",
+			rowsOf(v, p.ID)...).Scan(&a, &b)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}

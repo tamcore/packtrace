@@ -128,14 +128,7 @@ func (s *Store) writeReport(ctx context.Context, token string, v Vehicle, now ti
 		if err := checkUUID(id); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, query, args...)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			return errors.Join(sql.ErrNoRows, err)
-		}
-		return nil
+		return found(tx.ExecContext(ctx, query, args...))
 	})
 }
 

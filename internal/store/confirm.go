@@ -13,19 +13,20 @@ type Bounds struct {
 
 // Confirm records in a live session that the owner accepted an ambiguous interval. The original result stays untouched.
 func (s *Store) Confirm(ctx context.Context, token string, v Vehicle, now time.Time, id string, b Bounds) error {
-	const query = `INSERT INTO confirmations(report,algorithm,from_s,to_s,created)
-SELECT id,?,?,?,? FROM reports WHERE id=? AND vehicle=?
-ON CONFLICT (report,algorithm,from_s,to_s) DO UPDATE SET created=excluded.created`
-	return s.writeReport(ctx, token, v, now, id, query, b.Algorithm, b.From, b.To, now.UnixNano(), id, v.Key)
+	const query = `INSERT INTO confirmations(report,algorithm,from_s,to_s,owner,created)
+SELECT id,?,?,?,owner,? FROM reports` + ofVehicle + ` AND id=?
+ON CONFLICT (report,algorithm,from_s,to_s) DO UPDATE SET created=excluded.created
+WHERE confirmations.owner IS NOT DISTINCT FROM excluded.owner`
+	return s.writeReport(ctx, token, v, now, id, query,
+		append([]any{b.Algorithm, b.From, b.To, now.UnixNano()}, rowsOf(v, id)...)...)
 }
 
 func (s *Store) Confirmed(ctx context.Context, v Vehicle, id string) ([]Bounds, error) {
-	const query = `SELECT c.algorithm,c.from_s,c.to_s FROM confirmations c JOIN reports r ON r.id=c.report
-WHERE r.id=? AND r.vehicle=?`
+	const query = "SELECT x.algorithm,x.from_s,x.to_s FROM confirmations" + ofReport + " AND r.id=?"
 	if checkUUID(id) != nil {
 		return nil, nil // as for an unknown report
 	}
-	rows, err := s.db.QueryContext(ctx, query, id, v.Key)
+	rows, err := s.db.QueryContext(ctx, query, rowsOf(v, id)...)
 	if err != nil {
 		return nil, err
 	}

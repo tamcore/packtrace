@@ -32,6 +32,27 @@ func allWrites(t *testing.T, db *Store, v Vehicle) map[string]func(token string)
 			_, err := db.Enroll(ctx, v, "unknown", "hash", now)
 			return err
 		},
+		"Expire": func(string) error {
+			_, _, err := db.Expire(ctx, now, true)
+			return err
+		},
+	})
+	maps.Copy(out, operatorWrites(t, db, v, now, report))
+	return out
+}
+
+// operatorWrites has every method that writes the data of one vehicle without a session.
+func operatorWrites(t *testing.T, db *Store, v Vehicle, now time.Time, report string) map[string]func(string) error {
+	ctx := t.Context()
+	remove := func(scope Scope) func(string) error {
+		return func(string) error {
+			_, err := db.Remove(ctx, v, report, scope, true)
+			return err
+		}
+	}
+	return map[string]func(string) error{
+		"Remove":            remove(ScopeReport),
+		"Remove the inputs": remove(ScopeSources),
 		"RemoveTests": func(string) error {
 			_, err := db.RemoveTests(ctx, v, true)
 			return err
@@ -40,20 +61,11 @@ func allWrites(t *testing.T, db *Store, v Vehicle) map[string]func(token string)
 			_, err := db.RemovePreference(ctx, v)
 			return err
 		},
-		"Remove": func(string) error {
-			_, err := db.Remove(ctx, v, report, ScopeReport, true)
-			return err
-		},
-		"Expire": func(string) error {
-			_, _, err := db.Expire(ctx, now, true)
-			return err
-		},
 		"Save": func(string) error {
 			_, err := db.Save(ctx, v, now, battery.Report{}, assumed(t), rawPair(), "")
 			return err
 		},
-	})
-	return out
+	}
 }
 
 // A copy or an upgrade in another process holds this lock.
