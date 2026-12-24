@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-var pdfStreams = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`)
+var pdfStreams = regexp.MustCompile(`(?s)stream\r?\n(.*?)\nendstream`)
 
 // printed returns the raw bytes of a PDF, which hold its metadata, and the text of all pages.
 func printed(t *testing.T, pdf string) string {
