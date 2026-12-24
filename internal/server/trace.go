@@ -38,6 +38,8 @@ const (
 	storeCredential   cause = "store: read the credential"
 	storeUnlock       cause = "store: open a session"
 	storeSignIn       cause = "store: sign in to an account"
+	storeAccount      cause = "store: read an account"
+	storeUsername     cause = "store: change a username"
 	storeEndSession   cause = "store: end a session"
 	storeEnroll       cause = "store: set a password with a code"
 	storePassword     cause = "store: change the password"

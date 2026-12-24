@@ -15,13 +15,13 @@
 <a class="skip" href="#main">Skip to main content</a>
 <header><nav>
 <a class="logo" href="/"><i></i>Packtrace</a>
-{{if .User.ID}}<form method="post" action="/sign-out"><span>{{.User.Login}}</span> <button class="link">Sign out</button></form>
+{{if .User.ID}}<form method="post" action="/sign-out"><a href="/account">{{.User.Login}}</a> <button class="link">Sign out</button></form>
 {{else if .Suffix}}<form method="post" action="/close"><span>VIN ···· {{.Suffix}}</span> <button class="link">Close vehicle</button></form>
 {{end}}
 <select id="theme" aria-label="Theme" hidden><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
 </nav></header>
 <main id="main" tabindex="-1">
-{{if .SignIn}}{{template "sign-in" .}}
+{{if .Page}}{{template "account-page" .}}
 {{else if and .User.ID (not .Suffix)}}{{template "mine" .}}
 {{else if .Drop}}{{template "owner" .}}
 {{else if not .Suffix}}

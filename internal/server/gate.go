@@ -21,6 +21,7 @@ type sessionGate struct {
 	lost          error        // the session lookup failed, so nobody knows if a vehicle is open
 	started, shut bool
 	user          store.Account // of an account session
+	accounts      bool          // the server has accounts
 }
 
 func gateOf(r *http.Request) *sessionGate {
@@ -35,10 +36,16 @@ func lose(r *http.Request, err error) {
 	}
 }
 
+const signInAgain = "Sign in again"
+
 // ended tells how to get a new session.
 func ended(r *http.Request) string {
-	if g := gateOf(r); g != nil && g.user.ID != "" {
-		return "Sign in again"
+	g := gateOf(r)
+	switch {
+	case g != nil && g.user.ID != "":
+		return signInAgain
+	case g != nil && g.accounts && g.check == nil: // nobody knows the kind of the earlier session
+		return "Sign in or open the vehicle again"
 	}
 	return "Open the vehicle again"
 }
@@ -81,7 +88,7 @@ func (g *sessionGate) Write(b []byte) (int, error) {
 
 func (a appServer) gated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		g := &sessionGate{ResponseWriter: w}
+		g := &sessionGate{ResponseWriter: w, accounts: a.accounts}
 		g.r = r.WithContext(context.WithValue(r.Context(), gateKey{}, g))
 		next.ServeHTTP(g, g.r)
 	})

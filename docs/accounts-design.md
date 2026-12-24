@@ -199,6 +199,8 @@ The other flows have no such gap. **Account** uses the ID from the session. The 
 
 The code is also checked before the new password is hashed, as in `claim`, so a wrong code causes no Argon2id work.
 
+**Pages.** `GET /account` has three forms: `POST /account/password` and `POST /account/username` with the present password, and `POST /account/sign-out` for **Sign out everywhere**. A person with a code uses `GET` and `POST /code` with the username, the code and the new password. The page **Account** says if a username is taken or has a wrong form only after the check of the present password. Each form of an account is bound to its session, as the forms of a vehicle are. A form of another session gives 409 and changes nothing.
+
 **Limits.** The app itself enforces them, without help from a proxy:
 
 | Limit | Value | Reason |

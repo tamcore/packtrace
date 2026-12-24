@@ -18,15 +18,15 @@ import (
 )
 
 const (
-	ownLogin   = "synthetic.owner"
-	otherLogin = "synthetic.other"
-	noPassword = "synthetic.new"
-	stranger   = "nobody"
-	signInPath = "/sign-in"
-	rememberMe = "remember"
-	idA        = "01900000-0000-7000-8000-00000000000a"
-	idB        = "01900000-0000-7000-8000-00000000000b"
-	idC        = "01900000-0000-7000-8000-00000000000c"
+	ownLogin      = "synthetic.owner"
+	otherLogin    = "synthetic.other"
+	noPassword    = "synthetic.new"
+	stranger      = "nobody"
+	tableAccounts = "accounts"
+	rememberMe    = "remember"
+	idA           = "01900000-0000-7000-8000-00000000000a"
+	idB           = "01900000-0000-7000-8000-00000000000b"
+	idC           = "01900000-0000-7000-8000-00000000000c"
 )
 
 // site is an app with accounts. Two of them have the same password, and one has none yet.
@@ -66,11 +66,11 @@ func (s site) exec(t *testing.T, query string) {
 }
 
 func signInReq(login, pw string, more ...string) *http.Request {
-	form := url.Values{"login": {login}, "password": {pw}}
+	form := url.Values{"login": {login}, fieldPassword: {pw}}
 	for _, field := range more {
 		form.Set(field, "yes")
 	}
-	return post(signInPath, form, nil)
+	return post(signInAddress, form, nil)
 }
 
 func signIn(t *testing.T, h http.Handler, login string, more ...string) *http.Cookie {
@@ -102,7 +102,7 @@ func TestSignInStoresAFixedEndAndSetsTheMatchingCookie(t *testing.T) {
 		if again, err := s.db.SessionEnd(t.Context(), c.Value, start); err != nil || !again.Equal(end) {
 			t.Error("a request changed the end", again, err)
 		}
-		if to := check(t, s.h, visit(signInPath, c), http.StatusSeeOther).Header().Get("Location"); to != "/" {
+		if to := check(t, s.h, visit(signInAddress, c), http.StatusSeeOther).Header().Get("Location"); to != "/" {
 			t.Error("the form of a signed-in browser leads to", to)
 		}
 	}
@@ -321,7 +321,7 @@ func TestFailedSignInKeepsTheSessionOfTheBrowser(t *testing.T) {
 
 func TestSignInFormIsSmall(t *testing.T) {
 	s := accountSite(t)
-	contains(t, page(t, s.h, &http.Cookie{Name: "x", Value: "x"}, signInPath), `name="remember"`, "shared device")
+	contains(t, page(t, s.h, &http.Cookie{Name: "x", Value: "x"}, signInAddress), `name="remember"`, "shared device")
 	check(t, s.h, signInReq(ownLogin, strings.Repeat("x", formLimit)), http.StatusBadRequest)
 	contains(t, check(t, s.h, httptest.NewRequest("GET", "/", nil), http.StatusOK).Body.String(), `href="/sign-in"`)
 }
@@ -331,11 +331,11 @@ func TestAccountsAreInactive(t *testing.T) {
 	s := accountSite(t)
 	c := signIn(t, s.h, ownLogin)
 	h := New(s.db, false)
-	for _, req := range []*http.Request{visit(signInPath, c), signInReq(ownLogin, password),
+	for _, req := range []*http.Request{visit(signInAddress, c), signInReq(ownLogin, password),
 		post("/sign-out", nil, c)} {
 		check(t, h, req, http.StatusNotFound)
 	}
-	lacks(t, page(t, h, c, "/"), signInPath, ownLogin, "Sign")
+	lacks(t, page(t, h, c, "/"), signInAddress, ownLogin, "Sign")
 	if _, err := s.db.SignedIn(t.Context(), c.Value, time.Now()); err != nil {
 		t.Error("the inactive server ended the session", err)
 	}

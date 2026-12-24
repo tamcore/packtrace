@@ -1,3 +1,8 @@
+{{define "account-page"}}
+{{if eq .Page "sign-in"}}{{template "sign-in" .}}
+{{else if eq .Page "account"}}{{template "account" .}}
+{{else if eq .Page "code"}}{{template "code" .}}{{end}}
+{{end}}
 {{define "sign-in"}}
 <section class="heading"><div><h1>Sign in</h1><p>Your account shows only your own reports.</p></div></section>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
@@ -12,10 +17,67 @@
 <p class="hint" id="remember-hint">Keeps you signed in on this device for 30 days, also after you close the browser. Do not use it on a shared device. Without it, you are signed out after 12 hours at the latest.</p>
 <button>Sign in <span>→</span></button>
 </form>
-<p class="hint">An admin of this server creates the accounts.</p>
+<p class="hint">An admin of this server creates the accounts. You have a one-time code? <a href="/code">Set your password</a>.</p>
 </section>
 {{end}}
 {{define "mine"}}
 <section class="heading"><div><h1>My reports</h1><p>You are signed in as {{.User.Login}}.</p></div></section>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{end}}
+{{define "new-password"}}
+<label for="new">New password <em>12 to 128 characters</em></label>
+<input id="new" name="new" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+<label for="repeat">Repeat new password</label>
+<input id="repeat" name="repeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+<p class="hint" data-password role="status"></p>
+{{end}}
+{{define "account"}}
+<a href="/">← My reports</a>
+<section class="heading"><div><h1>Account</h1><p>You are signed in as {{.User.Login}}.</p></div></section>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{with .Saved}}<aside role="status"><p>{{.}}</p></aside>{{end}}
+<section class="card" id="password-card">
+<h2>Password</h2>
+<form action="/account/password" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+<p class="hint" id="password-hint">This ends all other sessions of your account and a one-time code that nobody used. You stay signed in here for 12 hours at most, also if you selected Remember me before.</p>
+<label for="current">Present password</label>
+<input id="current" name="current" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="password-hint">
+{{template "new-password"}}
+<button>Change password <span>→</span></button>
+</form></section>
+<section class="card" id="username-card">
+<h2>Username</h2>
+<form action="/account/username" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+<p class="hint" id="username-hint">You need no real name and no e-mail address. The username is in the log of this server. Your reports and sessions stay.</p>
+<label for="login">New username <em>3 to 32 of a-z, 0-9, “.”, “_” and “-”</em></label>
+<input id="login" name="login" required autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]+" aria-describedby="username-hint">
+<label for="login-current">Present password</label>
+<input id="login-current" name="current" type="password" required maxlength="128" autocomplete="current-password">
+<button>Change username <span>→</span></button>
+</form></section>
+<section class="card" id="sessions-card">
+<h2>Sessions</h2>
+<form action="/account/sign-out" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+<p class="hint">Use this if you signed in on a device that you do not have any more. It ends all sessions of your account, also this one.</p>
+<button class="secondary">Sign out everywhere</button>
+</form></section>
+{{end}}
+{{define "code"}}
+<section class="heading"><div><h1>Set a password with a code</h1><p>An admin of this server gives you the one-time code.</p></div></section>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+<section class="card">
+<form action="/code" method="post">
+<p class="hint" id="code-hint">The code works once and for 24 hours. The new password replaces an old one, ends all sessions of the account and signs you in for 12 hours at most.</p>
+<label for="login">Username</label>
+<input id="login" name="login" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32">
+<label for="code">One-time code <em>upper or lower case, hyphens optional</em></label>
+<input id="code" name="code" type="password" required autocomplete="one-time-code" maxlength="32" aria-describedby="code-hint">
+{{template "new-password"}}
+<button>Set password <span>→</span></button>
+</form>
+<p class="hint"><a href="/sign-in">Sign in</a> if you already have a password.</p>
+</section>
 {{end}}

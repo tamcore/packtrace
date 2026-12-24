@@ -167,7 +167,7 @@ func testFailed(w http.ResponseWriter, r *http.Request, op cause, err error) boo
 	case errors.Is(err, sql.ErrNoRows):
 		http.NotFound(w, r)
 	case errors.Is(err, store.ErrDenied):
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		http.Error(w, ended(r), http.StatusUnauthorized)
 	case errors.Is(err, store.ErrStale):
 		http.Error(w, "The entry changed. Open it again and repeat your change.", http.StatusConflict)
 	default:

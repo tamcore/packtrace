@@ -94,15 +94,23 @@ var webWrites = map[string]func(*testing.T, http.Handler, *store.Store) *http.Re
 	},
 }
 
+// ownAccount is the reason for the routes in ownWrites.
+const ownAccount = "needs the session of an account, see TestEndedSessionChangesNoAccount"
+
 // withoutSession lists the routes that need no open vehicle, with the check that they have instead.
 var withoutSession = map[string]string{
-	"POST /open":      "opens a session with the VIN and the password",
-	"POST /close":     "ends its own session only",
-	"POST /enroll":    "needs a setup code, which it uses up in the same transaction",
-	"POST /sign-in":   "opens a session with the username and the password",
-	"POST /sign-out":  "ends its own session only",
-	"POST /drop":      "authorizes after the upload and saves with the session that it opened or found",
-	"POST /drop/open": "authorizes after the form and saves with the session that it opened or found",
+	"POST /open":     "opens a session with the VIN and the password",
+	"POST /close":    "ends its own session only",
+	"POST /enroll":   "needs a setup code, which it uses up in the same transaction",
+	"POST /sign-in":  "opens a session with the username and the password",
+	"POST /sign-out": "ends its own session only",
+	"POST /code":     "needs a one-time code, which it uses up in the same transaction",
+
+	"POST /account/username": ownAccount,
+	"POST /account/password": ownAccount,
+	"POST /account/sign-out": ownAccount,
+	"POST /drop":             "authorizes after the upload and saves with the session that it opened or found",
+	"POST /drop/open":        "authorizes after the form and saves with the session that it opened or found",
 }
 
 // routes reads the patterns from the source, so that a new route cannot be missing. The value marks a route that can

@@ -36,7 +36,7 @@ func enrollReq(vin, code, pw string) *http.Request {
 }
 
 func openReq(vin, pw string) *http.Request {
-	return post("/open", url.Values{fieldVIN: {vin}, "password": {pw}}, nil)
+	return post("/open", url.Values{fieldVIN: {vin}, fieldPassword: {pw}}, nil)
 }
 
 func enroll(t *testing.T, h http.Handler, vin, code, pw string, status int) *http.Cookie {

@@ -287,7 +287,7 @@ func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	})
 	reports, err := a.db.Import(r.Context(), session(r), v, time.Now(), uploads)
 	if errors.Is(err, store.ErrDenied) {
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		http.Error(w, ended(r), http.StatusUnauthorized)
 		return
 	}
 	if err != nil {

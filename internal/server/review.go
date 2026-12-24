@@ -117,7 +117,7 @@ func (a appServer) held(w http.ResponseWriter, r *http.Request, v store.Vehicle)
 func (a appServer) review(w http.ResponseWriter, r *http.Request) {
 	v, ok := a.vehicle(r)
 	if !ok {
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		http.Error(w, ended(r), http.StatusUnauthorized)
 		return
 	}
 	if p, ok := a.held(w, r, v); ok {

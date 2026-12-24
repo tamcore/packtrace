@@ -244,7 +244,7 @@ func (a appServer) claim(ctx context.Context, v store.Vehicle, code, pw string, 
 func (a appServer) password(w http.ResponseWriter, r *http.Request) {
 	v, ok := a.vehicle(r)
 	if !ok {
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		http.Error(w, ended(r), http.StatusUnauthorized)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, formLimit)

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -35,13 +34,17 @@ func logAccount(r *http.Request, who store.Account) {
 	annotate(r, slog.String("account", who.ID), slog.String("username", who.Login))
 }
 
-const deniedAccount = "Access denied. Check the username and the password."
+const (
+	signInAddress = "/sign-in"
+	deniedAccount = "Access denied. Check the username and the password."
+)
 
 // accountRoutes are active only if the server has accounts.
 func (a appServer) accountRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /sign-in", a.signInPage)
 	m.HandleFunc("POST /sign-in", a.signIn)
 	m.HandleFunc("POST /sign-out", a.close)
+	a.ownRoutes(m)
 }
 
 func (a appServer) signInPage(w http.ResponseWriter, r *http.Request) {
@@ -53,7 +56,7 @@ func (a appServer) signInPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a appServer) signInForm(w http.ResponseWriter, r *http.Request, msg string, status int) {
-	a.render(w, r, ui.View{SignIn: true, Error: msg}, status)
+	a.render(w, r, ui.View{Page: ui.PageSignIn, Error: msg}, status)
 }
 
 // signIn never logs the login that a person typed, because it can be a password.
@@ -108,11 +111,8 @@ func (a appServer) admitAccount(r *http.Request, remember bool) (store.Account, 
 		return none, "", status, nil
 	}
 	token, err := a.db.SignIn(r.Context(), who, hash, remember, time.Now())
-	if errors.Is(err, store.ErrDenied) {
-		return none, "", http.StatusUnauthorized, nil
-	}
 	if err != nil {
-		return none, "", http.StatusInternalServerError, err
+		return none, "", refused(err), err
 	}
 	a.logins.reset(login)
 	return who, token, 0, nil
