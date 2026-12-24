@@ -63,7 +63,7 @@ func TestArchiveWithOneRecordingOpensReport(t *testing.T) {
 	if _, raw := entry(t, db, path); len(raw) != 1 || raw[0] != src {
 		t.Fatal("must keep only the recording, byte for byte")
 	}
-	if again := imported(t, h, c, src); again != path || len(reports(t, db, testVIN)) != 1 {
+	if again := reportPath(imported(t, h, c, src)); again != path || len(reports(t, db, testVIN)) != 1 {
 		t.Fatal("the same recording without the archive is another report", again)
 	}
 	repeat := check(t, h, dropped(t, zipped(src), c), http.StatusSeeOther).Header().Get("Location")
@@ -112,7 +112,7 @@ func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 	tags(t, page(t, h, login(t, h, testVIN), to), 0, 0)
 	body := page(t, h, c, listed(t, h, dropped(t, src, c)))
 	tags(t, body, 0, 3)
-	contains(t, body, "No new report", "3 recordings were already in the history")
+	contains(t, body, "No new report", "3 reports were already in the history")
 	before := reports(t, db, testVIN)
 	if len(before) != 4 {
 		t.Fatal("saved twice", len(before))

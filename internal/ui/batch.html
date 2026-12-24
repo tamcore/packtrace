@@ -1,7 +1,7 @@
 {{define "batch"}}{{with .}}
 <section class="card batch" role="status">
 <h2>{{with len .New}}{{if eq . 1}}1 new report{{else}}{{.}} new reports{{end}}{{else}}No new report{{end}}</h2>
-{{with len .Known}}<p>{{if eq . 1}}1 recording was{{else}}{{.}} recordings were{{end}} already in the history. Packtrace did not save {{if eq . 1}}it{{else}}them{{end}} again.</p>{{end}}
+{{with len .Known}}<p>{{if eq . 1}}1 report was{{else}}{{.}} reports were{{end}} already in the history. Packtrace did not save {{if eq . 1}}it{{else}}them{{end}} again.</p>{{end}}
 {{with .Faults}}<h3>Left out</h3><ul>{{range .}}<li>{{template "fault" .}}</li>{{end}}</ul>{{end}}
 {{range .Notes}}<p>{{.}}</p>{{end}}
 </section>

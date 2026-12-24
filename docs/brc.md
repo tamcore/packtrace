@@ -6,7 +6,7 @@ Packtrace can import the file in which Car Scanner saves a recording, without a 
 
 ## Drop a recording
 
-Drop one `.brc` file anywhere on the start page, or select it there and use **Save and open report**. The selection also works with a keyboard, on a phone and without JavaScript. Packtrace reads the VIN in the file, saves the report in the history of this vehicle and opens it. Later you find the report under the same VIN.
+Drop one `.brc` file anywhere on the start page. **A drop uploads the file immediately**, and Packtrace saves the report without another step. A selected file waits until you use **Save and open report**. The selection also works with a keyboard, on a phone and without JavaScript. Packtrace reads the VIN in the file, saves the report in the history of this vehicle and opens it. Later you find the report under the same VIN.
 
 | Case | What happens |
 | --- | --- |
@@ -18,7 +18,7 @@ Drop one `.brc` file anywhere on the start page, or select it there and use **Sa
 | The [vehicle profile](import.md) is not clear | Packtrace opens the vehicle and asks for the profile |
 
 - **The VIN only finds the history.** It is no proof of ownership and does not select a battery profile. Packtrace uses the VIN field of the file with the same rules as a VIN that you type, never a file name or a part of the VIN.
-- **The same file gives one report.** If you repeat an upload with the same profile, Packtrace opens the report that exists, also if you renamed it. An upload with another report name gives a new report. So does an upload after the original file of the report was removed. Packtrace compares the upload with the stored original files of this vehicle. It stores no checksum, so nothing stays behind after a deletion, and a deleted report address never opens another report.
+- **The same file gives one report.** If you repeat an upload with the same profile, Packtrace opens the report that exists, also if you renamed it, and says that it saved nothing new. An upload with another report name gives a new report. So does an upload after the original file of the report was removed. Packtrace compares the upload with the stored original files of this vehicle. It stores no checksum, so nothing stays behind after a deletion, and a deleted report address never opens another report.
 - **Before the password or the VIN**, the file is only in memory, for at most 10 minutes. See [the rules for held uploads](import.md#review-page).
 - TXT and CSV exports contain no VIN. Open the vehicle first to import them.
 

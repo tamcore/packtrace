@@ -163,23 +163,32 @@ func readFiles(r *http.Request) ([]string, error) {
 func (a appServer) uploaded(w http.ResponseWriter, r *http.Request) (store.Vehicle, bool) {
 	v, ok := a.vehicle(r)
 	if !ok {
-		http.Error(w, "Open the vehicle again", http.StatusUnauthorized)
+		a.intro(w, "Open the vehicle again, then repeat the upload. Nothing was saved.", http.StatusUnauthorized)
 		return v, false
 	}
-	return v, parseUpload(w, r) && sameSession(w, r)
+	msg, status := parseUpload(w, r)
+	if status == 0 && r.PostForm.Get("binding") != binding(r) {
+		msg, status = "Another vehicle was opened in this browser. Nothing was saved. Check the VIN, then repeat the "+
+			"upload.", http.StatusConflict
+	}
+	if status != 0 {
+		a.history(w, r, v, msg, status)
+	}
+	return v, status == 0
 }
 
-func parseUpload(w http.ResponseWriter, r *http.Request) bool {
+// parseUpload returns the message and status of a failure, or 0.
+func parseUpload(w http.ResponseWriter, r *http.Request) (string, int) {
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	if err := r.ParseMultipartForm(limit); err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			http.Error(w, "Upload exceeds 16 MiB", http.StatusRequestEntityTooLarge)
-			return false
-		}
-		http.Error(w, "Invalid multipart upload", 400)
-		return false
+	err := r.ParseMultipartForm(limit)
+	if err == nil {
+		return "", 0
 	}
-	return true
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return "The upload is larger than 16 MiB. Nothing was saved. Select a smaller file.",
+			http.StatusRequestEntityTooLarge
+	}
+	return "The upload is incomplete. Nothing was saved. Select the file again.", http.StatusBadRequest
 }
 
 func (a appServer) create(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +203,7 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 	}
 	files, err := readFiles(r)
 	if err != nil {
-		http.Error(w, "Select one export per input.", 400)
+		a.history(w, r, v, "Select one file per field. Nothing was saved.", http.StatusBadRequest)
 		return
 	}
 	p, err := a.load(files)

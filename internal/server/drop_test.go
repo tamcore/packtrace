@@ -149,13 +149,13 @@ func TestRepeatedDropSavesOnce(t *testing.T) {
 		wait.Go(func() {
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
-			if to := w.Header().Get("Location"); to != path {
+			if to := reportPath(w.Header().Get("Location")); to != path {
 				t.Errorf("a repeated drop opens %q", to)
 			}
 		})
 	}
 	wait.Wait()
-	if again := imported(t, h, c, src); again != path || len(reports(t, db, testVIN)) != 1 {
+	if again := reportPath(imported(t, h, c, src)); again != path || len(reports(t, db, testVIN)) != 1 {
 		t.Fatal("a repeated upload was saved twice")
 	}
 	if other := check(t, h, uploadNamed(t, c, "Trip", src), 303).Header().Get("Location"); other == path {
@@ -191,7 +191,7 @@ func TestDropOnProtectedVehicle(t *testing.T) {
 	contains(t, page(t, h, session, "/"), old, path)
 	check(t, h, claim(c, id, secret(password)), http.StatusGone)
 	again := check(t, h, dropped(t, src, owner), http.StatusSeeOther)
-	if again.Header().Get("Location") != path || len(again.Result().Cookies()) != 0 {
+	if reportPath(again.Header().Get("Location")) != path || len(again.Result().Cookies()) != 0 {
 		t.Fatal("a valid session needs no password and stays the same")
 	}
 	if len(reports(t, db, testVIN)) != 2 {
@@ -325,7 +325,8 @@ func TestLandingPageOffersDrop(t *testing.T) {
 	body := check(t, h, httptest.NewRequest("GET", "/", nil), http.StatusOK).Body.String()
 	contains(t, body, `action="/drop" method="post" enctype="multipart/form-data"`, `<label for="recording">`,
 		`aria-describedby="drop-hint"`, "keeps the original file", ".zip", "history", "location", "fault codes",
-		`src="/static/drop.js"`, `role="status"`, `name="vin"`)
+		`src="/static/drop.js"`, `role="status"`, `name="vin"`, "uploads immediately", "CSV", "TXT", "New report",
+		"access log", "until the operator removes it", "one vehicle")
 	if strings.Contains(body, "onclick") || strings.Contains(body, "style=") {
 		t.Error("the policy forbids inline code")
 	}
