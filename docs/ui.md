@@ -51,8 +51,8 @@ If recalculation is not possible, the saved report gives the reason. The line be
 
 | Edit | Changes |
 | --- | --- |
-| [Report name](names.md) | The name of the saved report, also from the preview |
-| [Capture date](trend.md#capture-date) | The date of the saved report in Battery over time, also from the preview |
+| [Report name](names.md) | The name of the saved report, also from the preview. The shown interval stays |
+| [Capture date](trend.md#capture-date) | The date of the saved report in Battery over time, also from the preview. The shown interval stays |
 | Confirmation of an interval, [dashboard readings](analysis.md#conflicting-charge-channels) | Stored for one interval and its rules. Every view and comparison uses them only for the same interval under the same rules. For two snapshots, they apply to every view |
 
 No edit changes the saved analysis.

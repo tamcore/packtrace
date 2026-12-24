@@ -99,9 +99,9 @@ figure{margin:0;min-width:0}figure h3{display:flex;align-items:center;gap:6px}.c
 .f0{fill:light-dark(#1b64be,#338ced)}.f1{fill:light-dark(#c4500a,#e76624)}.f2{fill:light-dark(#008a6a,#00a888)}.f5{fill:light-dark(#6a4ce2,#9887ef)}
 .chart path{stroke:var(--surface);stroke-width:1.5}.chart path.on{stroke:var(--fg);stroke-width:3}.hit{fill:transparent}.chart a:hover path{stroke:var(--fg)}
 figcaption,.trend caption,.trend td span,.trend th span{font-size:13px;color:var(--muted);text-align:left}.trend :is(td,th) span{display:block;font-weight:400}
-.trend :is(td,tbody th){overflow-wrap:anywhere}.axis a{padding-inline:12px}.axis a[aria-current]{color:var(--fg);text-decoration:none;border:2px solid;border-radius:9px}
+.trend{overflow-wrap:anywhere}.trend thead{overflow-wrap:normal}.axis a{padding-inline:12px}.axis a[aria-current]{color:var(--fg);text-decoration:none;border:2px solid;border-radius:9px}
 @media(max-width:820px){
 .trend :is(table,caption,tbody,tr,td,th){display:block}.trend thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .trend tr{padding:12px 0;border-bottom:1px solid var(--field)}.trend td,.trend th{border:0;padding:3px 0}.trend tr.selected{padding-inline:8px}
-.trend td::before{content:attr(data-label) ": ";font-weight:650}.trend :is(td,th) span{display:inline}.trend th span{margin-left:8px}
+.trend td::before{content:attr(data-label) ": ";font-weight:650}.trend :is(td,th) span{display:inline}.trend th span{margin-left:4px}
 }

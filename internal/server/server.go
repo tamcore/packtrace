@@ -136,6 +136,9 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 	page.History, page.Tests, page.Error = list, tests, msg
 	page.Protected, page.Next, page.Waits = hash != "", next, waits && p.vehicle == v.Key
 	page.Variants, page.Batch = a.profiles.Current().Variants, a.notices.of(r)
+	if msg != "" && strings.HasSuffix(r.URL.Path, "/reports") {
+		page.Refused = ui.Refused{Name: r.PostForm.Get("name"), Profile: r.PostForm.Get("profile")}
+	}
 	a.render(w, r, page, status)
 }
 

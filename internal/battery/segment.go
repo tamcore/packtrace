@@ -157,7 +157,11 @@ func (iv Interval) Shown(p Profile) Line {
 	case unproven || iv.Direction == kindReset:
 		return Line{iv.Direction, "—"}
 	}
-	return Line{iv.Direction, fmt.Sprintf("%.2f", iv.Net())}
+	net := fmt.Sprintf("%.2f", iv.Net())
+	if net == "-0.00" {
+		net = "0.00"
+	}
+	return Line{iv.Direction, net}
 }
 
 func clock(s float64) string {

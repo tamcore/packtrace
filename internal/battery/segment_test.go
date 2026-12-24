@@ -233,3 +233,40 @@ func BenchmarkAnalyzeLongRecording(b *testing.B) {
 		}
 	}
 }
+
+func TestNetEnergyHasNoNegativeZero(t *testing.T) {
+	const zero = "0.00"
+	for _, name := range []string{"conflict", "edges"} {
+		for _, iv := range analyzeShape(t, sample(t, name+".csv")).Intervals {
+			if text := iv.Shown(Profile{}).Text; text == "-0.00" {
+				t.Errorf("%s: %s of %s", name, text, iv.Span())
+			}
+		}
+	}
+	for text, iv := range map[string]Interval{zero: {Drawn: math.Copysign(0, -1)}, "0.01": {Drawn: 0.01},
+		"-24.00": {Drawn: math.Copysign(0, -1), Returned: 24}} {
+		if got := iv.Shown(Profile{}).Text; got != text {
+			t.Errorf("got %s, want %s", got, text)
+		}
+	}
+	if got := (Interval{Drawn: 1.001, Returned: 1.002}).Shown(Profile{}).Text; got != zero {
+		t.Error("a rounded value", got)
+	}
+}
+
+func TestConfirmedIntervalIsNotAskedForAgain(t *testing.T) {
+	const ask, stored = "Review and confirm one", "You confirmed an interval. Select it to see its figures."
+	for name, c := range map[string]struct {
+		first, second Interval
+		want, lack    string
+	}{
+		"open":         {Interval{Status: Ambiguous}, Interval{Status: Excluded}, ask, stored},
+		"the only one": {Interval{Status: Ambiguous, Confirmed: true}, Interval{Status: Excluded}, stored, ask},
+		"one of two":   {Interval{Status: Ambiguous}, Interval{Status: Ambiguous, Confirmed: true}, stored, ask},
+	} {
+		text := strings.Join(Report{CSV: true, Selected: -1, Intervals: []Interval{c.first, c.second}}.Warnings(), " ")
+		if !strings.Contains(text, c.want) || strings.Contains(text, c.lack) {
+			t.Errorf("%s: %s", name, text)
+		}
+	}
+}

@@ -28,5 +28,5 @@ func (a appServer) rename(w http.ResponseWriter, r *http.Request) {
 	if writeFailed(w, r, storeName, err, "Could not rename report") {
 		return
 	}
-	http.Redirect(w, r, "/reports/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, edited(id, r.PostForm), http.StatusSeeOther)
 }

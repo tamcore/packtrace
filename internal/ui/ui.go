@@ -176,6 +176,9 @@ type Choose struct {
 	Minutes int
 }
 
+// Refused holds the answers of an upload form that nothing was saved from.
+type Refused struct{ Name, Profile string }
+
 type View struct {
 	// Base starts the addresses of a vehicle of an account, whose Label and Name the page shows. All are empty in a
 	// vehicle session.
@@ -195,11 +198,12 @@ type View struct {
 	// that this analysis shows another interval than the one the user came from.
 	Vehicle, Shown, Notice string
 
-	Next   Choice
-	Review *Review
-	Drop   *Drop
-	Choose *Choose
-	Trend  *TrendPage
+	Refused Refused
+	Next    Choice
+	Review  *Review
+	Drop    *Drop
+	Choose  *Choose
+	Trend   *TrendPage
 	// Waits marks an upload that still needs a decision.
 	Waits    bool
 	Variants []battery.Variant

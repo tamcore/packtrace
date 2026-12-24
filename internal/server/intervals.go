@@ -73,6 +73,15 @@ func (a appServer) follow(r *http.Request, v store.Vehicle, e store.Entry) (stor
 	return e, moved(was, shown(e)), nil
 }
 
+// edited is the address of a saved report after an edit. The form sends the shown interval in was.
+func edited(id string, form url.Values) string {
+	was := form.Get("was")
+	if was == "" {
+		return "/reports/" + id
+	}
+	return "/reports/" + id + "?was=" + url.QueryEscape(was)
+}
+
 // moved tells the user that the interval changed. A malformed text gives no notice.
 func moved(was, now string) string {
 	before, after := spanOf(was), spanOf(now)
