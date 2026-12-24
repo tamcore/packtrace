@@ -18,6 +18,10 @@ ENV USER=nonroot HOME=/home/nonroot
 # `runAsNonRoot` admission policies that cannot resolve names.
 USER 65532:65532
 
+# BuildKit creates /data for this user. A new named volume takes the owner from here.
+WORKDIR /data
+WORKDIR /
+
 VOLUME ["/data"]
 
 EXPOSE 8080

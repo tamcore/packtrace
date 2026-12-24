@@ -7,7 +7,12 @@ base=http://127.0.0.1:$port
 work=$(mktemp -d)
 id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
   --tmpfs /data:rw,uid=65532,gid=65532,mode=0700 -p "127.0.0.1:$port:8080" "$image")
-trap 'docker rm -f "$id" >/dev/null; rm -rf "$work"' EXIT
+volume=packtrace-smoke-$$
+trap 'docker rm -f "$id" >/dev/null; docker volume rm -f "$volume" >/dev/null; rm -rf "$work"' EXIT
+
+# Docker gives a new named volume the owner of /data in the image.
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges -v "$volume:/data" "$image" \
+  setup-code --data /data --vin TEST0000000000001 >/dev/null
 
 curl --retry 8 --retry-connrefused --retry-all-errors --fail "$base/readyz"
 
