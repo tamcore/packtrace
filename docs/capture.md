@@ -4,7 +4,7 @@
 
 Choose the connection profile for your vehicle in Car Scanner and use English sensor names. Packtrace currently reads one set of signal names, units and counter conventions, the default [signal mapping](profiles.md). Packtrace [selects or asks for the vehicle profile](import.md) at import. The VIN opens a vehicle’s history. It does not select a parser or battery size.
 
-**Field testing so far.** We’ve checked real exports of one Škoda Enyaq with a 77 kWh pack: a snapshot, a recording of an external DC charge and a recording of a discharge while parked with active heating. No drive was checked. These files stay outside the repository, which uses synthetic examples only. Other vehicles remain unverified, even if they share a platform.
+**Field testing so far.** We’ve checked real exports of one Škoda Enyaq with a 77 kWh pack: a snapshot, a recording of an external DC charge, a recording of a discharge while parked with active heating and a recording of one short drive. These files stay outside the repository, which uses synthetic examples only. Other vehicles remain unverified, even if they share a platform.
 
 | Capability | Field evidence |
 | --- | --- |
@@ -12,7 +12,8 @@ Choose the connection profile for your vehicle in Car Scanner and use English se
 | kWh and Ah counters, direction of both currents | One external DC charge and one discharge while parked, same vehicle |
 | Cross-check in Ah | The external DC charge, same vehicle: agreement within about one percent |
 | Both CSV layouts | Long and wide exports of the same two recordings give the same intervals and energy |
-| Drive with regeneration, projection | None. Synthetic data only |
+| Regeneration | One short drive, same vehicle, showed signals consistent with regeneration. The amount recovered has not been independently verified |
+| Projection from a drive | None. Synthetic data only |
 | Native `.brc` recordings, version 2 | The [format](brc.md) comes from recordings of one vehicle and their CSV exports |
 | Reports of an unknown vehicle, larger or sparse packs | None. Synthetic data only |
 | State of health reported by the vehicle | None. No shipped mapping has it |

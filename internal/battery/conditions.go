@@ -95,9 +95,10 @@ const (
 	noDisplay    = "The displayed charge is missing. Packtrace uses no other charge level in its place."
 	olderReport  = "An older version of Packtrace saved this report without some values, for example the pack " +
 		"current. A recalculation reads them if the original files are still stored."
-	// directionLimit fits every entry of Shipped.Directions. Evidence from a drive needs another text.
+	// directionLimit fits every entry of Shipped.Directions.
 	directionLimit = "Recordings of an external charge and of a discharge while parked confirmed the direction of the " +
-		"current. Regeneration during a drive is not confirmed."
+		"current. One short drive showed signals consistent with regeneration. The amount recovered has not been " +
+		"independently verified."
 )
 
 // Conditions describes the readings, at both ends of an interval. A sanitized list has no time and no mileage.

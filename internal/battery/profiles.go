@@ -48,7 +48,8 @@ var mappings = []Mapping{
 	{Ref: enyaqLabelsStep, Sources: enyaqSourcesAh(displayStep)},
 }
 
-// directions rests on recordings of an external charge and of a discharge while parked, not of a drive.
+// directions rests on recordings of an external charge and of a discharge while parked. One short drive
+// was consistent with them, see docs/profiles.md.
 var directions = map[Ref][]Signal{enyaqLabels: {PackCurrent}, enyaqLabelsAh: {PackCurrent, SecondCurrent},
 	enyaqLabelsStep: {PackCurrent, SecondCurrent}}
 
