@@ -147,7 +147,11 @@ func (s *Store) addSizes(ctx context.Context, v Vehicle, ps []Past, index map[st
 }
 
 func (s *Store) each(ctx context.Context, query string, v Vehicle, use func(scanner) error, more ...any) error {
-	rows, err := s.db.QueryContext(ctx, query, rowsOf(v, more...)...)
+	return s.query(ctx, query, use, rowsOf(v, more...)...)
+}
+
+func (s *Store) query(ctx context.Context, query string, use func(scanner) error, args ...any) error {
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

@@ -63,7 +63,7 @@ var withoutOwner = map[string]string{
 	"SignIn": accountSession, "SignedIn": accountSession, "SignOut": accountSession,
 	"SessionEnd": bothSessions, "Ready": noRows, "Close": noRows, "Name": noRows,
 	"AddVehicle": ownTest, "Vehicles": ownTest, "VehicleByID": ownTest, "VehicleOfReport": ownTest,
-	"VehicleOfTest": ownTest, "NameVehicle": ownTest,
+	"VehicleOfTest": ownTest, "NameVehicle": ownTest, "Mine": "listing_test.go checks the owner",
 	"Stats": allRows, "Expire": allRows, "Backup": allRows, "Restore": allRows,
 	"Accounts":    "all accounts, for an admin or the operator",
 	"AccountHash": accountRow, "AccountForCode": accountRow, addMethod: accountRow, "SetLogin": accountRow,

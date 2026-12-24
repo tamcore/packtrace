@@ -42,6 +42,10 @@ Tests fail if a script, a column, an index, a foreign key or a table in the copy
 
 A handler gets its vehicle from `subject` in `internal/server/vehicles.go`, or from `bound` for a form. In a vehicle session this is the open vehicle. In an account session it is the vehicle that the address names, or the vehicle of the report or the test in the address, and an ID of another account gives 404. Links and redirects to pages of the vehicle use `To` in templates and `home` in handlers. Every route needs a case in `webWrites` or `vehicleAnswers`, or a reason why it needs none. These cases run with a vehicle session and with an account session.
 
+## Lists over several vehicles
+
+**My reports** of an account shows the reports and battery tests of all its vehicles, the newest entry first, 100 per page. `Mine` in `internal/store/listing.go` finds the rows of a page first, then loads their summaries, tests and vehicles. A new list needs only its own `selection`, a constant condition with placeholders for its values. SQLite must find the rows in the index `vehicle_history`, which `TestPageReadsOnlyTheIndexOfTheReports` checks. The template `listing` shows the rows and the links to the pages. An unknown vehicle or page gives 404.
+
 ## Conventions
 
 See [AGENTS.md](../AGENTS.md) for conventions and the [issue tracker](https://github.com/tamcore/packtrace/issues) for planned work. Tags matching `v*` rerun CI before publishing Linux and macOS binaries, checksums, a multi-architecture GHCR image and then the Helm chart. Snapshots and pull requests publish nothing. Keep the GHCR package private. Dependency notices are assembled during the build.

@@ -21,11 +21,11 @@ const selectVehicle = "SELECT v.id,v.suffix,v.owner,v.number,v.name FROM vehicle
 
 func scanVehicle(row scanner) (Vehicle, error) {
 	var v Vehicle
-	var name sql.NullString
-	if err := row.Scan(&v.Key, &v.Suffix, &v.Owner, &v.Number, &name); err != nil {
+	var owner, name sql.NullString // a deleted account leaves its vehicles without an owner
+	if err := row.Scan(&v.Key, &v.Suffix, &owner, &v.Number, &name); err != nil {
 		return Vehicle{}, err
 	}
-	v.Name = name.String
+	v.Owner, v.Name = owner.String, name.String
 	return v, nil
 }
 

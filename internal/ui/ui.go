@@ -167,6 +167,7 @@ type View struct {
 	Batch    *Batch
 	// Vehicles are those of the signed-in account.
 	Vehicles []store.Vehicle
+	Listing  Listing
 	// User is empty without an account session. HasAccounts says that the server has accounts.
 	User        store.Account
 	HasAccounts bool
@@ -208,7 +209,7 @@ func New() *template.Template {
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password +
-		account + admin))
+		account + admin + listing))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

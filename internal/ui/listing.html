@@ -1,0 +1,18 @@
+{{define "listing"}}
+{{range .Items}}{{$vehicle := .Vehicle}}
+{{with .Report}}<a class="row" href="/reports/{{.ID}}">
+<div><b>{{.Label}}</b>
+<p>{{$vehicle.Label}}</p>
+<p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p>
+<p>Capture time: {{.When}}</p></div>
+<div class="figure">{{with index .Headline 0}}<span>{{.Label}}</span> <b>{{.Text}} <span aria-hidden="true">→</span></b>{{end}}</div></a>
+{{end}}{{with .Test}}<a class="row" href="/tests/{{.ID}}">
+<div><b>{{.Provider}}</b>
+<p>{{$vehicle.Label}}</p>
+<p>Independent battery test of {{.Day}}{{with .Odometer}} · {{.}} km{{end}} · {{entered}}</p></div>
+<b>{{with .Health}}{{.}}% entered{{else}}View{{end}} <span aria-hidden="true">→</span></b></a>
+{{end}}{{end}}
+{{if gt .Last 1}}<nav class="jump" aria-label="Pages"><span>Page {{.Number}} of {{.Last}}</span>
+{{with .Newer}}<a href="{{.}}" rel="prev">← Newer</a>{{end}}
+{{with .Older}}<a href="{{.}}" rel="next">Older →</a>{{end}}</nav>{{end}}
+{{end}}

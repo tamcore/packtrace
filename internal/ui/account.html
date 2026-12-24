@@ -26,10 +26,28 @@
 {{define "mine"}}
 <section class="heading"><div><h1>My reports</h1><p>You are signed in as {{.User.Login}}.</p></div></section>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+<nav class="jump" aria-label="Shortcuts"><a href="#saved">Reports and battery tests</a> <a href="#vehicles">Vehicles</a></nav>
+<div class="split">
+<section class="history">
+<h2 id="saved">Reports and battery tests <em>{{.Listing.Total}}</em></h2>
+{{if gt (len .Vehicles) 1}}<form action="/" method="get">
+<label for="vehicle">Vehicle</label>
+<select id="vehicle" name="vehicle"><option value="">All vehicles</option>
+{{range .Vehicles}}<option value="{{.Key}}"{{if eq .Key $.Listing.Vehicle}} selected{{end}}>{{.Label}}</option>
+{{end}}</select>
+<button class="secondary">Show</button>
+</form>{{end}}
+{{if .Listing.Items}}{{template "listing" .Listing}}{{else}}<p>No reports yet.</p>{{end}}
+</section>
+<div class="side">
+<section class="card" id="vehicles">
 <h2>Vehicles <em>{{len .Vehicles}}</em></h2>
 {{range .Vehicles}}<a class="row" href="/vehicles/{{.Key}}"><div><b>{{.Label}}</b></div><b aria-hidden="true">→</b></a>
 {{else}}<p>You have no vehicle yet.</p>
-{{end}}{{end}}
+{{end}}</section>
+</div>
+</div>
+{{end}}
 {{define "new-password"}}
 <label for="new">New password <em>12 to 128 characters</em></label>
 <input id="new" name="new" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
