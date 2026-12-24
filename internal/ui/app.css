@@ -26,7 +26,7 @@ em{display:inline-block;margin-left:6px;letter-spacing:0}
 label{display:block;font-weight:640;font-size:14px;margin-top:22px}
 input{display:block;margin:7px 0 14px;padding:12px;width:100%;font:inherit;color:inherit;border:1px solid var(--field);background:var(--surface);border-radius:9px;min-width:0}
 select{font:inherit;color:inherit;border:1px solid var(--field);background:var(--surface);border-radius:8px;padding:4px 6px;min-height:44px}
-#vin,#setup-vin,#code{text-transform:uppercase;font:18px monospace;letter-spacing:.1em}
+#vin,#setup-vin{text-transform:uppercase;font:18px monospace;letter-spacing:.1em}
 #vin::placeholder,#setup-vin::placeholder{text-transform:none;letter-spacing:normal;color:light-dark(#6b7978,#8ea29e);font:16px system-ui}
 button,.button{font:inherit;cursor:pointer;font-weight:650;display:inline-block;border:0;border-radius:10px;padding:13px 19px;background:#00675a;color:white}
 main button{width:100%;margin:7px 0 10px;text-align:left}button span{float:right}
@@ -49,7 +49,7 @@ details{margin-top:12px}
 .metrics small{color:#b0e8cf}.metrics strong{display:block;font-size:clamp(21px,3vw,31px);letter-spacing:-.04em}
 aside{padding:18px 24px;color:light-dark(#734213,#ffd59e);background:light-dark(#fff0d9,#3b2b14);border-radius:12px;margin:22px 0}
 aside p{color:inherit}
-ul{margin:6px 0 0;padding-left:17px}
+ul{margin:6px 0 0;padding-left:17px}ol{margin:8px 0 0;padding-left:20px;color:var(--muted)}
 .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin-top:18px;font-variant-numeric:tabular-nums}
 .grid div{font-weight:650;font-size:14px;text-align:center;padding:7px 0;border-radius:5px}
 .grid span{display:block;font-weight:480;font-size:13px}

@@ -32,7 +32,7 @@ func setupCode(t *testing.T, db *store.Store, vin string) string {
 }
 
 func enrollReq(vin, code, pw string) *http.Request {
-	return post("/enroll", url.Values{fieldVIN: {vin}, "code": {code}, fieldNew: {pw}, fieldRepeat: {pw}}, nil)
+	return post("/enroll", url.Values{fieldVIN: {vin}, fieldCode: {code}, fieldNew: {pw}, fieldRepeat: {pw}}, nil)
 }
 
 func openReq(vin, pw string) *http.Request {
@@ -62,6 +62,7 @@ const (
 	wrong        = "wrong password"
 	fieldNew     = "new"
 	fieldVIN     = "vin"
+	fieldCode    = "code"
 	fieldCurrent = "current"
 	fieldRepeat  = "repeat"
 	fieldAction  = "action"
@@ -167,7 +168,7 @@ func TestEnrollValidation(t *testing.T) {
 	code := setupCode(t, db, testVIN)
 	enroll(t, h, "bad", code, password, 400)
 	enroll(t, h, testVIN, code, "short", 400)
-	check(t, h, post("/enroll", url.Values{fieldVIN: {testVIN}, "code": {code}, fieldNew: {password}}, nil), 400)
+	check(t, h, post("/enroll", url.Values{fieldVIN: {testVIN}, fieldCode: {code}, fieldNew: {password}}, nil), 400)
 	enroll(t, h, testVIN, code, password, 303)
 }
 

@@ -13,6 +13,7 @@ The choice applies per browser profile. Private windows and browsers that block 
 - `app.css` sets `color-scheme: light dark` and defines every color with `light-dark()`. Without script, the UI follows the system theme.
 - `/static/theme.js` loads in `<head>` before the page renders. It sets `data-theme` on `<html>` from the stored choice, so the page never shows the wrong theme first. The menu stays hidden when script does not run.
 - `/static/drop.js` accepts a file that you drop on the start page. In both upload forms it checks the size, announces that the upload runs, stops a second submission, and releases the form if you stop the upload. The browser sends the normal form, so the policy needs no exception and the page works without script.
+- `/static/password.js` says while you type if a new password is too short or if the repetition differs. It never shows or sends the value. Without script, the browser checks the length and the server checks both.
 - The Content Security Policy allows only same-origin scripts: `default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'`.
 
 Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same colors in both themes and in the PDF, so a report reads the same everywhere. Each tile also shows its deviation with a sign and marks the lowest and highest readings, so the map works without color. A table below the map has the same values. See [the color steps](analysis.md#cell-group-and-temperature-spread).
@@ -57,7 +58,7 @@ No edit changes the saved analysis.
 
 The start page starts with the form **Open a vehicle**. The VIN field and the button are visible without scrolling, also on a phone with 320 × 568 CSS px. **Drop a recording** stands beside it on a wide screen and below it on a narrow one. A link above the forms leads to it.
 
-**Vehicle history** starts with the result of an import and an upload that waits for a decision. Links to the saved reports, Battery over time, the independent tests, the new report and the settings follow. The page shows the saved reports and tests first, then the forms. On a wide screen the forms are in the right column. A history without reports and tests shows how to record first, then the form for the first import.
+**Vehicle history** starts with the result of an import and an upload that waits for a decision. Links to the saved reports, Battery over time, the independent tests, the new report, the settings and the vehicle password follow. The page shows the saved reports and tests first, then the forms. On a wide screen the forms are in the right column. A history without reports and tests shows how to record first, then the form for the first import.
 
 The source, the keyboard focus and the columns have the same order at every width. The links are plain anchors, so they work without script and contain no vehicle data.
 

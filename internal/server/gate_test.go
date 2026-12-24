@@ -167,17 +167,20 @@ var vehicleAnswers = map[string]vehicleAnswer{
 	}},
 }
 
+const staticScript = "static script"
+
 // withoutVehicleData lists the routes whose answers say nothing about an open vehicle.
 var withoutVehicleData = map[string]string{
-	"GET /static/app.css":  "stylesheet",
-	"GET /static/theme.js": "static script",
-	"GET /static/drop.js":  "static script",
-	"GET /healthz":         "health of the server",
-	"GET /readyz":          "health of the server",
-	"GET /drop":            "names only the VIN suffix in the file that this browser sent",
-	"POST /open":           "answers with the start page or opens a new session",
-	"POST /close":          "answers with a redirect",
-	"POST /enroll":         "answers with the start page or opens a new session",
+	"GET /static/app.css":     "stylesheet",
+	"GET /static/theme.js":    staticScript,
+	"GET /static/drop.js":     staticScript,
+	"GET /static/password.js": staticScript,
+	"GET /healthz":            "health of the server",
+	"GET /readyz":             "health of the server",
+	"GET /drop":               "names only the VIN suffix in the file that this browser sent",
+	"POST /open":              "answers with the start page or opens a new session",
+	"POST /close":             "answers with a redirect",
+	"POST /enroll":            "answers with the start page or opens a new session",
 }
 
 // A new route fails here until it has a case in vehicleAnswers or a reason in withoutVehicleData.

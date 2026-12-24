@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/theme.js"></script>
 <script src="/static/drop.js"></script>
+<script src="/static/password.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
@@ -36,19 +37,20 @@
 <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128">
 <button>Open vehicle <span>→</span></button>
 </form>
-<p class="hint">Without a password, anyone with the VIN and access to this server can view and add reports, and add, change and delete entered battery tests.</p>
+<p class="hint">{{template "access"}}</p>
 <details><summary>Set or reset a password</summary>
 <form action="/enroll" method="post">
-<p class="hint" id="setup-hint">Ask the operator for a one-time setup code. The new password replaces any old one and ends all sessions of this vehicle.</p>
+<p class="hint" id="setup-hint">Ask the operator of this server for a setup code. It works once, only for this vehicle and for 24 hours. The new password replaces any old one, ends all sessions of this vehicle and opens it in your browser. Reports and battery tests stay.</p>
 <label for="setup-vin">Vehicle identification number</label>
 <input id="setup-vin" name="vin" required autocomplete="off" autocapitalize="characters" spellcheck="false"
  maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" aria-describedby="setup-hint">
-<label for="code">Setup code</label>
-<input id="code" name="code" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="32">
+<label for="code">Setup code <em>upper or lower case, hyphens optional</em></label>
+<input id="code" name="code" type="password" required autocomplete="one-time-code" maxlength="32">
 <label for="setup-new">New password <em>12 to 128 characters</em></label>
 <input id="setup-new" name="new" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
 <label for="setup-repeat">Repeat new password</label>
 <input id="setup-repeat" name="repeat" type="password" required minlength="12" maxlength="128" autocomplete="new-password">
+<p class="hint" data-password role="status"></p>
 <button>Set password <span>→</span></button>
 </form></details>
 </section>
@@ -153,7 +155,7 @@
 {{$filled := or .History .Tests}}
 <nav class="jump" aria-label="Shortcuts">
 {{if $filled}}{{if .History}}<a href="#saved">Saved reports</a> {{end}}<a href="/trend">Battery over time</a> <a href="#tests">Independent tests</a>{{end}}
-<a href="#new-report">New report</a> <a href="#settings">Settings</a>
+<a href="#new-report">New report</a> <a href="#settings">Settings</a> <a href="#vehicle-password">Vehicle password</a>
 {{if not $filled}}<a href="#tests">Independent tests</a>{{end}}</nav>
 <div class="split">
 <section class="history">
@@ -211,24 +213,7 @@
 </form>
 {{end}}
 </section>
-<section class="card">
-<h2>Vehicle password</h2>
-{{if .Protected}}
-<form action="/password" method="post">
-<p class="hint" id="password-hint">A change or removal ends all other sessions of this vehicle.</p>
-<label for="current">Current password</label>
-<input id="current" name="current" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="password-hint">
-<label for="new">New password <em>12 to 128 characters</em></label>
-<input id="new" name="new" type="password" minlength="12" maxlength="128" autocomplete="new-password">
-<label for="repeat">Repeat new password</label>
-<input id="repeat" name="repeat" type="password" minlength="12" maxlength="128" autocomplete="new-password">
-<button name="action" value="change">Change password <span>→</span></button>
-<button class="secondary" name="action" value="remove" formnovalidate>Remove password</button>
-</form>
-{{else}}
-<p>Not protected. Anyone with the VIN can open this history, add reports, change the profile for future imports, and change or delete entered battery tests. Ask the operator for a setup code, then use <b>Set or reset a password</b> on the start page.</p>
-{{end}}
-</section>
+{{template "password" .}}
 {{if not $filled}}<div id="tests">{{template "tests" .}}</div>{{end}}
 </div>
 </div>
