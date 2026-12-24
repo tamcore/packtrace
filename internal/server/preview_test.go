@@ -165,6 +165,27 @@ func TestSwitchTellsWhenIntervalIsNotShown(t *testing.T) {
 	}
 }
 
+// The figures and their limits come before the actions. The state and a change of the interval stay above the figures.
+func TestValuesComeBeforeActions(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	path := imported(t, h, c, fixture(t, "midtrip.csv"))
+	for url, state := range map[string]string{path: savedTitle, path + "/latest": previewTitle} {
+		body := page(t, h, c, url+"?was=0-1800")
+		last := 0
+		for _, part := range []string{state, "<h1>", `href="#downloads"`, `<p class="hint">`, otherNotice, `class="metrics"`,
+			"<h2>Quality summary</h2>", `<h2 class="tools" id="downloads">Download the `, "Private PDF", "Omits the report name",
+			`<h2 class="tools">Edit the saved report</h2>`, "Changes the name of the saved report", `id="name"`,
+			"It belongs to the saved report", `id="captured"`, `id="conditions"`, `id="limits"`, "Technical details"} {
+			at := strings.Index(body, part)
+			if at < last {
+				t.Errorf("%s: %q is missing or too early", url, part)
+			}
+			last = max(at, last)
+		}
+	}
+}
+
 func TestMovedNamesSmallChanges(t *testing.T) {
 	contains(t, moved("0-60", "0-60.2"), "differ by less than one second")
 	contains(t, moved("0-60", "0-61"), "0:00:00 – 0:01:00. This analysis shows the interval 0:00:00 – 0:01:01")

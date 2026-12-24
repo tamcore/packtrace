@@ -40,7 +40,9 @@ A report page shows one of two analyses. The line above the title and the headin
 - **Saved report:** the analysis from the import. The history and [Battery over time](trend.md) use it.
 - **Recalculated preview:** an analysis of the original files by the running version. Nothing stores it. Opening or downloading it changes neither the saved report nor a comparison. **Back to the saved report** returns.
 
-If recalculation is not possible, the saved report gives the reason. The line below the title names the vehicle of the [stored profile](profiles.md#profile-stored-with-a-report), says if a user confirmed it, and names the Packtrace version. **Technical details** has the commit and the interval rules.
+**Order.** The title and the state come first, then the main values and the [quality summary](analysis.md#quality-summary). On a common desktop screen, the values and the heading of the summary are in view without scrolling. The downloads and **Edit the saved report** with the name and the capture date follow. **PDF downloads** beside the title jumps to the downloads. The test conditions, the intervals, the checks and the readings come last.
+
+If recalculation is not possible, the saved report gives the reason. The line below the title names the vehicle of the [stored profile](profiles.md#profile-stored-with-a-report), says if a user confirmed it, and names the Packtrace version. **Technical details** below **Validation and limits** has the commit and the interval rules.
 
 **Interval.** The number of an interval can differ between the two analyses. The links between them therefore use the start and end times. If the other analysis cannot show the same interval, the page says **Another interval** and names both.
 
