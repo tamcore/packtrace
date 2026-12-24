@@ -187,10 +187,15 @@ func (a appServer) uploaded(w http.ResponseWriter, r *http.Request, v store.Vehi
 		msg, status = "Another vehicle was opened in this browser. Nothing was saved. Check the VIN, then repeat the "+
 			"upload.", http.StatusConflict
 	}
-	if status != 0 {
+	switch status {
+	case 0:
+		return true
+	case http.StatusRequestTimeout:
+		a.cutOff(w, r, msg, status)
+	default:
 		a.history(w, r, v, msg, status)
 	}
-	return status == 0
+	return false
 }
 
 // parseUpload returns the message and status of a failure, or 0.
@@ -216,8 +221,7 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, r, "Open the vehicle again, then repeat the upload. Nothing was saved.", http.StatusUnauthorized)
 		return
 	}
-	if !a.enter(w, r, member) {
-		a.history(w, r, v, tooManyUploads, http.StatusServiceUnavailable)
+	if !a.enter(w, r, member, func() { a.history(w, r, v, tooManyUploads, http.StatusServiceUnavailable) }) {
 		return
 	}
 	defer a.uploads.leave(member)

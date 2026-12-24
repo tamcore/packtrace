@@ -35,14 +35,29 @@ func (a appServer) party(r *http.Request) party {
 }
 
 // enter takes a slot for the work on one upload. The caller gives it back with a.uploads.leave. Without a free slot, it
-// reads the body and keeps nothing of it, because a browser shows the answer only after it sent the file.
-func (a appServer) enter(w http.ResponseWriter, r *http.Request, who party) bool {
+// reads the body and keeps nothing of it, because a browser shows the answer only after it sent the file. Then it calls
+// refuse, which must answer with 503.
+func (a appServer) enter(w http.ResponseWriter, r *http.Request, who party, refuse func()) bool {
 	if a.uploads.join(who) {
 		return true
 	}
 	note(r.Context(), overloadUpload, "")
 	_ = paced(w, r, func() error { return nil })
+	if r.Context().Err() != nil {
+		a.cutOff(w, r, tooManyUploads, http.StatusServiceUnavailable)
+		return false
+	}
+	refuse()
 	return false
+}
+
+// cutOff answers a request whose body did not arrive in time. The server then cancels the context of the request, so
+// the page needs no store. It shows nothing of a vehicle, so the gate checks no session.
+func (a appServer) cutOff(w http.ResponseWriter, r *http.Request, msg string, status int) {
+	if g, ok := r.Context().Value(gateKey{}).(*sessionGate); ok {
+		g.check = nil
+	}
+	a.intro(w, r, msg, status)
 }
 
 // paced runs read and then takes the rest of the body, at most limit bytes in total. It returns an error if the client

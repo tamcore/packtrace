@@ -183,8 +183,26 @@ func connect(t *testing.T, h http.Handler, begin string) net.Conn {
 	return client
 }
 
-const slowUpload = "POST /drop HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=x\r\n" +
-	"Content-Length: 100000\r\n\r\n--x\r\n"
+const (
+	slowBody   = "Content-Type: multipart/form-data; boundary=x\r\nContent-Length: 100000\r\n\r\n--x\r\n"
+	slowUpload = "POST /drop HTTP/1.1\r\nHost: x\r\n" + slowBody
+)
+
+// drip sends one byte after every pause, until the server ends the connection.
+func drip(t *testing.T, client net.Conn, pause time.Duration) {
+	go func() {
+		for {
+			select {
+			case <-t.Context().Done():
+				return
+			case <-time.After(pause):
+			}
+			if _, err := client.Write([]byte("x")); err != nil {
+				return
+			}
+		}
+	}()
+}
 
 func TestSlowClientLosesItsSlot(t *testing.T) {
 	for name, c := range map[string]struct{ pause, limit time.Duration }{
@@ -195,18 +213,7 @@ func TestSlowClientLosesItsSlot(t *testing.T) {
 				a := newApp(nil, false, battery.Shipped)
 				start := time.Now()
 				client := connect(t, a.routes(), slowUpload)
-				go func() {
-					for {
-						select {
-						case <-t.Context().Done():
-							return
-						case <-time.After(c.pause):
-						}
-						if _, err := client.Write([]byte("x")); err != nil {
-							return
-						}
-					}
-				}()
+				drip(t, client, c.pause)
 				synctest.Wait()
 				if a.uploads.total != 1 {
 					t.Fatal("the upload has no slot", a.uploads.total)
@@ -240,4 +247,91 @@ func TestReadLimitEndsWithTheBody(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+// An expired read deadline cancels the context of the request, so the answer must not need the store.
+func TestSlowUploadOfAnOpenVehicle(t *testing.T) {
+	for name, c := range map[string]struct {
+		pause, limit time.Duration
+		status       int
+		refused, end bool
+	}{
+		"silent":                  {pause: time.Hour, limit: stallTime, status: http.StatusRequestTimeout},
+		"slow":                    {pause: stallTime / 2, limit: uploadTime, status: http.StatusRequestTimeout},
+		"refused and silent":      {time.Hour, stallTime, http.StatusServiceUnavailable, true, false},
+		"refused and slow":        {stallTime / 2, uploadTime, http.StatusServiceUnavailable, true, false},
+		"silent, session ends":    {time.Hour, stallTime, http.StatusRequestTimeout, false, true},
+		"refused, session ends":   {time.Hour, stallTime, http.StatusServiceUnavailable, true, true},
+		"slow until session ends": {stallTime / 2, uploadTime, http.StatusRequestTimeout, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := time.Now()
+			synctest.Test(t, func(t *testing.T) {
+				time.Sleep(time.Until(now)) // the clock of synctest starts in 2000
+				_, db := app(t)
+				a := newApp(db, false, battery.Shipped)
+				h, session := newClient(t, a.routes()), login(t, a.routes(), testVIN)
+				if c.refused {
+					a.uploads.total = uploadSlots
+				}
+				start := time.Now()
+				client := connect(t, h.h, "POST /reports HTTP/1.1\r\nHost: x\r\nCookie: "+session.String()+"\r\n"+slowBody)
+				drip(t, client, c.pause)
+				synctest.Wait()
+				if c.end {
+					check(t, a.routes(), post("/close", nil, session), http.StatusSeeOther)
+				}
+				body := lateAnswer(t, client, c.status)
+				if took := time.Since(start); took > c.limit+c.limit/10 {
+					t.Error("the answer came after", took)
+				}
+				if strings.Contains(body, "ending") || strings.Contains(body, binding(visit("/", session))) {
+					t.Error("the answer shows the vehicle", body)
+				}
+				synctest.Wait()
+				lateLog(t, h, c.status)
+				if c.refused {
+					a.uploads.total -= uploadSlots
+				}
+				noUploads(t, a, name)
+				if n := len(reports(t, db, testVIN)); n != 0 {
+					t.Error("saved reports:", n)
+				}
+				want := http.StatusSeeOther
+				if c.end {
+					want = http.StatusUnauthorized
+				}
+				check(t, a.routes(), upload(t, session, native(t).BRC()), want)
+			})
+		})
+	}
+}
+
+func lateAnswer(t *testing.T, client net.Conn, status int) string {
+	t.Helper()
+	resp, err := http.ReadResponse(bufio.NewReader(client), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != status {
+		t.Errorf("status %d, want %d, %v", resp.StatusCode, status, err)
+	}
+	contains(t, string(body), "Nothing was saved")
+	return string(body)
+}
+
+// lateLog expects the promised status, and an error line only for the overload.
+func lateLog(t *testing.T, c *client, status int) {
+	t.Helper()
+	lines := logged(t, c.log)
+	if got := lines[len(lines)-1]["status"]; got != float64(status) {
+		t.Errorf("logged status %v, want %d", got, status)
+	}
+	if status == http.StatusRequestTimeout && len(lines) == 1 {
+		return
+	}
+	if len(lines) != 2 || lines[0]["cause"] != string(overloadUpload) || lines[0]["level"] != "WARN" {
+		t.Error("log", lines)
+	}
 }

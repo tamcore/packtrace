@@ -30,8 +30,7 @@ const (
 // so a protected vehicle still needs its password or an open session.
 func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 	who := a.party(r)
-	if !a.enter(w, r, who) {
-		a.intro(w, r, tooManyUploads, http.StatusServiceUnavailable)
+	if !a.enter(w, r, who, func() { a.intro(w, r, tooManyUploads, http.StatusServiceUnavailable) }) {
 		return
 	}
 	defer a.uploads.leave(who)
@@ -285,8 +284,7 @@ func (a appServer) unlock(w http.ResponseWriter, r *http.Request, key string, p 
 			return
 		}
 	}
-	if !a.enter(w, r, party(isOpen)) {
-		a.askOwner(w, r, p, stillWaits, http.StatusServiceUnavailable)
+	if !a.enter(w, r, party(isOpen), func() { a.askOwner(w, r, p, stillWaits, http.StatusServiceUnavailable) }) {
 		return
 	}
 	defer a.uploads.leave(party(isOpen))

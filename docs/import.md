@@ -66,7 +66,7 @@ Matching labels do not prove that a value has the same meaning in another vehicl
 
 - **The upload is larger than 16 MiB:** the limit applies to both snapshots together. The page checks it before it sends a file. Without JavaScript the server checks it, and the browser can show a connection error instead of the message.
 - **The server works on other uploads now:** Packtrace works on [two uploads at the same time](deployment.md#memory-and-simultaneous-uploads). Nothing was saved. Send the file again in a moment. If your upload already waits for an answer, it still waits, and you only repeat the answer.
-- **The upload took too long:** the file needed more than 90 seconds, or no data came for 15 seconds. Send it again over a faster connection.
+- **The upload took too long:** the file needed more than 90 seconds, or no data came for 15 seconds. Nothing was saved. The page then shows no vehicle, but an open vehicle stays open. Send the file again over a faster connection.
 - **This Car Scanner recording (.brc) cannot be imported:** the file is damaged or has an unsupported form. The message gives the [reason](brc.md#how-packtrace-reads-it). Export the recording as CSV, open the vehicle and upload the CSV there.
 - **A recording needs no second file:** two recordings, or a recording and a snapshot, never form a pair. Upload one recording alone, or two snapshots.
 - **This ZIP archive cannot be imported:** the archive is unsafe, damaged, too large or has no recording. See [limits and rejected archives](brc.md#limits-and-rejected-archives).

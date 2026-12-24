@@ -70,8 +70,8 @@ resources:
     # Room for the largest uploads in all slots, full held uploads and password checks, see docs/deployment.md.
     memory: 384Mi
 
-# Memory target of the Go runtime (GOMEMLIMIT), for example 300MiB. Keep it at about 80 % of resources.limits.memory, because
-# SQLite uses more memory beside it. Empty leaves it out.
+# Memory target of the Go runtime (GOMEMLIMIT), for example 300MiB. Keep it at no more than about 80 % of
+# resources.limits.memory, because SQLite uses more memory beside it. Empty leaves it out.
 goMemoryLimit: 300MiB
 
 startupProbe:
