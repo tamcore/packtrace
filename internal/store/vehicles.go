@@ -4,8 +4,18 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 )
+
+// Label names a vehicle of an account on every page. The number tells two vehicles with one name or ending apart.
+func (v Vehicle) Label() string {
+	label := fmt.Sprintf("Vehicle %d · VIN ending %s", v.Number, v.Suffix)
+	if v.Name != "" {
+		label = v.Name + " · " + label
+	}
+	return label
+}
 
 const selectVehicle = "SELECT v.id,v.suffix,v.owner,v.number,v.name FROM vehicles v"
 

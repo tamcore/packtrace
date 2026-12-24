@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/store"
@@ -140,6 +141,10 @@ type Drop struct {
 type Code struct{ Login, Text string }
 
 type View struct {
+	// Base starts the addresses of a vehicle of an account, whose Label and Name the page shows. All are empty in a
+	// vehicle session.
+	Base, Label, Name string
+
 	Entry                  *store.Entry
 	History                []store.Entry
 	Suffix, Error, Binding string
@@ -169,6 +174,16 @@ type View struct {
 	Accounts []store.AccountEntry
 	Managed  *store.AccountEntry
 	Code     *Code
+}
+
+// To returns the address of a page of the vehicle.
+func (v View) To(page string) string { return under(v.Base, page) }
+
+func under(base, page string) string {
+	if base == "" {
+		return page
+	}
+	return strings.TrimSuffix(base+page, "/")
 }
 
 // Lost reports that the remembered profile cannot read the upload under review.

@@ -20,9 +20,13 @@ func (a appServer) trendRoutes(m *http.ServeMux) {
 }
 
 func (a appServer) trend(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.vehicle(r)
-	if !ok {
+	v, status := a.subject(r)
+	if status == http.StatusUnauthorized {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	if status != 0 {
+		http.NotFound(w, r)
 		return
 	}
 	past, total, err := a.db.Past(r.Context(), v, trendReports)
@@ -48,7 +52,10 @@ func (a appServer) trend(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	a.render(w, r, ui.View{Suffix: v.Suffix, Binding: binding(r), Trend: &t}, 200)
+	t.Move(base(v))
+	page := pageOf(r, v)
+	page.Trend = &t
+	a.render(w, r, page, 200)
 }
 
 // sampled returns the figures that the report page shows first, with the confirmations and dashboard readings of the

@@ -149,9 +149,13 @@ func (a appServer) bound(w http.ResponseWriter, r *http.Request) (store.Vehicle,
 }
 
 func (a appServer) boundWithin(w http.ResponseWriter, r *http.Request, size int64) (store.Vehicle, bool) {
-	v, ok := a.vehicle(r)
-	if !ok {
-		http.Error(w, ended(r), http.StatusUnauthorized)
+	v, status := a.subject(r)
+	switch status {
+	case http.StatusUnauthorized:
+		http.Error(w, ended(r), status)
+		return v, false
+	case http.StatusNotFound:
+		http.NotFound(w, r)
 		return v, false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, size)

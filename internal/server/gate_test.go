@@ -209,6 +209,11 @@ func TestEveryAnswerIsKnown(t *testing.T) {
 		route, _, _ := strings.Cut(name, "#")
 		known[route] = true
 	}
+	for name := range accountAnswers() {
+		route, _, _ := strings.Cut(name, "#")
+		known[route] = true
+	}
+	addVehicleRoutes(known)
 	for route := range withoutVehicleData {
 		known[route] = true
 	}
