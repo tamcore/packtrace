@@ -62,8 +62,8 @@ func (s *Store) exclusive(ctx context.Context, vehicle string, write func(*sql.T
 	return err
 }
 
-// deleteEnded deletes the ended rows of all vehicles, but tx has the lock of one. So it does not wait for the rows that
-// another write holds. The next call deletes them.
+// deleteEnded deletes the ended rows of all vehicles or accounts, but tx has the lock of one. So it does not wait for
+// the rows that another write holds. The next call deletes them.
 func (s *Store) deleteEnded(ctx context.Context, tx *sql.Tx, table, key string, now time.Time) error {
 	_, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE "+key+" IN (SELECT "+key+" FROM "+table+
 		" WHERE expires<=?"+s.skipLocked()+")", now.Unix())
