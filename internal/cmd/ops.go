@@ -22,7 +22,7 @@ type command func(args []string, out, errw io.Writer) int
 
 var commands = map[string]command{
 	"stats": stats, "retention": retention, "backup": backup, "restore": restore, "delete": remove,
-	"copy-to-postgres": copyToPostgres,
+	"copy-to-postgres": copyToPostgres, "admin-code": adminCode,
 }
 
 func parse(name string, args []string, errw io.Writer, define func(*flag.FlagSet)) (string, bool) {

@@ -97,6 +97,9 @@ var webWrites = map[string]func(*testing.T, http.Handler, *store.Store) *http.Re
 // ownAccount is the reason for the routes in ownWrites.
 const ownAccount = "needs the session of an account, see TestEndedSessionChangesNoAccount"
 
+// adminOnly is the reason for the routes in adminRequests.
+const adminOnly = "needs the session of an admin, see TestAdminRoutesNeedAnAdmin"
+
 // withoutSession lists the routes that need no open vehicle, with the check that they have instead.
 var withoutSession = map[string]string{
 	"POST /open":     "opens a session with the VIN and the password",
@@ -109,8 +112,14 @@ var withoutSession = map[string]string{
 	"POST /account/username": ownAccount,
 	"POST /account/password": ownAccount,
 	"POST /account/sign-out": ownAccount,
-	"POST /drop":             "authorizes after the upload and saves with the session that it opened or found",
-	"POST /drop/open":        "authorizes after the form and saves with the session that it opened or found",
+
+	"POST /admin/accounts":               adminOnly,
+	"POST /admin/accounts/{id}/code":     adminOnly,
+	"POST /admin/accounts/{id}/username": adminOnly,
+	"POST /admin/accounts/{id}/role":     adminOnly,
+	"POST /admin/accounts/{id}/delete":   adminOnly,
+	"POST /drop":                         "authorizes after the upload and saves with the session that it opened or found",
+	"POST /drop/open":                    "authorizes after the form and saves with the session that it opened or found",
 }
 
 // routes reads the patterns from the source, so that a new route cannot be missing. The value marks a route that can

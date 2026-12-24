@@ -16,15 +16,15 @@ import (
 func adminChanges(ctx context.Context, db *Store, token, id string, now time.Time) map[string]func() error {
 	return map[string]func() error{
 		addMethod: func() error {
-			_, _, err := db.AddAccount(ctx, token, "added", RoleUser, now)
+			_, _, err := db.AddAccount(ctx, Acting{token, oldHash}, "added", RoleUser, now)
 			return err
 		},
 		"IssueAccountCode": func() error {
-			_, err := db.IssueAccountCode(ctx, token, id, now)
+			_, err := db.IssueAccountCode(ctx, Acting{token, oldHash}, id, now)
 			return err
 		},
 		"SetLogin":      func() error { return db.SetLogin(ctx, token, id, renamed, now) },
-		"SetRole":       func() error { return db.SetRole(ctx, token, id, RoleAdmin, now) },
+		"SetRole":       func() error { return db.SetRole(ctx, Acting{token, oldHash}, id, RoleAdmin, now) },
 		"DeleteAccount": func() error { return db.DeleteAccount(ctx, token, id, now) },
 	}
 }
@@ -119,7 +119,7 @@ func TestNewAccountSetsItsPasswordWithItsCode(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	admin := join(t, db, adminLogin, RoleAdmin)
 	for role, login := range map[string]string{RoleUser: "Synthetic.Owner", RoleAdmin: "second"} {
-		a, code, err := db.AddAccount(ctx, admin.token, login, role, now)
+		a, code, err := db.AddAccount(ctx, admin.acting(), login, role, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestInvalidOrTakenLoginIsRefused(t *testing.T) {
 	}{
 		"taken": {"SECOND", RoleUser, ErrLoginTaken}, "form": {"x", RoleUser, ErrLogin}, "role": {"third", "owner", nil},
 	} {
-		a, code, err := db.AddAccount(ctx, admin.token, c.login, c.role, now)
+		a, code, err := db.AddAccount(ctx, admin.acting(), c.login, c.role, now)
 		if err == nil || !errors.Is(err, c.want) && c.want != nil || a != (Account{}) || code != "" {
 			t.Errorf("%s: %v %v", name, a, err)
 		}
@@ -190,14 +190,14 @@ func TestNewRoleEndsTheAccessOfTheAccount(t *testing.T) {
 	admin, a, b := join(t, db, adminLogin, RoleAdmin), join(t, db, ownLogin, RoleUser), join(t, db, otherLogin, RoleUser)
 	code, other := codeFor(t, db, admin, a.ID), codeFor(t, db, admin, b.ID)
 	before := access(t, db.db)
-	if err := db.SetRole(ctx, admin.token, a.ID, RoleUser, now); err != nil {
+	if err := db.SetRole(ctx, admin.acting(), a.ID, RoleUser, now); !errors.Is(err, ErrSameRole) {
 		t.Error(err)
 	}
-	if err := db.SetRole(ctx, admin.token, a.ID, "owner", now); err == nil {
+	if err := db.SetRole(ctx, admin.acting(), a.ID, "owner", now); err == nil {
 		t.Error("accepted an unknown role")
 	}
 	wantAccessRows(t, db, before)
-	if err := db.SetRole(ctx, admin.token, a.ID, RoleAdmin, now); err != nil {
+	if err := db.SetRole(ctx, admin.acting(), a.ID, RoleAdmin, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.SignedIn(ctx, a.token, now); !errors.Is(err, sql.ErrNoRows) {

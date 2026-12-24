@@ -188,9 +188,18 @@ var withoutVehicleData = map[string]string{
 	"GET /code":               "form without data",
 	"POST /code":              "answers with the form or opens a new session",
 	"GET /account":            ownAccount,
-	"POST /account/username":  ownAccount,
-	"POST /account/password":  ownAccount,
-	"POST /account/sign-out":  ownAccount,
+	"GET /admin/accounts":     adminOnly,
+
+	"GET /admin/accounts/{id}":           adminOnly,
+	"GET /admin/accounts/{id}/delete":    adminOnly,
+	"POST /admin/accounts":               adminOnly,
+	"POST /admin/accounts/{id}/code":     adminOnly,
+	"POST /admin/accounts/{id}/username": adminOnly,
+	"POST /admin/accounts/{id}/role":     adminOnly,
+	"POST /admin/accounts/{id}/delete":   adminOnly,
+	"POST /account/username":             ownAccount,
+	"POST /account/password":             ownAccount,
+	"POST /account/sign-out":             ownAccount,
 }
 
 // A new route fails here until it has a case in vehicleAnswers or a reason in withoutVehicleData.

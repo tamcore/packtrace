@@ -1,0 +1,88 @@
+{{define "admin-nav"}}
+<p class="actions"><a href="/admin/accounts"{{if eq .Page "accounts"}} aria-current="page"{{end}}>Accounts</a></p>
+{{end}}
+{{define "messages"}}
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{with .Saved}}<aside role="status"><p>{{.}}</p></aside>{{end}}
+{{with .Code}}<aside role="status" id="new-code"><b>One-time code{{with .Login}} for {{.}}{{end}}: <code>{{.Text}}</code></b>
+<p>Packtrace shows it only now. Give it to the person through a private channel. The person enters it on the page <b>Set a password with a code</b>. The sign-in page has a link to it. It works once and for 24 hours, and older codes of this account do not work any more.</p></aside>{{end}}
+{{end}}
+{{define "username-field"}}
+<label for="login">Username <em>3 to 32 of a-z, 0-9, “.”, “_” and “-”</em></label>
+<input id="login" name="login" required autocomplete="off" autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]+">
+{{end}}
+{{define "present-password"}}
+<label for="current">Your present password{{if not .Managed}} <em>only for the role Admin</em>{{else if ne .Managed.Role "admin"}} <em>only for the role Admin</em>{{end}}</label>
+<input id="current" name="current" type="password" maxlength="128" autocomplete="current-password" aria-describedby="current-hint"{{with .Managed}}{{if eq .Role "admin"}} required{{end}}{{end}}>
+<p class="hint" id="current-hint">This gives a person the access of an admin. A stolen session must not be able to do that.</p>
+{{end}}
+{{define "accounts"}}
+<a href="/">← My reports</a>
+<section class="heading"><div><h1>Accounts</h1><p>Each account sees only its own reports. An admin also manages the accounts and sees all reports.</p></div></section>
+{{template "admin-nav" .}}
+{{template "messages" .}}
+<section class="card accounts"><h2>All accounts <em>{{len .Accounts}}</em></h2>
+<table><thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Password</th></tr></thead><tbody>
+{{range .Accounts}}<tr><td><a href="/admin/accounts/{{.ID}}">{{.Login}}</a>{{if eq .ID $.User.ID}} (you){{end}}<br>{{template "contents" .}}</td><td>{{.Role}}</td><td>{{template "access-state" .}}</td></tr>
+{{end}}</tbody></table></section>
+<section class="card"><h2>Add an account</h2>
+<form action="/admin/accounts" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+<p class="hint">The username needs no real name and no e-mail address. It is in the log of this server. The next page shows a one-time code for the first password.</p>
+{{template "username-field"}}
+<label for="role">Role</label>
+<select id="role" name="role"><option value="user">User</option><option value="admin">Admin</option></select>
+{{template "present-password" .}}
+<button>Add account <span>→</span></button>
+</form></section>
+{{end}}
+{{define "contents"}}{{.Reports}} {{if eq .Reports 1}}report{{else}}reports{{end}}, {{.Tests}} battery {{if eq .Tests 1}}test{{else}}tests{{end}}{{end}}
+{{define "access-state"}}{{if .HasPassword}}Set{{else}}Not set{{end}}{{if not .CodeEnd.IsZero}}<br>Code open until {{.CodeEnd.Format "2006-01-02 15:04"}} UTC{{end}}{{end}}
+{{define "manage"}}
+<a href="/admin/accounts">← Accounts</a>
+<section class="heading"><div><h1>{{.Managed.Login}}</h1><p>Manage this account.</p></div></section>
+{{template "messages" .}}
+<section class="card"><h2>State</h2>
+<dl><dt>Role</dt><dd>{{.Managed.Role}}</dd><dt>Password</dt><dd>{{template "access-state" .Managed}}</dd>
+<dt>Reports</dt><dd>{{.Managed.Reports}}</dd><dt>Battery tests</dt><dd>{{.Managed.Tests}}</dd><dt>Account ID</dt><dd>{{.Managed.ID}}</dd></dl></section>
+{{if eq .Managed.ID .User.ID}}<p class="hint">This is your own account. Change its username and password on the page <a href="/account">Account</a>.</p>
+{{else}}
+<section class="card"><h2>One-time code</h2>
+<form action="/admin/accounts/{{.Managed.ID}}/code" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+<p class="hint">For a new account or a forgotten password. The present password and the sessions stay until the person uses the code.</p>
+{{if eq .Managed.Role "admin"}}{{template "present-password" .}}
+{{end}}<button>Issue a code <span>→</span></button>
+</form></section>
+<section class="card"><h2>New username</h2>
+<form action="/admin/accounts/{{.Managed.ID}}/username" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+<p class="hint">Reports, sessions and an open code stay. Tell the person the new username.</p>
+{{template "username-field"}}
+<button>Change username <span>→</span></button>
+</form></section>
+{{end}}
+<section class="card"><h2>Role</h2>
+<form action="/admin/accounts/{{.Managed.ID}}/role" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+<p class="hint">A new role ends all sessions and an open code of this account. If you take the role from an admin, also issue new codes for all accounts with an open code, because this person can know them.</p>
+<label for="role">Role</label>
+<select id="role" name="role"><option value="user"{{if eq .Managed.Role "user"}} selected{{end}}>User</option><option value="admin"{{if eq .Managed.Role "admin"}} selected{{end}}>Admin</option></select>
+{{if ne .Managed.Role "admin"}}{{template "present-password" .}}
+{{end}}<button>Change role <span>→</span></button>
+</form></section>
+<p><a href="/admin/accounts/{{.Managed.ID}}/delete">Delete this account</a></p>
+{{end}}
+{{define "delete-account"}}
+<a href="/admin/accounts/{{.Managed.ID}}">← Back to the account</a>
+<section class="heading"><div><h1>Delete {{.Managed.Login}}?</h1></div></section>
+<section class="card">
+<p>The account has {{.Managed.Reports}} {{if eq .Managed.Reports 1}}report{{else}}reports{{end}} and {{.Managed.Tests}} entered battery {{if eq .Managed.Tests 1}}test{{else}}tests{{end}}. They stay without an owner, and only admins can see them. All sessions and an open code of the account end. A new account with the same username does not get them back.</p>
+{{if eq .Managed.Role "admin"}}<p>This account is an admin. After the deletion, also issue new codes for all accounts with an open code, because this person can know them.</p>{{end}}
+<form action="/admin/accounts/{{.Managed.ID}}/delete" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+<button>Delete account <span>→</span></button>
+</form>
+<p><a href="/admin/accounts/{{.Managed.ID}}">Keep the account</a></p>
+</section>
+{{end}}

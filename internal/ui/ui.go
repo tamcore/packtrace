@@ -38,6 +38,9 @@ var password string
 //go:embed account.html
 var account string
 
+//go:embed admin.html
+var admin string
+
 //go:embed password.js
 var passwordScript string
 
@@ -133,6 +136,9 @@ type Drop struct {
 	Count      int // native recordings, none for a CSV
 }
 
+// Code is a new one-time code. Login is empty on the page of its account.
+type Code struct{ Login, Text string }
+
 type View struct {
 	Entry                  *store.Entry
 	History                []store.Entry
@@ -154,11 +160,15 @@ type View struct {
 	Test     *TestPage
 	Tests    []store.TestEntry
 	Batch    *Batch
-	// User is empty without an account session. Accounts says that the server has accounts.
-	User     store.Account
-	Accounts bool
+	// User is empty without an account session. HasAccounts says that the server has accounts.
+	User        store.Account
+	HasAccounts bool
 	// Page names a page of an account. Saved says what the request before has changed.
 	Page, Saved string
+	// Accounts is for an admin. Managed is the one of the address, and Code was issued by this request.
+	Accounts []store.AccountEntry
+	Managed  *store.AccountEntry
+	Code     *Code
 }
 
 // Lost reports that the remembered profile cannot read the upload under review.
@@ -181,7 +191,7 @@ func New() *template.Template {
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password +
-		account))
+		account + admin))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {
