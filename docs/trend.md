@@ -28,7 +28,7 @@ Different figures have their own chart with their own shape and color. Packtrace
 - The reports have different charge windows.
 - Enough reports have a value, but fewer than two have a place on the axis.
 
-Below that, links lead to the next step: the **Capture date** of a report, the interval to confirm, the dashboard readings, the other axis if it has enough places, or the import of a report that fits. The page shows at most 3 links to single reports for each figure. It never suggests a date for a missing odometer reading. You cannot enter an odometer reading for a report, but you can for an independent test. The links change nothing until you save a form.
+Below that, links lead to the next step: the **Capture date** of a report, the interval to confirm, the dashboard readings, the other axis if it has enough places, or the import of a report that fits. The page shows at most 3 links to single reports for each figure, also if several charge windows of this figure have no chart. For independent tests, the page names the values that an entry does not have, apart from tests with different values. It links to an entry only if a value is missing there. An entry with only a date and a provider stays valid. It never suggests a date for a missing odometer reading. You cannot enter an odometer reading for a report, but you can for an independent test. The links change nothing until you save a form.
 
 ### Matching charge windows
 

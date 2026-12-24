@@ -35,6 +35,21 @@ func (t IndependentTest) entered() []entered {
 	return out
 }
 
+// Missing names what the entry needs before another test can be comparable.
+func (t IndependentTest) Missing() []string {
+	var out []string
+	if t.Method == "" {
+		out = append(out, "method")
+	}
+	if t.Window == "" {
+		out = append(out, "charge window")
+	}
+	if len(t.entered()) == 0 {
+		out = append(out, "state of health or capacity")
+	}
+	return out
+}
+
 // TestTrend sorts the tests, the newest first, and groups their values. Two values are comparable only with the same
 // quantity, provider, method and charge window. A missing method or window never counts as equal.
 func TestTrend(rows []TestRow) ([]TestRow, []Series) {
@@ -67,6 +82,8 @@ func TestTrend(rows []TestRow) ([]TestRow, []Series) {
 		switch {
 		case r.Method == "" || r.Window == "":
 			rows[i].Note = "The method or the charge window is not entered, so no other test is comparable"
+		case len(r.entered()) == 0:
+			rows[i].Note = "No state of health or capacity at the test is entered, so there is nothing to compare"
 		case joined[r.ID]:
 			rows[i].Note = "In a series"
 		default:

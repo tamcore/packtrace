@@ -61,3 +61,12 @@ func TestIndependentTestStatesMissingValues(t *testing.T) {
 		}
 	}
 }
+
+func TestTrendSaysThatATestHasNoMeasurement(t *testing.T) {
+	unmeasured := bench("a", "2026-01-02", 0)
+	unmeasured.Health, unmeasured.Net = nil, Pair{New: new(77.0)}
+	rows, series := TestTrend([]TestRow{unmeasured, unmeasured})
+	if len(series) != 0 || !strings.Contains(rows[0].Note, "No state of health or capacity") {
+		t.Error(rows[0].Note, series)
+	}
+}

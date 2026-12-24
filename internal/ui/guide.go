@@ -76,53 +76,60 @@ func (g TrendGroup) guide(distance bool) Guide {
 }
 
 func (g *Guide) figure(group TrendGroup, f battery.Figure, distance bool) {
-	found := f == battery.Lowest && len(group.Lows) > 0 ||
-		slices.ContainsFunc(group.Charts, func(c Chart) bool { return c.Figure == f })
-	for _, c := range group.Sparse {
-		if c.Figure != f || len(c.Points) < 2 {
-			continue
-		}
-		found = true
-		g.unplaced(c)
-		if distance && group.Note == "" {
-			g.step("Add a snapshot or recording that contains the odometer. You cannot enter a missing reading", importPage)
-		}
-	}
-	if !found {
+	sparse := slices.DeleteFunc(slices.Clone(group.Sparse), func(c Chart) bool {
+		return c.Figure != f || len(c.Points) < 2
+	})
+	g.unplaced(sparse)
+	switch {
+	case len(sparse) > 0 && distance && group.Note == "":
+		g.step("Add a snapshot or recording that contains the odometer. You cannot enter a missing reading", importPage)
+	case len(sparse) > 0, f == battery.Lowest && len(group.Lows) > 0,
+		slices.ContainsFunc(group.Charts, func(c Chart) bool { return c.Figure == f }):
+	default:
 		g.scarce(group, f)
 	}
 }
 
-// unplaced explains a series that has enough reports, but too few of them on the axis.
-func (g *Guide) unplaced(c Chart) {
-	label := c.Figure.String()
-	if c.Window != "" {
-		label += ", " + c.Window
+// unplaced explains the series of one figure that have enough reports, but too few of them on the axis. All of them
+// share the limit of links.
+func (g *Guide) unplaced(charts []Chart) {
+	linked := map[string]bool{}
+	for _, c := range charts {
+		label := c.Figure.String()
+		if c.Window != "" {
+			label += ", " + c.Window
+		}
+		g.Gaps = append(g.Gaps, battery.Line{Label: label, Text: c.Named()})
+		for _, p := range c.Points {
+			if _, ok := place(p.Row, c.Distance); ok || linked[p.ID] || len(linked) == maxSteps {
+				continue
+			}
+			linked[p.ID] = true
+			switch {
+			case c.Figure == battery.Entered:
+				g.step("Enter the odometer reading of "+testName(p.Corrected, p.Label), "/tests/"+p.ID+"/edit")
+			case !c.Distance:
+				g.step("Enter the capture date of "+p.Name(), p.Path()+"#captured")
+			}
+		}
 	}
-	g.Gaps = append(g.Gaps, battery.Line{Label: label, Text: c.Named()})
-	links, other := 0, 0
+	if slices.ContainsFunc(charts, Chart.fitsOtherAxis) {
+		if charts[0].Distance {
+			g.step("Show the capture time axis", "/trend")
+		} else {
+			g.step("Show the odometer axis", "/trend?axis=odometer")
+		}
+	}
+}
+
+func (c Chart) fitsOtherAxis() bool {
+	n := 0
 	for _, p := range c.Points {
 		if _, ok := place(p.Row, !c.Distance); ok {
-			other++
-		}
-		if _, ok := place(p.Row, c.Distance); ok || links == maxSteps {
-			continue
-		}
-		links++
-		switch {
-		case c.Figure == battery.Entered:
-			g.step("Enter the odometer reading of "+testName(p.Corrected, p.Label), "/tests/"+p.ID+"/edit")
-		case !c.Distance:
-			g.step("Enter the capture date of "+p.Name(), p.Path()+"#captured")
+			n++
 		}
 	}
-	switch {
-	case other < 2:
-	case c.Distance:
-		g.step("Show the capture time axis", "/trend")
-	default:
-		g.step("Show the odometer axis", "/trend?axis=odometer")
-	}
+	return n > 1
 }
 
 // scarce explains a figure without two comparable values. The axis does not matter here.
@@ -155,12 +162,7 @@ func (g *Guide) scarce(group TrendGroup, f battery.Figure) {
 	case n > 1:
 		text = fmt.Sprintf("%d reports have different charge windows", n)
 	}
-	for i, why := range reasons {
-		reasons[i] = why + " (" + count(times[why], "report") + ")"
-	}
-	if len(reasons) > 0 {
-		text += ". Not counted: " + strings.Join(reasons, "; ")
-	}
+	text += excluded(reasons, times, "report")
 	g.Gaps = append(g.Gaps, battery.Line{Label: f.String(), Text: text})
 	if group.Note == "" {
 		g.step(wanted(f, n, window), importPage)
@@ -185,27 +187,58 @@ func wanted(f battery.Figure, n int, window string) string {
 	return "Add a recording with the same charge window as one of these reports" + near
 }
 
+// excluded lists the reasons with their number.
+func excluded(reasons []string, times map[string]int, noun string) string {
+	if len(reasons) == 0 {
+		return ""
+	}
+	out := make([]string, len(reasons))
+	for i, why := range reasons {
+		out[i] = why + " (" + count(times[why], noun) + ")"
+	}
+	return ". Not counted: " + strings.Join(out, "; ")
+}
+
 // guideTests explains missing series of independent tests. Sparse holds those with too few places on the axis.
 func (p *TrendPage) guideTests(sparse []Chart) {
 	g := &p.TestGuide
-	for _, c := range sparse[:min(maxCharts, len(sparse))] {
-		g.unplaced(c)
-	}
+	g.unplaced(sparse[:min(maxCharts, len(sparse))])
 	if len(p.Tests) == 0 || len(p.Tested)+len(sparse) > 0 {
 		return
 	}
-	text := "No two tests have the same provider, method, charge window and kind of value"
-	if len(p.Tests) == 1 {
-		text = "Only 1 test is entered"
-	}
-	g.Gaps = append(g.Gaps, battery.Line{Label: battery.Entered.String(), Text: text})
+	var reasons []string
+	times := map[string]int{}
+	complete := 0
 	for _, t := range p.Tests {
-		if (t.Method == "" || t.Window == "") && len(g.Steps) < maxSteps {
-			g.step("Enter the method and the charge window of "+testName(t.Date, t.Provider)+
-				", if the certificate states them", "/tests/"+t.ID+"/edit")
+		missing := t.Missing()
+		if len(missing) == 0 {
+			complete++
+			continue
+		}
+		for _, m := range missing {
+			if times["No "+m]++; times["No "+m] == 1 {
+				reasons = append(reasons, "No "+m)
+			}
+		}
+		if len(g.Steps) < maxSteps {
+			g.step("Enter the "+strings.Join(missing, " and the ")+" of "+testName(t.Date, t.Provider)+
+				", if the certificate has this information", "/tests/"+t.ID+"/edit")
 		}
 	}
-	g.step("Enter another battery test with the same provider, method and charge window", "/tests/new")
+	text := "No two tests have the same provider, method, charge window and kind of value"
+	switch {
+	case len(p.Tests) == 1:
+		text = "Only 1 test is entered"
+	case complete == 0:
+		text = "No test can be compared"
+	case complete == 1:
+		text = "Only 1 test can be compared"
+	}
+	text += excluded(reasons, times, "test")
+	g.Gaps = append(g.Gaps, battery.Line{Label: battery.Entered.String(), Text: text})
+	if complete > 0 || len(p.Tests) == 1 {
+		g.step("Enter another battery test with the same provider, method, charge window and kind of value", "/tests/new")
+	}
 }
 
 func testName(date, provider string) string {
