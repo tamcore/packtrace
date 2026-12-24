@@ -17,6 +17,13 @@ The choice applies per browser profile. Private windows and browsers that block 
 
 Colors meet WCAG AA contrast (4.5:1 for text, 3:1 for field borders) in both themes. The cell-group and temperature tiles use the same colors in both themes and in the PDF, so a report reads the same everywhere. Each tile also shows its deviation with a sign, so the map works without color. See [the color steps](analysis.md#cell-group-and-temperature-spread).
 
+## Titles and navigation
+
+- The browser title names the state of the page, for example **Vehicle history · Packtrace** or **Recalculated report · Packtrace**. It starts with **Error:** if a request failed. Titles stay in the browser history, so they contain no report name, provider, VIN or address. Short error messages without a page have no title.
+- The first Tab key press on a page shows **Skip to main content**. It moves the keyboard focus past the header.
+- Links in text are underlined. The selected axis of [Battery over time](trend.md) has a border.
+- Buttons, menus and links that stand alone are at least 44 px high. Links inside a sentence are smaller. The header and groups of actions wrap on a narrow screen.
+
 ## Charts
 
 The charts of [Battery over time](trend.md) are SVG in the page, so they need no script and no exception in the policy. A dot is a link to the details of its report. For a keyboard or a screen reader, the table has the same links and values. Each figure has its own shape beside its color, with a contrast of at least 3:1 to the background.
