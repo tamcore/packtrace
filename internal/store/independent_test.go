@@ -16,9 +16,12 @@ func workshop(date string) battery.IndependentTest {
 	return battery.IndependentTest{Date: date, Provider: "Example Battery Test"}
 }
 
-// session opens v with the stored credential, whether v has a password or not.
+// session opens v with the stored credential, whether v has a password or not. An account opens its vehicles itself.
 func session(t *testing.T, db *Store, v Vehicle) string {
 	t.Helper()
+	if v.Owner != "" {
+		return openSession(t, db, v.Owner, time.Now().Add(time.Hour))
+	}
 	hash, err := db.Credential(t.Context(), v)
 	if err != nil {
 		t.Fatal(err)

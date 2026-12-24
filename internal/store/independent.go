@@ -168,7 +168,7 @@ func (s *Store) RemoveTests(ctx context.Context, v Vehicle, apply bool) (int64, 
 
 // clear runs a deletion with ofVehicle for the operator and returns the number of rows.
 func (s *Store) clear(ctx context.Context, v Vehicle, statement string) (n int64, err error) {
-	err = s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
+	err = s.exclusive(ctx, v.lock(), func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, statement, rowsOf(v)...)
 		if err == nil {
 			n, err = res.RowsAffected()

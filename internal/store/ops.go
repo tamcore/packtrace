@@ -90,7 +90,7 @@ func (s *Store) Remove(ctx context.Context, v Vehicle, id string, scope Scope, a
 		return 0, err
 	}
 	var size int64
-	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
+	err := s.exclusive(ctx, v.lock(), func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, "SELECT "+inputSize+" FROM reports"+ofVehicle+" AND id=?", rowsOf(v, id)...).
 			Scan(&size)
 		if err != nil || !apply {

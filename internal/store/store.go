@@ -268,7 +268,7 @@ func (s *Store) Lock(ctx context.Context, token string) error {
 func (s *Store) Save(ctx context.Context, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
 	raw []string, name string) (string, error) {
 	id := newReportID()
-	return id, s.exclusive(ctx, v.Key, func(tx *sql.Tx) error { return insert(ctx, tx, id, v, now, r, p, raw, name) })
+	return id, s.exclusive(ctx, v.lock(), func(tx *sql.Tx) error { return insert(ctx, tx, id, v, now, r, p, raw, name) })
 }
 
 func insert(ctx context.Context, tx *sql.Tx, id string, v Vehicle, now time.Time, r battery.Report, p battery.Profile,
