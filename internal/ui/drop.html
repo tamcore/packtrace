@@ -25,9 +25,10 @@
 <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
 {{else}}
 <p>{{if .Drop.Count}}The recording has no valid VIN.{{else}}A CSV export contains no VIN.{{end}} Enter the VIN of the vehicle that made it.</p>
-<label for="vin">Vehicle identification number</label>
+{{template "vin" "vin"}}
 <input id="vin" name="vin" required autocomplete="off" autocapitalize="characters" spellcheck="false"
- maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" placeholder="Enter 17 characters">
+ maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" placeholder="Enter 17 characters" aria-describedby="vin-paste">
+<p class="hint" id="vin-paste" role="status"></p>
 <label for="password">Vehicle password <em>only if set</em></label>
 <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128">
 <div class="option"><input type="checkbox" id="confirm" name="confirm" value="yes" required>
@@ -38,3 +39,5 @@
 </form>
 </section>
 {{end}}
+{{define "vin"}}<div class="vin"><label for="{{.}}">Vehicle identification number</label>
+<button type="button" class="secondary paste" aria-controls="{{.}}" data-paste hidden>Paste VIN</button></div>{{end}}

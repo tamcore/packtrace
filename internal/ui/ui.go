@@ -38,6 +38,9 @@ var password string
 //go:embed password.js
 var passwordScript string
 
+//go:embed paste.js
+var pasteScript string
+
 //go:embed drop.js
 var dropScript string
 
@@ -186,6 +189,10 @@ func DropScript(w http.ResponseWriter, _ *http.Request) {
 
 func PasswordScript(w http.ResponseWriter, _ *http.Request) {
 	serve(w, "text/javascript; charset=utf-8", passwordScript)
+}
+
+func PasteScript(w http.ResponseWriter, _ *http.Request) {
+	serve(w, "text/javascript; charset=utf-8", pasteScript)
 }
 
 func serve(w http.ResponseWriter, contentType, body string) {
