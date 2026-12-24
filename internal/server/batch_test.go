@@ -152,8 +152,8 @@ func TestBatchOnTrend(t *testing.T) {
 	to := listed(t, h, dropped(t, src, c))
 	body := page(t, h, c, to)
 	tags(t, body, 3, 0)
-	split := regexp.MustCompile(`(?s)<section class="card batch".*?href="#saved".*?<div class="split">.*?` +
-		`<section class="history">\s*<h2 id="saved">.*?<a href="/trend">.*?(<a class="row".*?</a>\s*){3}.*?</section>`)
+	split := regexp.MustCompile(`(?s)<section class="card batch".*?href="#saved".*?href="/trend".*?` +
+		`<div class="split">\s*<section class="history">\s*<h2 id="saved">.*?(<a class="row".*?</a>\s*){3}.*?</section>`)
 	if !split.MatchString(body) || strings.Count(body, `href="/trend"`) != 1 {
 		t.Error("the result, the link to the trend and the reports must follow each other")
 	}

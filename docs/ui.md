@@ -53,6 +53,14 @@ If recalculation is not possible, the saved report gives the reason. The line be
 
 No edit changes the saved analysis.
 
+## Page order
+
+The start page starts with the form **Open a vehicle**. The VIN field and the button are visible without scrolling, also on a phone with 320 × 568 CSS px. **Drop a recording** stands beside it on a wide screen and below it on a narrow one. A link above the forms leads to it.
+
+**Vehicle history** starts with the result of an import and an upload that waits for a decision. Links to the saved reports, Battery over time, the independent tests, the new report and the settings follow. The page shows the saved reports and tests first, then the forms. On a wide screen the forms are in the right column. A history without reports and tests shows how to record first, then the form for the first import.
+
+The source, the keyboard focus and the columns have the same order at every width. The links are plain anchors, so they work without script and contain no vehicle data.
+
 ## Vehicle history
 
 Each row under **Saved reports** is one link to a report. It shows:
