@@ -38,6 +38,7 @@ func renameCar(name string) request {
 func accountWrites() map[string]request {
 	out := maps.Clone(removalWrites)
 	out[carName] = renameCar(familyCar)
+	out["POST "+choosePath] = placed
 	for name, prepare := range webWrites {
 		if !notForAccounts.MatchString(name) {
 			out[name] = prepare
@@ -54,6 +55,14 @@ func accountAnswers() map[string]vehicleAnswer {
 	}}, "GET /{$}#mine": {"Reports and battery tests", func(_ *testing.T, _ http.Handler, _ *store.Store, c *http.Cookie,
 		_, _ string) *http.Request {
 		return visit("/?page=1", c)
+	}}, "POST " + choosePath: {"Vehicle 1 · VIN ending 0001", func(t *testing.T, h http.Handler, _ *store.Store,
+		c *http.Cookie, _, _ string) *http.Request {
+		id, _ := unplaced(t, h, c, fixture(t, startFile))
+		return choose(c, id, "", "")
+	}}, "GET /import#vehicle": {"Vehicle 1 · VIN ending 0001", func(t *testing.T, h http.Handler, _ *store.Store,
+		c *http.Cookie, _, _ string) *http.Request {
+		unplaced(t, h, c, fixture(t, startFile))
+		return visit(reviewPath, c)
 	}}}
 	maps.Copy(out, removalAnswers)
 	for name, a := range vehicleAnswers {

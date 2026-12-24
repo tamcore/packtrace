@@ -30,6 +30,9 @@ var tests string
 //go:embed batch.html
 var batch string
 
+//go:embed choose.html
+var chooser string
+
 //go:embed drop.html
 var drop string
 
@@ -167,6 +170,12 @@ func (r Removal) Left() string {
 	return strings.Join(out, " and ")
 }
 
+// Choose asks an account for the vehicle of an upload without a VIN.
+type Choose struct {
+	ID      string
+	Minutes int
+}
+
 type View struct {
 	// Base starts the addresses of a vehicle of an account, whose Label and Name the page shows. All are empty in a
 	// vehicle session.
@@ -189,6 +198,7 @@ type View struct {
 	Next   Choice
 	Review *Review
 	Drop   *Drop
+	Choose *Choose
 	Trend  *TrendPage
 	// Waits marks an upload that still needs a decision.
 	Waits    bool
@@ -249,7 +259,7 @@ func New() *template.Template {
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password +
-		account + admin + listing + filed + move + removal))
+		account + admin + listing + filed + move + removal + chooser))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

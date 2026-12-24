@@ -91,16 +91,14 @@ func TestRefusedUploadOfAnAccountSavesNothing(t *testing.T) {
 	swapped.Header.Set("Cookie", b.cookie.String())
 	incomplete.Header.Set("Content-Type", "text/plain")
 	before := contents(t, dir)
-	const unsaved, start, car, without = "Nothing was saved", "<h1>My reports</h1>", "Vehicle 1", "no valid VIN"
+	const unsaved, start, car = "Nothing was saved", "<h1>My reports</h1>", "Vehicle 1"
 	for name, c := range map[string]struct {
 		req    *http.Request
 		status int
 		shows  []string
 	}{
-		"no VIN":            {dropped(t, nativeFor(t, "").BRC(), a.cookie), 422, []string{start, without, unsaved}},
-		"snapshot":          {dropped(t, fixture(t, startFile), a.cookie), 422, []string{start, without, unsaved}},
-		"CSV in a ZIP":      {dropped(t, csvZIP(t), a.cookie), 422, []string{start, without, unsaved}},
-		"unknown file":      {dropped(t, zipped("x"), a.cookie), 422, []string{start}},
+		"unknown file":      {dropped(t, "x", a.cookie), 422, []string{start}},
+		"unknown content":   {dropped(t, zipped("x"), a.cookie), 422, []string{start}},
 		"two vehicles":      {dropped(t, mixed(t), a.cookie), 422, []string{start, "different vehicles", unsaved}},
 		"two in a vehicle":  {into(upload(t, a.cookie, mixed(t)), v), 422, []string{car, unsaved}},
 		"no result":         {dropped(t, atRest(t, 9), a.cookie), 422, []string{start}},
@@ -243,7 +241,7 @@ func TestLogOfADropNamesNoCar(t *testing.T) {
 	h, db, _ := openApp(t)
 	a := newcomer(t, db, loginA)
 	c := newClient(t, h)
-	for status, src := range map[int]string{303: native(t).BRC(), 422: nativeFor(t, "").BRC()} {
+	for status, src := range map[int]string{303: native(t).BRC(), 422: atRest(t, 9)} {
 		_, lines := c.send(dropped(t, src, a.cookie), status)
 		if len(lines) != 1 || lines[0]["account"] != a.ID || lines[0]["vin"] != nil {
 			t.Error(lines)

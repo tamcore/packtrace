@@ -14,17 +14,22 @@ const (
 		"signed in, then select the file again."
 	otherCar = "This recording belongs to another vehicle than this one. Nothing was saved. Upload it on My reports, " +
 		"where its VIN selects the vehicle."
-	noVIN = "This file contains no valid VIN. Nothing was saved. Open its vehicle and upload the file there."
 )
 
-// deliver imports recordings into the vehicle of the account that their VIN names. It adds this vehicle only if a
-// report is possible.
+// deliver imports recordings into the vehicle of the account that their VIN names. Without a VIN, it asks for the
+// vehicle.
 func (a appServer) deliver(w http.ResponseWriter, r *http.Request, who store.Account, p pending, id identity) {
 	if !id.known {
-		a.intro(w, r, noVIN, http.StatusUnprocessableEntity)
+		a.hold(w, r, store.Vehicle{Owner: who.ID}, p)
 		return
 	}
-	v, err := a.db.VehicleByVIN(r.Context(), who.ID, id.owner)
+	a.place(w, r, who, id.owner, p)
+}
+
+// place imports an upload into the vehicle of the account for the VIN of car. It adds this vehicle only if a report is
+// possible.
+func (a appServer) place(w http.ResponseWriter, r *http.Request, who store.Account, car store.Vehicle, p pending) {
+	v, err := a.db.VehicleByVIN(r.Context(), who.ID, car)
 	if errors.Is(err, sql.ErrNoRows) {
 		v, err = store.Vehicle{Owner: who.ID}, nil // it has no remembered profile
 	}
@@ -40,7 +45,7 @@ func (a appServer) deliver(w http.ResponseWriter, r *http.Request, who store.Acc
 		a.intro(w, r, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	v, err = a.db.AddVehicle(r.Context(), session(r), who.ID, id.owner, time.Now())
+	v, err = a.db.AddVehicle(r.Context(), session(r), who.ID, car, time.Now())
 	if writeFailed(w, r, storeAddVehicle, err, notSaved) {
 		return
 	}

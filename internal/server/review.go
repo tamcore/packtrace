@@ -20,6 +20,9 @@ const (
 	unknown  = "unknown" // the review form adds a colon and one mapping
 )
 
+// cancelAction is the button that removes an upload that waits.
+const cancelAction = "cancel"
+
 // reviewPath has no vehicle in it, because a session has at most one upload that waits.
 const reviewPath = "/import"
 
@@ -71,7 +74,8 @@ func (a appServer) pick(m battery.Match, want string) (battery.Profile, error) {
 	return a.profiles.Apply(m.Fits[i].Ref, battery.ByHand)
 }
 
-// hold keeps the upload in memory and sends the user to the review page.
+// hold keeps the upload in memory and sends the user to the review page. Without a key of the vehicle, this page asks
+// for the vehicle first.
 func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending) {
 	p.id, p.vehicle = rand.Text(), v.Key
 	for i := range p.parts {
@@ -81,6 +85,10 @@ func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	end, err := a.sessionEnd(r)
 	if err == nil && !a.waiting.hold(key, p, end) {
 		note(r.Context(), overloadHeld, "")
+		if v.Key == "" {
+			a.intro(w, r, tooManyWait, http.StatusServiceUnavailable)
+			return
+		}
 		a.history(w, r, v, tooManyWait, http.StatusServiceUnavailable)
 		return
 	}
@@ -160,7 +168,7 @@ func (a appServer) decide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.PostForm.Get("action") {
-	case "cancel":
+	case cancelAction:
 		a.waiting.take(binding(r), p.id)
 		http.Redirect(w, r, home(v), http.StatusSeeOther)
 	case "save":

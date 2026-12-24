@@ -54,7 +54,7 @@ func TestRefusedDropKeepsTheAccountSession(t *testing.T) {
 		status int
 	}{
 		"mixed":                   {dropped(t, zipped(good, tripAt(t, siblingVIN, 1).BRC()), person), 422},
-		"no recording":            {dropped(t, fixture(t, startFile), person), 422},
+		"no recording":            {dropped(t, "x", person), 422},
 		"password of the VIN":     {asked(secret(password)), 410},
 		"question without answer": {httptest.NewRequest("GET", "/drop", nil), 410},
 	} {
