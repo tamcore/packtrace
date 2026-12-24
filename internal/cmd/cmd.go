@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -105,25 +106,33 @@ func runServer(args []string) int {
 		log.Error(err.Error())
 		return 1
 	}
-	srv := &http.Server{Addr: *addr, Handler: server.AccessLog(log, server.NewFor(access, db, *secure)),
+	srv := &http.Server{Handler: server.AccessLog(log, server.NewFor(access, db, *secure)),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second,
 		WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Error("cannot listen", "error", err)
+		return 1
+	}
 	log.Info("listening", "address", *addr, "version", version.Version, "storage", db.Name(), "access", access)
-	if err = serve(ctx, srv); err != nil {
+	if err = serve(ctx, srv, ln); err != nil {
 		log.Error("server stopped", "error", err)
 		return 1
 	}
 	return 0
 }
 
-func serve(ctx context.Context, srv *http.Server) error {
+// shutdownWait is for running uploads. It ends before the 30 seconds that Kubernetes waits by default.
+const shutdownWait = 25 * time.Second
+
+func serve(ctx context.Context, srv *http.Server, ln net.Listener) error {
 	result := make(chan error, 1)
-	go func() { result <- srv.ListenAndServe() }()
+	go func() { result <- srv.Serve(ln) }()
 	select {
 	case <-ctx.Done():
-		deadline, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		deadline, cancel := context.WithTimeout(context.Background(), shutdownWait)
 		defer cancel()
 		return srv.Shutdown(deadline)
 	case err := <-result:
