@@ -36,7 +36,7 @@ func TestPDF(t *testing.T) {
 	}
 }
 
-var streamPattern = regexp.MustCompile(`(?s)stream\r?\n(.*?)\r?\nendstream`)
+var streamPattern = regexp.MustCompile(`(?s)stream\r?\n(.*?)\nendstream`)
 
 // offsets are byte positions and lengths, which can equal any searched number.
 var offsets = regexp.MustCompile(`(?m)^\d{10} \d{5} [fn] ?$|^startxref\n\d+$|/Length \d+`)

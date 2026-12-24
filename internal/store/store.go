@@ -73,10 +73,12 @@ func (e Entry) Validation() []battery.Line {
 	return append([]battery.Line{e.Profile.Line()}, e.Report.Validation(e.Profile)...)
 }
 
-// Headline and Summary use the stored profile, never the current registry or preference.
+// Headline, Summary and Quality use the stored profile, never the current registry or preference.
 func (e Entry) Headline() []battery.Line { return e.Report.Headline(e.Profile) }
 
 func (e Entry) Summary() []string { return e.Report.Summary(e.Profile) }
+
+func (e Entry) Quality() []battery.Finding { return e.Report.Quality(e.Profile) }
 
 func (e Entry) Date() string { return e.Created.UTC().Format("02 Jan 2006 15:04 UTC") }
 

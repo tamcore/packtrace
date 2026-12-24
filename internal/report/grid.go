@@ -41,16 +41,14 @@ func (p *page) shaded(c shade, x, y, w, h float64) {
 }
 
 type title struct {
-	name, kind string
-	count      int
-	bounds     string
+	name   string
+	count  int
+	bounds string
 }
 
 func (p *page) grid(s battery.Spread, t title) {
 	if t.count == 0 {
-		p.y++
-		p.text("", 10, 5.5, "This export has no usable "+t.kind+" channels.")
-		return
+		return // the quality summary says it
 	}
 	tail := 0.0
 	for _, n := range s.Notes() {

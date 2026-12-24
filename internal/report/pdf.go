@@ -58,6 +58,15 @@ func (p *page) summary(e store.Entry) {
 	}
 }
 
+// findings prints the quality summary in the same wording as the HTML report.
+func (p *page) findings(fs []battery.Finding) {
+	p.heading("Quality summary", statLead)
+	for _, f := range fs {
+		p.text("", 9, statLead, f.Label+": "+f.Text)
+	}
+	p.text("", 8, noteLead, battery.QualityNote)
+}
+
 func (p *page) conditions(c battery.Conditions) {
 	lines := make([]string, 0, len(c.Rows)+len(c.Notes))
 	for _, r := range c.Rows {
@@ -92,14 +101,14 @@ func (p *page) quality(e store.Entry) {
 }
 
 // limits prints the validation statements in the same wording as the HTML report.
-// The section stays on one page if it fits on one.
+// The section stays on one page if it fits on one and leaves at most a third of the page before it empty.
 func (p *page) limits(ls []battery.Line) {
 	const labelLead, lead, gap, few = 6.0, 5.0, 3.0, 20.0
 	total := 0.0
 	for _, l := range ls {
 		total += gap + labelLead + lead*float64(len(p.lines("", 9, width, l.Text)))
 	}
-	if total > p.bottom-top-few {
+	if page := p.bottom - top; total > page-few || p.bottom-p.y > page/3 {
 		total = few
 	}
 	p.heading("Validation and limits", total)
@@ -121,11 +130,12 @@ func PDF(e store.Entry, sanitized bool) ([]byte, error) {
 	}
 	p.header(e)
 	p.summary(e)
+	p.findings(e.Quality())
 	p.conditions(e.Conditions(sanitized))
 	c, t := e.End.Cells, e.End.Temps
-	p.grid(e.End.CellSpread(), title{"Cell groups", "cell-group", c.Count,
+	p.grid(e.End.CellSpread(), title{"Cell groups", c.Count,
 		fmt.Sprintf("%.3f to %.3f V    /    %.0f mV spread", c.Min, c.Max, 1000*c.Span())})
-	p.grid(e.End.TempSpread(), title{"Temperature sensors", "temperature", t.Count,
+	p.grid(e.End.TempSpread(), title{"Temperature sensors", t.Count,
 		fmt.Sprintf("%.2f to %.2f °C    /    %.2f K spread", t.Min, t.Max, t.Span())})
 	p.quality(e)
 	p.limits(e.Validation())
