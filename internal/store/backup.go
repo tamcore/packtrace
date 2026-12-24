@@ -180,17 +180,25 @@ FROM sqlite_master ORDER BY type,name`)
 	return out, rows.Err()
 }
 
-// readableResults counts the reports and decodes every stored result and profile, whichever version saved it.
+// errReportID refuses a report that no address and no command could name. PostgreSQL could not store its ID.
+var errReportID = errors.New("the database has a report with an unreadable ID")
+
+// readableResults counts the reports, checks every ID and decodes every stored result and profile, whichever version
+// saved it.
 func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
-	rows, err := db.QueryContext(ctx, "SELECT result,profile FROM reports")
+	rows, err := db.QueryContext(ctx, "SELECT id,result,profile FROM reports")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
+		var id string
 		var data, profile []byte
-		if err = rows.Scan(&data, &profile); err != nil {
+		if err = rows.Scan(&id, &data, &profile); err != nil {
 			return err
+		}
+		if checkReportID(id) != nil {
+			return errReportID
 		}
 		if _, err = decodeProfile(profile); err != nil {
 			return errors.New("a stored profile is malformed")

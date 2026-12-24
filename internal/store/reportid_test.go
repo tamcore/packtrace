@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -161,5 +162,85 @@ func TestReportIDsSurviveARestore(t *testing.T) {
 		if !hasInputs(t, target, a, id) {
 			t.Error("the ID changed")
 		}
+	}
+}
+
+// unreadable changes only the ID of a report, with its inputs and after their removal.
+var unreadable = map[string]string{
+	"malformed":                 "UPDATE reports SET id='canary'",
+	"upper case":                "UPDATE reports SET id=upper(id)",
+	"malformed without inputs":  "UPDATE reports SET id='canary',first_export=X'',inputs_expired=1",
+	"upper case without inputs": "UPDATE reports SET id=upper(id),first_export=X'',inputs_expired=1",
+}
+
+func TestRestoreNeedsReadableReportIDs(t *testing.T) {
+	sqliteOnly(t)
+	for name, statement := range unreadable {
+		t.Run(name, func(t *testing.T) {
+			file := editedBackup(t, statement)
+			before, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			target, intact := live(t)
+			rows := state(t, target.db.pool)
+			_, err = target.Restore(t.Context(), file)
+			if !errors.Is(err, errReportID) {
+				t.Error("restored a report that nobody can open", err)
+			}
+			wantNoCanary(t, err)
+			wantState(t, target.db.pool, rows)
+			intact()
+			if _, err = Verify(t.Context(), file, t.TempDir()); !errors.Is(err, errReportID) {
+				t.Error("the dry run accepted it", err)
+			}
+			if after, err := os.ReadFile(file); err != nil || !slices.Equal(after, before) {
+				t.Error("the backup changed", err)
+			}
+		})
+	}
+}
+
+func TestBackupNeedsReadableReportIDs(t *testing.T) {
+	sqliteOnly(t)
+	a, _ := vehicles(t)
+	for name, statement := range unreadable {
+		db, file := openDB(t, t.TempDir()), filepath.Join(t.TempDir(), "backup.db")
+		seed(t, db, a, time.Now())
+		put(t, db.db.pool, statement)
+		if _, err := db.Backup(t.Context(), file); !errors.Is(err, errReportID) {
+			t.Errorf("%s: made a backup that cannot be restored: %v", name, err)
+		}
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Errorf("%s: kept the refused backup: %v", name, err)
+		}
+	}
+}
+
+func TestCopyNeedsReadableReportIDs(t *testing.T) {
+	a, _ := vehicles(t)
+	for name, statement := range unreadable {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			dsn := postgresOnly(t, dir)
+			seed(t, openLite(t, dir), a, time.Now())
+			edit(t, filepath.Join(dir, databaseFile), statement)
+			before := fileSum(t, dir)
+			for _, apply := range []bool{false, true} {
+				_, err := CopyToPostgres(t.Context(), dir, dsn, apply)
+				if !errors.Is(err, errReportID) {
+					t.Error("copied it", err)
+				}
+				wantNoCanary(t, err)
+			}
+			target, err := connectPostgres(t.Context(), dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = target.Close() }()
+			if left := state(t, target); len(left) != 0 || fileSum(t, dir) != before {
+				t.Error("the refused copy changed something", left)
+			}
+		})
 	}
 }
