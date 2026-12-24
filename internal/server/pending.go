@@ -30,6 +30,7 @@ type pending struct {
 	owner             store.Vehicle // the vehicle that a recording names, before anybody opened it
 	nameless          bool          // a recording without a valid VIN
 	confirmed         bool          // the user named the vehicle of a nameless recording
+	landed            bool          // from the start page, which shows no open vehicle
 }
 
 func (p pending) size() int {

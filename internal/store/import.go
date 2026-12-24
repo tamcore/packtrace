@@ -15,6 +15,8 @@ type Upload struct {
 	Profile battery.Profile
 	Raw     []string
 	Name    string
+	// Once also finds an equal CSV in the history, not only an equal native recording.
+	Once bool
 }
 
 // Saved is the report of an upload. Known means that the history already had it.
@@ -25,7 +27,7 @@ type Saved struct {
 
 // Import saves all uploads or none, and only while token is a live session of v, checked in the same transaction. A
 // password change ends all sessions, so an upload authorized before it is refused with ErrDenied. An equal import of
-// a native recording returns the report that already exists.
+// a native recording, or of any recording with Once, returns the report that already exists.
 func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Time, uploads []Upload) ([]Saved, error) {
 	out := make([]Saved, len(uploads))
 	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
@@ -45,7 +47,7 @@ func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Ti
 }
 
 func saveOnce(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, u Upload) (Saved, error) {
-	if u.Report.Native != nil {
+	if u.Report.Native != nil || u.Once {
 		if id, err := imported(ctx, tx, v, u.Profile, u.Raw, u.Name); !errors.Is(err, sql.ErrNoRows) {
 			return Saved{id, true}, err
 		}
@@ -54,7 +56,7 @@ func saveOnce(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, u Uploa
 	return Saved{ID: id}, insert(ctx, tx, id, v, now, u.Report, u.Profile, u.Raw, u.Name)
 }
 
-// imported finds the report of v that holds the same native recording with the same profile, or returns
+// imported finds the report of v that holds the same recording with the same profile, or returns
 // sql.ErrNoRows. It compares with the stored original, so there is no second value to keep or to delete. Without a
 // name every report of the recording counts, first an unnamed one.
 func imported(ctx context.Context, tx *sql.Tx, v Vehicle, p battery.Profile, raw []string, name string) (string,

@@ -52,8 +52,8 @@ type Choice struct {
 type Review struct {
 	ID      string
 	Minutes int
-	// Nameless marks a recording without a valid VIN.
-	Nameless bool
+	// Nameless marks a recording without a valid VIN. Export says that it is a CSV, which never has one.
+	Nameless, Export bool
 	// Match is empty if the profile is no question.
 	battery.Match
 	// Chosen is the last answer, which was not sufficient.
@@ -116,7 +116,7 @@ type Comparison struct{ ID, Label, Text string }
 type Drop struct {
 	ID, Suffix string
 	Minutes    int
-	Count      int // recordings
+	Count      int // native recordings, none for a CSV
 }
 
 type View struct {

@@ -25,14 +25,16 @@ var (
 	errBroken = archiveError("it is damaged or incomplete")
 	errTwice  = archiveError("two entries have the same path")
 	errLarge  = archiveError(fmt.Sprintf("its content has more than %d MiB after unpacking", maxUnpacked>>20))
+
+	errUnnamed = errors.New("a CSV recording does not say which vehicle it comes from. Import it on its own")
 )
 
 func archiveError(reason string) error {
-	return fmt.Errorf("this ZIP archive cannot be imported: %s. Nothing was saved. Upload the .brc files one at a "+
-		"time, or make a new archive that contains only .brc files", reason)
+	return fmt.Errorf("this ZIP archive cannot be imported: %s. Nothing was saved. Upload the recordings one "+
+		"at a time, or make a new archive that contains only .brc files of one vehicle or only one CSV file", reason)
 }
 
-// Recording is one native recording of an archive. Place counts from 1. A recording with an error has no data.
+// Recording is a native recording or a CSV export in an archive. Place counts from 1. A damaged recording has no data.
 type Recording struct {
 	Place int
 	Data  string
@@ -62,8 +64,8 @@ func (x Extras) Notes() []string {
 	}
 	const imported = " in the archive more than once. Packtrace uses equal recordings only once."
 	add(x.Repeats, "recording is"+imported, "recordings are"+imported)
-	const export = "for example a CSV or TXT export. Packtrace does not import it from an archive. " +
-		"Open the vehicle and upload an export there."
+	const export = "for example a TXT snapshot. Packtrace does not import it from an archive. " +
+		"Open the vehicle and upload a snapshot there."
 	add(x.Texts, "text file, "+export, "text files, "+export)
 	const other = " of an unsupported kind. Packtrace does not import or keep "
 	add(x.Others, "other file"+other+"it.", "other files"+other+"them.")
@@ -77,8 +79,8 @@ func IsArchive(src string) bool {
 	return strings.HasPrefix(src, localHeader) || strings.HasPrefix(src, directoryEnd)
 }
 
-// Unpack reads all entries in memory and returns the native recordings. It rejects the whole archive if any entry is
-// unsafe, damaged or ambiguous. No error contains a name or content.
+// Unpack reads all entries in memory and returns the recordings. It rejects the whole archive if any entry is unsafe,
+// damaged or ambiguous. No error contains a name or content.
 func Unpack(src string) (Archive, error) {
 	var a Archive
 	// Counted here, because the zip package reads every entry of the directory before it returns.
@@ -107,11 +109,44 @@ func Unpack(src string) (Archive, error) {
 		}
 		left -= uint64(len(data))
 	}
-	if a.Total == 0 {
-		reason := "it contains no native Car Scanner recording (.brc). " + strings.Join(a.Notes(), " ")
-		return a, archiveError(strings.TrimRight(reason, ". "))
+	return a, a.settle()
+}
+
+// settle refuses an archive without a recording. A CSV proves no vehicle, so it can only be the only recording.
+func (a *Archive) settle() error {
+	exports := 0
+	for _, r := range a.Recordings {
+		if isExport(r.Data) {
+			exports++
+		}
 	}
-	return a, nil
+	switch {
+	case a.Total == 0:
+		reason := "it contains no Car Scanner recording (.brc or .csv). " + strings.Join(a.Notes(), " ")
+		return archiveError(strings.TrimRight(reason, ". "))
+	case exports < 2 && exports == len(a.Recordings):
+		return nil
+	case exports == len(a.Recordings):
+		return archiveError(fmt.Sprintf("it contains %d different CSV recordings, and a CSV does not say which vehicle "+
+			"it comes from", exports))
+	}
+	for i := range a.Recordings {
+		if isExport(a.Recordings[i].Data) {
+			a.Recordings[i].Err = errUnnamed
+		}
+	}
+	return nil
+}
+
+// isExport recognizes both CSV layouts by the header, like an upload without an archive.
+func isExport(data string) bool {
+	text, err := prepare(data)
+	header, _, _ := strings.Cut(text, "\n")
+	if err != nil || isBRC(text) || !isRecording(header) {
+		return false
+	}
+	_, _, _, err = table(text, header)
+	return err == nil
 }
 
 // unpack reads at most one byte more than allowed. All packed bytes must belong to the data, also in a folder.
@@ -141,16 +176,13 @@ func (a *Archive) add(name, data string) error {
 	base := strings.ToLower(path.Base(name))
 	switch {
 	case isBRC(data):
-		a.Total++
-		if slices.ContainsFunc(a.Recordings, func(r Recording) bool { return r.Data == data }) {
-			a.Repeats++
-			return nil
-		}
-		a.Recordings = append(a.Recordings, Recording{Place: a.Total, Data: data})
+		a.keep(data)
 	case packed(data):
 		return archiveError("it contains another archive")
 	case packaging(name, base):
 		a.System++
+	case isExport(data):
+		a.keep(data)
 	case strings.HasSuffix(base, ".brc") || strings.Contains(data, brcMagic[1:]):
 		a.Total++
 		a.Recordings = append(a.Recordings, Recording{Place: a.Total,
@@ -161,6 +193,15 @@ func (a *Archive) add(name, data string) error {
 		a.Others++
 	}
 	return nil
+}
+
+func (a *Archive) keep(data string) {
+	a.Total++
+	if slices.ContainsFunc(a.Recordings, func(r Recording) bool { return r.Data == data }) {
+		a.Repeats++
+		return
+	}
+	a.Recordings = append(a.Recordings, Recording{Place: a.Total, Data: data})
 }
 
 func packed(data string) bool {

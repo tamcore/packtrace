@@ -2,10 +2,10 @@
 <form class="card drop" id="drop" action="/drop" method="post" enctype="multipart/form-data" data-once data-limit="16777216">
 <h2>Drop a recording</h2>
 <p><span data-drop hidden><b>A file that you drop on this page uploads immediately.</b> Packtrace saves the report without another step, unless it needs a password, a VIN or a decision. </span>A file that you select waits for <b>Save and open report</b>.</p>
-<p>For a CSV recording or one or two TXT snapshots, <a href="#vin">open the vehicle</a> and use <b>New report</b>.</p>
-<label for="recording">One .brc recording, or one .zip with .brc recordings of one vehicle <em>up to 16 MiB</em></label>
+<p>For a .csv file without a ZIP archive or one or two TXT snapshots, <a href="#vin">open the vehicle</a> and use <b>New report</b>.</p>
+<label for="recording">One .brc recording, or one .zip with .brc recordings of one vehicle or with one CSV recording <em>up to 16 MiB</em></label>
 <input id="recording" type="file" name="start" accept=".brc,.zip,application/octet-stream,application/zip" required aria-describedby="drop-hint">
-<p class="hint" id="drop-hint">The VIN in the file finds the history of the vehicle. While the vehicle is open, the access log of this server records the full VIN. Packtrace keeps the original file of each recording until the operator removes it. This file also contains the address of the adapter, fault codes and possibly the location. A CSV export contains less.</p>
+<p class="hint" id="drop-hint">The VIN in a .brc file finds the history of the vehicle. A CSV has no VIN, so Packtrace asks for the vehicle. While the vehicle is open, the access log of this server records the full VIN. Packtrace keeps the original file of each recording until the operator removes it. A .brc file also contains the address of the adapter, fault codes and possibly the location. A CSV export contains less.</p>
 <button>Save and open report <span>→</span></button>
 <p class="hint" data-status role="status"></p>
 <progress aria-label="Upload" hidden></progress>
@@ -24,7 +24,7 @@
 <label for="password">Vehicle password</label>
 <input id="password" name="password" type="password" required autocomplete="current-password" maxlength="128">
 {{else}}
-<p>The recording has no valid VIN. Enter the VIN of the vehicle that made it.</p>
+<p>{{if .Drop.Count}}The recording has no valid VIN.{{else}}A CSV export contains no VIN.{{end}} Enter the VIN of the vehicle that made it.</p>
 <label for="vin">Vehicle identification number</label>
 <input id="vin" name="vin" required autocomplete="off" autocapitalize="characters" spellcheck="false"
  maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" placeholder="Enter 17 characters">

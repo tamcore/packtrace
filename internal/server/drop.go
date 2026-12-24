@@ -16,8 +16,8 @@ import (
 const dropCookie = "packtrace_drop"
 
 const (
-	noRecording = "This is not a native Car Scanner recording (.brc) or a ZIP archive of them. Enter the VIN to open " +
-		"the vehicle and import a TXT or CSV export there."
+	noRecording = "This is not a native Car Scanner recording (.brc) or a ZIP archive with a recording. Enter the " +
+		"VIN to open the vehicle and import a TXT or CSV export there."
 	otherVehicle = "This upload belongs to another vehicle than the one that is open. Nothing was saved. Close " +
 		"the vehicle first, then drop the file on the start page."
 	otherOpen    = "Another vehicle is open in this browser. Close it first, then drop the file again."
@@ -52,6 +52,7 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if open, ok := a.vehicle(r); ok {
+		p.landed = true
 		a.join(w, r, open, p, "")
 		return
 	}
@@ -83,7 +84,7 @@ func (a appServer) join(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 		a.history(w, r, v, otherVehicle, http.StatusConflict)
 		return
 	}
-	if p.nameless = id.native && !id.known && !p.confirmed; p.nameless {
+	if p.nameless = (id.native || p.landed) && !id.known && !p.confirmed; p.nameless {
 		want = askFirst
 	}
 	if p, err = a.evaluate(r, v, p, want); err != nil {
@@ -198,7 +199,7 @@ func (a appServer) ask(w http.ResponseWriter, r *http.Request) {
 
 func (a appServer) askOwner(w http.ResponseWriter, p pending, msg string, status int) {
 	ui.Render(w, a.page, ui.View{Error: msg,
-		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Count: len(p.parts), Minutes: int(reviewTime.Minutes())}}, status)
+		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Count: p.natives(), Minutes: int(reviewTime.Minutes())}}, status)
 }
 
 // reply answers the question of a parked upload and continues the import.

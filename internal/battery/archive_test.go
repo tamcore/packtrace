@@ -44,6 +44,7 @@ func unpacked(name, data string) brctest.File {
 
 func TestUnpackFindsRecordingsByContent(t *testing.T) {
 	a, b, c := smallBRC(0), smallBRC(1), smallBRC(2)
+	export := brctest.FromLong(sample(t, constantFile), midnight).Long()
 	src := brctest.ZIP(
 		unpacked("trips/", ""),
 		brctest.Named("trips/one.brc", a),
@@ -51,7 +52,8 @@ func TestUnpackFindsRecordingsByContent(t *testing.T) {
 		brctest.Named("trips/copy.brc", a),
 		brctest.Named("trips/broken.brc", "canary"),
 		brctest.Named("trips/shifted.txt", "\n"+a),
-		brctest.Named("trips/export.csv", brctest.FromLong(sample(t, constantFile), midnight).Long()),
+		brctest.Named("trips/export.csv", export),
+		brctest.Named("trips/notes.csv", "a;b\n1;2\n"),
 		brctest.Named("photo.jpg", "\xff\xd8\x00"),
 		brctest.Named("__MACOSX/trips/._one.brc", "\x00\x05\x16\x07"),
 		brctest.Named("trips/.DS_Store", "\x00\x00\x00\x01Bud1"),
@@ -64,15 +66,16 @@ func TestUnpackFindsRecordingsByContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Total != 6 || got.Extras != (Extras{Repeats: 1, Texts: 1, Others: 1, System: 2}) {
+	if got.Total != 7 || got.Extras != (Extras{Repeats: 1, Texts: 1, Others: 1, System: 2}) {
 		t.Fatalf("%d %+v", got.Total, got.Extras)
 	}
-	want := []Recording{{Place: 1, Data: a}, {Place: 2, Data: b}, {Place: 4}, {Place: 5}, {Place: 6, Data: c}}
+	want := []Recording{{Place: 1, Data: a}, {Place: 2, Data: b}, {Place: 4}, {Place: 5}, {Place: 6, Data: export},
+		{Place: 7, Data: c}}
 	if len(got.Recordings) != len(want) {
 		t.Fatal(len(got.Recordings))
 	}
 	for i, r := range got.Recordings {
-		if r.Place != want[i].Place || r.Data != want[i].Data || (r.Err != nil) != (r.Data == "") {
+		if r.Place != want[i].Place || r.Data != want[i].Data || (r.Err == nil) != isBRC(r.Data) {
 			t.Errorf("%d: %d %v", i, r.Place, r.Err)
 		}
 	}
@@ -84,6 +87,20 @@ func TestUnpackFindsRecordingsByContent(t *testing.T) {
 	}
 	if len(Extras{}.Notes()) != 0 {
 		t.Error("notes about nothing")
+	}
+}
+
+func TestUnpackFindsOneExport(t *testing.T) {
+	rec := brctest.FromLong(sample(t, constantFile), midnight).WithLocation()
+	for name, export := range map[string]string{"rows": rec.Long(), "wide": rec.Wide(";"), "commas": rec.Wide(","),
+		"mark": "\ufeff" + rec.Long()} {
+		got, err := Unpack(brctest.ZIP(unpacked("canary/", ""), brctest.Named("canary/any name", export),
+			brctest.Named("canary/copy.brc", export), brctest.Named("canary/notes.txt", "canary"),
+			brctest.Named("__MACOSX/canary/._any", export)))
+		if err != nil || got.Total != 2 || got.Extras != (Extras{Repeats: 1, Texts: 1, System: 1}) ||
+			len(got.Recordings) != 1 || got.Recordings[0] != (Recording{Place: 1, Data: export}) {
+			t.Errorf("%s: %v %d %+v", name, err, got.Total, got.Extras)
+		}
 	}
 }
 
@@ -141,16 +158,18 @@ func TestUnpackRejectsContent(t *testing.T) {
 	whole := beside(brctest.Named("b.brc", smallBRC(1)))
 	half := strings.Repeat("x", maxUnpacked/2)
 	refused(t, map[string]rejection{
-		"encrypted":    {beside(secret), "encrypted"},
-		"method":       {odd.Raw(), "compression"},
-		"folder data":  {folder.Raw(), brokenIn},
-		"nested zip":   {beside(brctest.Named("canary.brc", whole)), nestedIn},
-		"nested gzip":  {beside(brctest.Named("canary", "\x1f\x8b\x08")), nestedIn},
-		"nested tar":   {beside(brctest.Named("canary", strings.Repeat("c", 257)+"ustar")), nestedIn},
-		"large entry":  {beside(brctest.Named("canary", half+half+"x")), largeIn},
-		"large total":  {beside(brctest.Named("a", half), brctest.Named("b", half)), largeIn},
-		"empty":        {brctest.ZIP(), "no native Car Scanner recording"},
-		"exports only": {brctest.ZIP(brctest.Named("canary.csv", longHeader)), "1 text file"},
+		"encrypted":   {beside(secret), "encrypted"},
+		"method":      {odd.Raw(), "compression"},
+		"folder data": {folder.Raw(), brokenIn},
+		"nested zip":  {beside(brctest.Named("canary.brc", whole)), nestedIn},
+		"nested gzip": {beside(brctest.Named("canary", "\x1f\x8b\x08")), nestedIn},
+		"nested tar":  {beside(brctest.Named("canary", strings.Repeat("c", 257)+"ustar")), nestedIn},
+		"large entry": {beside(brctest.Named("canary", half+half+"x")), largeIn},
+		"large total": {beside(brctest.Named("a", half), brctest.Named("b", half)), largeIn},
+		"empty":       {brctest.ZIP(), "no Car Scanner recording"},
+		"texts only":  {brctest.ZIP(brctest.Named("canary.csv", "a;b")), "1 text file"},
+		"two exports": {brctest.ZIP(brctest.Named("canary.csv", longHeader), brctest.Named("b.csv", longHeader+"\n")),
+			"2 different CSV recordings"},
 		"cut":          {whole[:len(whole)-1], brokenIn},
 		"half":         {whole[:len(whole)/2], brokenIn},
 		"trailing":     {whole + "x", brokenIn},
@@ -244,6 +263,7 @@ func FuzzUnpack(f *testing.F) {
 	whole := brctest.ZIP(brctest.Named("a.brc", smallBRC(0)), brctest.Named("b/c.txt", "x"))
 	f.Add([]byte(whole))
 	f.Add([]byte(hidden(whole)))
+	f.Add([]byte(brctest.ZIP(brctest.Named("a.csv", longHeader))))
 	f.Add([]byte(brctest.ZIP(unpacked("a.brc", smallBRC(0)))))
 	f.Add([]byte(bomb(f, 1000, 5)))
 	for _, wide := range []bool{true, false} {
@@ -259,7 +279,7 @@ func FuzzUnpack(f *testing.F) {
 		size := 0
 		for _, r := range a.Recordings {
 			size += len(r.Data)
-			if r.Err == nil && !isBRC(r.Data) || r.Place < 1 || r.Place > a.Total {
+			if r.Err == nil && !isBRC(r.Data) && !isExport(r.Data) || r.Place < 1 || r.Place > a.Total {
 				t.Fatal("not a recording", r.Place)
 			}
 		}
