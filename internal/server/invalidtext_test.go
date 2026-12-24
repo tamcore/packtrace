@@ -79,6 +79,7 @@ func forms() map[string]prepared {
 }
 
 func TestInvalidTextInAFormIsNoServerError(t *testing.T) {
+	t.Parallel()
 	for name, prepare := range forms() {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()

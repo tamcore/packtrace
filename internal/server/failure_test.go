@@ -50,6 +50,7 @@ func single(t *testing.T, h http.Handler, req *http.Request, status int) (string
 }
 
 func TestFailedSessionLookupIsNoClosedVehicle(t *testing.T) {
+	t.Parallel()
 	requests := maps.Clone(webWrites)
 	for name, a := range vehicleAnswers {
 		requests["answer "+name] = a.prepare

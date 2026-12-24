@@ -292,6 +292,7 @@ func ready(t *testing.T, prepare func(*testing.T, http.Handler, *store.Store) *h
 
 // A request that writes nothing could not show that the check of the session works.
 func TestLiveSessionWrites(t *testing.T) {
+	t.Parallel()
 	for name, prepare := range webWrites {
 		t.Run(name, func(t *testing.T) {
 			h, _, dir, req := ready(t, prepare)

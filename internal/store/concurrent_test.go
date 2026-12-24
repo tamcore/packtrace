@@ -102,21 +102,27 @@ func TestNoWriteAfterTheEndOfTheSession(t *testing.T) {
 			a, _ := vehicles(t)
 			token := protect(t, one, a, "old")
 			var added atomic.Int64
+			var stop atomic.Bool // set on every way out, so that a failure cannot hang
 			write := func() {
-				for {
+				defer stop.Store(true)
+				for last := false; !last; added.Add(1) {
+					last = stop.Load() // one more write must fail after the end
 					if _, err := two.AddTest(ctx, token, a, time.Now(), workshop("2026-05-01")); err != nil {
 						if !errors.Is(err, ErrDenied) {
 							t.Error(err)
 						}
 						return
 					}
-					added.Add(1)
 				}
 			}
 			var atEnd int64
 			together(write, write, write, func() {
-				for added.Load() < 5 {
+				defer stop.Store(true)
+				for added.Load() < 5 && !stop.Load() {
 					time.Sleep(time.Millisecond)
+				}
+				if added.Load() < 5 {
+					t.Error("the writers stopped before the end of the session")
 				}
 				if err := end(one, token, a); err != nil {
 					t.Error(err)
