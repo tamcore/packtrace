@@ -90,7 +90,7 @@ input[type=radio]{width:22px;height:22px;flex:none;margin:1px 0 0;padding:0;acce
 .drop{padding:20px;margin-top:22px}.option+button{margin-top:18px}.copy .drop p{max-width:none}.drop.over{outline:3px dashed var(--green);outline-offset:4px}.release{position:fixed;z-index:1;inset:auto 16px 16px;padding:16px 20px;border-radius:12px;background:#00675a;color:white;font-weight:650;pointer-events:none}progress{width:100%;accent-color:var(--green)}
 input[type=checkbox]{width:22px;height:22px;flex:none;margin:1px 0 0;padding:0;accent-color:var(--green)}
 .tag{display:inline-block;margin-left:6px;padding:0 8px;border:1px solid var(--green);border-radius:99px;color:var(--green);font-size:12px}
-.next{margin-top:38px}.actions{display:flex;flex-wrap:wrap;gap:24px;margin-top:22px}
+.download{margin:22px 0 12px}.next{margin-top:38px}.actions{display:flex;flex-wrap:wrap;gap:24px;margin-top:22px}
 .capacities{margin:26px 0 14px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:end}.pair label::first-letter{text-transform:uppercase}
 .limits table{margin-top:18px}p>.tag{margin-left:0}
 details+.metrics,.trend{margin-top:22px}.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:12px 34px}

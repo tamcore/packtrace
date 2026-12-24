@@ -10,9 +10,10 @@ import (
 
 const landing = "landing"
 
-// profileText matches the two places that name the profile. Both must say that nobody confirmed it.
+// profileText matches the places that name the profile. Each must say that nobody confirmed it.
 var profileText = regexp.MustCompile(`(?s)<h2>Vehicle profile</h2>.*?nobody confirmed it.*?</section>|` +
-	`skoda-enyaq-77@3 with signal mapping skoda-enyaq-en@3\. Detected from the export\. No user confirmed it\.`)
+	`skoda-enyaq-77@3 with signal mapping skoda-enyaq-en@3\. Detected from the export\. No user confirmed it\.|` +
+	`Škoda Enyaq, detected in the export, not confirmed ·`)
 
 // profileList offers every known variant and preselects none.
 var profileList = regexp.MustCompile(`(?s)<select id="profile" name="profile"[^>]*>\s*<option value="">.*?</select>`)
@@ -37,7 +38,14 @@ func TestVehicleNeutralCopy(t *testing.T) {
 		"original":     check(t, h, visit(path, c), 200).Body.String(),
 		"recalculated": check(t, h, visit(path+"/latest", c), 200).Body.String(),
 	} {
-		if found := len(profileText.FindAllString(page, -1)); (found == 1) != (name != landing) {
+		isReport := name == "original" || name == "recalculated"
+		want := 1
+		if name == landing {
+			want = 0
+		} else if isReport {
+			want = 2
+		}
+		if found := len(profileText.FindAllString(page, -1)); found != want {
 			t.Errorf("%s names the profile %d times", name, found)
 		}
 		page = profileList.ReplaceAllString(profileText.ReplaceAllString(page, ""), "")
@@ -46,7 +54,6 @@ func TestVehicleNeutralCopy(t *testing.T) {
 				t.Errorf("%s assumes a vehicle model", name)
 			}
 		}
-		isReport := name == "original" || name == "recalculated"
 		if strings.Contains(page, "77 kWh") || strings.Contains(page, "No benchmark") != isReport {
 			t.Errorf("%s must show no fixed capacity and the missing benchmark only on reports", name)
 		}

@@ -58,35 +58,44 @@
 <a href="/">← Vehicle history</a>
 {{template "batch" $.Batch}}
 <section class="heading">
-<div><small>{{if $.Latest}}Recalculated{{else}}Original report{{end}} · {{.Engine}}</small>
-<h1>{{.Label}}</h1><p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}} {{with .End.Distance}} · {{.}} km{{end}}</p></div>
+<div><small>{{if $.Latest}}Recalculated preview{{else}}Saved report{{end}}</small>
+<h1>{{.Label}}</h1><p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}} {{with .End.Distance}} · {{.}} km{{end}}</p>
+<p>{{with $.Vehicle}}{{.}} · {{end}}Analyzed with Packtrace {{.Release}}</p></div>
 <div class="buttons">
-{{if $.Latest}}<a href="/reports/{{.ID}}">View original</a>
-{{else if not (or .Expired $.Fixed)}}<a href="/reports/{{.ID}}/latest">Recalculate</a>{{end}}</div>
+{{if $.Latest}}<a href="/reports/{{.ID}}{{with $.Shown}}?was={{.}}{{end}}">← Back to the saved report</a>
+{{else if not (or .Expired $.Fixed)}}<a href="/reports/{{.ID}}/latest{{with $.Shown}}?was={{.}}{{end}}">Recalculate</a>{{end}}</div>
 </section>
+{{if .Expired}}<p class="hint">The operator removed the original inputs of this report. Recalculation is disabled. The saved analysis remains.</p>
+{{else if $.Fixed}}<p class="hint">This version of Packtrace does not contain the profile of this report. Recalculation is disabled. The saved report stays unchanged.</p>
+{{else if $.Latest}}<p class="hint">This version of Packtrace analyzed the original files again. This is only a preview. Opening or downloading it changes nothing: the saved report and <a href="/trend">Battery over time</a> keep the saved analysis.</p>
+{{else}}<p class="hint"><b>Recalculate</b> opens a preview by this version of Packtrace. It does not change the saved analysis.</p>{{end}}
+{{with $.Notice}}<aside><b>Another interval</b><p>{{.}}</p></aside>{{end}}
+<h2 class="download">Download the {{if $.Latest}}recalculated preview{{else}}saved report{{end}}</h2>
 <section class="exports">
 <div><a class="button" href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf{{if and .Intervals (ge .Selected 0)}}?interval={{.Selected}}{{end}}" aria-describedby="private-note">Private PDF ↓</a>
 <p class="hint" id="private-note">For your own records. Contains the report name, the last four VIN characters, the import and capture times and the mileage.</p></div>
 <div><a class="button secondary" href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf?{{if and .Intervals (ge .Selected 0)}}interval={{.Selected}}&amp;{{end}}sanitized=1" aria-describedby="sanitized-note">Sanitized PDF for sharing ↓</a>
 <p class="hint" id="sanitized-note">Omits the report name, the VIN characters, the import and capture times and the mileage. The measurements and the other test conditions remain.</p></div>
 </section>
-{{if .Expired}}<p class="hint">The operator removed the original inputs of this report. Recalculation is disabled. The saved analysis remains.</p>{{end}}
-{{if $.Fixed}}<p class="hint">This version of Packtrace does not contain the profile of this report. Recalculation is disabled. The original report stays unchanged.</p>{{end}}
 <details><summary>Rename report</summary>
 <form method="post" action="/reports/{{.ID}}/name">
 <input type="hidden" name="binding" value="{{$.Binding}}">
+<p class="hint" id="name-hint">Changes the name of the saved report. The history, the preview and private PDFs show it too. The analysis stays unchanged.{{if $.Latest}} After you save, the saved report opens.{{end}}</p>
 <label for="name">Report name <em>up to 80 characters, leave empty to use “{{.Kind}}”</em></label>
-<input id="name" name="name" maxlength="80" autocomplete="off" value="{{.Name}}">
+<input id="name" name="name" maxlength="80" autocomplete="off" value="{{.Name}}" aria-describedby="name-hint">
 <button>Save name <span>→</span></button>
 </form></details>
 <details><summary>Capture date{{with .Corrected}} · {{.}}, entered by the user{{end}}</summary>
 <form method="post" action="/reports/{{.ID}}/captured">
 <input type="hidden" name="binding" value="{{$.Binding}}">
-<p class="hint" id="captured-hint">Enter the day of the readings if the export states none or a wrong one. <a href="/trend">Battery over time</a> then uses it. The analysis, the export and the PDF stay unchanged. Leave it empty to remove your entry.</p>
+<p class="hint" id="captured-hint">Enter the day of the readings if the export states none or a wrong one. <a href="/trend">Battery over time</a> then uses it. It belongs to the saved report. The analysis, the export and the PDF stay unchanged. Leave it empty to remove your entry.{{if $.Latest}} After you save, the saved report opens.{{end}}</p>
 <label for="captured">Capture date</label>
 <input id="captured" name="captured" type="date" min="2000-01-01" value="{{.Corrected}}" aria-describedby="captured-hint">
 <button>Save capture date <span>→</span></button>
 </form></details>
+<details><summary>Technical details</summary>
+<dl>{{with .Commit}}<dt>Commit</dt><dd>{{.}}</dd>{{end}}{{with .Algorithm}}<dt>Interval rules</dt><dd>{{.}}</dd>{{end}}</dl>
+<p class="hint">Validation and limits names the profile and the signal mapping.</p></details>
 <div class="metrics">
 {{range .Headline}}<div><small>{{.Label}}</small><strong>{{.Text}}</strong></div>
 {{end}}</div>
@@ -100,6 +109,7 @@
 {{if or (gt (len .Intervals) 1) (lt .Selected 0)}}
 <section class="card intervals" id="intervals"><h2>Intervals <em>{{len .Intervals}}</em></h2>
 <p>Each accepted interval passes the charge and energy checks on its own. An unresolved interval has contradictory charge channels. Select it to enter dashboard readings. Exclusions and partial ends stay listed, so the rows add up to the counter changes from the first to the last sample. Reset rows show no net energy.{{if eq .Profile.Provenance "unknown"}} The vehicle is unknown, so rows that fail the checks show none either.{{end}}</p>
+<p>{{template "scope" .}}</p>
 <table><thead><tr><th>Elapsed</th><th>Direction</th><th>Net kWh</th><th>Coverage</th><th>Checks</th><th></th></tr></thead><tbody>
 {{range $i, $iv := .Intervals}}<tr{{if eq $i $.Entry.Selected}} class="selected"{{end}}>
 <td>{{.Span}}</td>{{with .Shown $.Entry.Profile}}<td>{{.Label}}</td><td>{{.Text}}</td>{{end}}<td>{{printf "%.0f" .Coverage}}%</td>
@@ -117,6 +127,7 @@
 <dl>{{range .}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}</dl></section>{{end}}
 {{if and .Start .Energy}}<section class="card"><h2>Dashboard readings <em>optional</em></h2>
 <p>Enter the charge the dashboard showed at the start and the end. The vehicle channels stay unchanged and both results are shown.</p>
+<p>{{template "scope" .}}</p>
 <form method="post" action="/reports/{{.ID}}/dashboard">
 <input type="hidden" name="binding" value="{{$.Binding}}"><input type="hidden" name="latest" value="{{$.Latest}}">
 {{if and .Intervals (ge .Selected 0)}}{{with index .Intervals .Selected}}<input type="hidden" name="interval" value="{{$.Entry.Selected}}">
@@ -218,6 +229,7 @@
 {{end}}
 <footer><a href="https://github.com/tamcore/packtrace" referrerpolicy="no-referrer">Packtrace {{version}}</a></footer>
 </main></body></html>
+{{define "scope"}}{{if .Intervals}}Packtrace saves a confirmation or dashboard readings for one interval. The saved report, the recalculated preview and Battery over time use them only for the same interval under the same rules ({{.Algorithm}}).{{else}}Packtrace saves the readings for the saved report, the recalculated preview and Battery over time.{{end}} The saved analysis stays unchanged.{{end}}
 {{define "channels"}}
 {{if .Cells.Count}}
 <section class="card">

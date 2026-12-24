@@ -68,6 +68,17 @@ func (e Entry) Label() string {
 	return e.Kind
 }
 
+// Release and Commit name the build that made the analysis.
+func (e Entry) Release() string {
+	release, _, _ := strings.Cut(e.Engine, "@")
+	return release
+}
+
+func (e Entry) Commit() string {
+	_, commit, _ := strings.Cut(e.Engine, "@")
+	return commit
+}
+
 // Validation adds the stored profile to the limits of the analysis.
 func (e Entry) Validation() []battery.Line {
 	return append([]battery.Line{e.Profile.Line()}, e.Report.Validation(e.Profile)...)

@@ -2,10 +2,12 @@ package server
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
@@ -31,6 +33,68 @@ func (a appServer) choose(r *http.Request, v store.Vehicle, e store.Entry, q str
 	}
 	e.Report, err = e.Select(n)
 	return e, err
+}
+
+const noInterval = "none"
+
+// shown identifies the interval of a report by its bounds. Its index can name another interval in another analysis.
+func shown(e store.Entry) string {
+	switch {
+	case !e.CSV:
+		return ""
+	case len(e.Intervals) == 0 || e.Selected < 0:
+		return noInterval
+	}
+	return bounded(e.Intervals[e.Selected])
+}
+
+func bounded(iv battery.Interval) string {
+	exact := func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
+	return exact(iv.From) + "-" + exact(iv.To)
+}
+
+// follow applies the interval parameter. A link from the other analysis has the bounds of its interval in was
+// instead. If this analysis cannot show that interval, follow keeps its default and returns a notice.
+func (a appServer) follow(r *http.Request, v store.Vehicle, e store.Entry) (store.Entry, string, error) {
+	q, was := r.URL.Query().Get("interval"), r.URL.Query().Get("was")
+	if q == "" && was != "" {
+		n := slices.IndexFunc(e.Intervals, func(iv battery.Interval) bool { return bounded(iv) == was })
+		if n >= 0 {
+			if same, err := a.prepare(r, v, e, strconv.Itoa(n)); err == nil {
+				return same, "", nil
+			}
+		}
+	}
+	e, err := a.prepare(r, v, e, q)
+	if err != nil || q != "" || shown(e) == was {
+		return e, "", err
+	}
+	return e, moved(was, shown(e)), nil
+}
+
+// moved tells the user that the interval changed. A malformed text gives no notice.
+func moved(was, now string) string {
+	before, after := spanOf(was), spanOf(now)
+	switch {
+	case before == "" || after == "":
+		return ""
+	case before == after:
+		return "The bounds of " + after + " differ by less than one second between the two analyses."
+	}
+	return "The other analysis shows " + before + ". This analysis shows " + after + "."
+}
+
+func spanOf(s string) string {
+	if s == noInterval {
+		return "no interval"
+	}
+	from, to, _ := strings.Cut(s, "-")
+	a, errFrom := strconv.ParseFloat(from, 64)
+	b, errTo := strconv.ParseFloat(to, 64)
+	if errFrom != nil || errTo != nil || !(a >= 0 && a < b && b < math.MaxInt32) {
+		return ""
+	}
+	return "the interval " + battery.Interval{From: a, To: b}.Span()
 }
 
 // marked flags the intervals that a user confirmed under the algorithm of e.

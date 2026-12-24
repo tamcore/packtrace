@@ -28,8 +28,8 @@ func TestTitlesShowNoPrivateText(t *testing.T) {
 	}
 	for path, want := range map[string]string{
 		"/":                "Vehicle history",
-		report:             "Original report",
-		report + "/latest": "Recalculated report",
+		report:             "Saved report",
+		report + "/latest": "Recalculated preview",
 		trendPath + "?axis=odometer&report=" + reportID(report): "Battery over time",
 		testsPath + "/new": "Enter a battery test",
 		test:               "Independent battery test",

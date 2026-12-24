@@ -149,7 +149,7 @@ func TestUnknownProfileKeepsOriginal(t *testing.T) {
 	pair := check(t, h, upload(t, c, fixture(t, "conflict-start.txt"), fixture(t, "conflict-end.txt")), 303).
 		Header().Get("Location")
 	h = New(db, false)
-	contains(t, page(t, h, c, path), otherProfile, "does not contain the profile", "The original report stays")
+	contains(t, page(t, h, c, path), otherProfile, "does not contain the profile", "The saved report stays")
 	if strings.Contains(page(t, h, c, path), path+"/latest") {
 		t.Error("offers an impossible recalculation")
 	}
@@ -158,7 +158,7 @@ func TestUnknownProfileKeepsOriginal(t *testing.T) {
 	form.Set("latest", "true")
 	for _, r := range []*http.Request{visit(path+"/latest", c), visit(path+"/latest/pdf", c),
 		confirmForm(c, pair+"/dashboard", form)} {
-		contains(t, check(t, h, r, 422).Body.String(), otherProfile, "The original report stays")
+		contains(t, check(t, h, r, 422).Body.String(), otherProfile, "The saved report stays")
 	}
 	contains(t, check(t, h, upload(t, c, fixture(t, "snapshot.txt")), 422).Body.String(),
 		"does not contain the remembered profile", "Clear remembered profile")

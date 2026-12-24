@@ -26,7 +26,7 @@ Open [localhost:8080](http://127.0.0.1:8080/). Try the synthetic identifier `TES
 | [Conflicting duplicates](testdata/duplicates.csv) | First field only | One ambiguous interval that needs confirmation before figures show |
 | [Contradictory charge channels](testdata/conflict.csv) | First field only | 7 kWh drive, a parked stretch and an unresolved 55.7 kWh drive that accepts dashboard readings |
 
-The history shows UTC **import** times. Close the vehicle to end the session. Each new lookup creates a 30-minute session. The report ID alone never opens an export. **Recalculate** runs the current analysis on the saved bytes and lets you download a new PDF. **View original** uses the saved analysis with the current renderer. Packtrace does not archive rendered PDFs.
+The history shows UTC **import** times. Close the vehicle to end the session. Each new lookup creates a 30-minute session. The report ID alone never opens an export. **Recalculate** runs the current analysis on the saved bytes and lets you download a new PDF. This is only a [preview](docs/ui.md#saved-report-and-recalculated-preview). **Back to the saved report** shows the saved analysis with the current renderer. Packtrace does not archive rendered PDFs.
 
 ## Documentation
 

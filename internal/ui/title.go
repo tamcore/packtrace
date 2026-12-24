@@ -20,9 +20,9 @@ func (v View) state() string {
 	case v.Suffix == "":
 		return "Open a vehicle"
 	case v.Entry != nil && v.Latest:
-		return "Recalculated report"
+		return "Recalculated preview"
 	case v.Entry != nil:
-		return "Original report"
+		return "Saved report"
 	case v.Review != nil && len(v.Review.Mappings) > 0:
 		return "Choose the vehicle profile"
 	case v.Review != nil:

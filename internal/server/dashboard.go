@@ -40,7 +40,7 @@ func selection(e store.Entry) store.Bounds {
 func (a appServer) view(r *http.Request, v store.Vehicle, e store.Entry, latest bool) ui.View {
 	_, err := a.profiles.Reusable(e.Profile)
 	return ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest,
-		Fixed: err != nil, Batch: a.notices.of(r)}
+		Fixed: err != nil, Batch: a.notices.of(r), Vehicle: a.profiles.Describe(e.Profile), Shown: shown(e)}
 }
 
 func readings(form url.Values) (battery.Dashboard, error) {

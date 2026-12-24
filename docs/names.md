@@ -1,6 +1,6 @@
 # Report names
 
-A report shows its kind, for example **Snapshot**, until you give it a name such as "Road trip 21.12.26". The name appears in the vehicle history, on the report page, in the recalculated view and in the PDF title.
+A report shows its kind, for example **Snapshot**, until you give it a name such as "Road trip 21.12.26". The name appears in the vehicle history, on the report page, in the recalculated preview and in the title of the private PDF.
 
 ## Set, change or clear a name
 

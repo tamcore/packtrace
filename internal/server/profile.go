@@ -39,10 +39,10 @@ func (a appServer) recalculate(e store.Entry, raw []string) (store.Entry, error)
 }
 
 func recalculationFailed(w http.ResponseWriter, err error) {
-	msg := "Recalculation failed. Original report preserved."
+	msg := "Recalculation failed. The saved report stays unchanged."
 	if errors.Is(err, battery.ErrUnknownProfile) {
 		msg = "Recalculation is not possible, because this version of Packtrace does not contain the profile " +
-			"of the report: " + err.Error() + ". The original report stays unchanged."
+			"of the report: " + err.Error() + ". The saved report stays unchanged."
 	}
 	http.Error(w, msg, http.StatusUnprocessableEntity)
 }
