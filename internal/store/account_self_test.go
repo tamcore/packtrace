@@ -293,3 +293,20 @@ func TestAccountHashFollowsTheID(t *testing.T) {
 		}
 	}
 }
+
+// Otherwise a stolen session shows which logins exist without the present password.
+func TestWrongHashTellsNothingAboutALogin(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	a := join(t, db, ownLogin, RoleUser)
+	join(t, db, otherLogin, RoleUser)
+	before := access(t, db.db)
+	for _, checked := range []string{"x", noPassword, ""} {
+		for _, login := range []string{otherLogin, strings.ToUpper(otherLogin), ownLogin, "free", "no login?", ""} {
+			err := db.SetOwnLogin(t.Context(), a.token, a.Account, checked, login, time.Now())
+			if !errors.Is(err, ErrDenied) {
+				t.Errorf("%q with the hash %q: %v", login, checked, err)
+			}
+		}
+	}
+	wantAccessRows(t, db, before)
+}

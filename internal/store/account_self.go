@@ -90,11 +90,16 @@ func (s *Store) SetOwnLogin(ctx context.Context, token string, a Account, checke
 		return ErrDenied
 	}
 	return s.inAccount(ctx, everything, token, a, now, func(tx *sql.Tx, _ time.Time) error {
+		// This check must be the first one. The errors of freeLogin tell which logins exist.
+		const same = "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND hash=?)"
+		if err := allowed(tx.QueryRowContext(ctx, same, a.ID, checked)); err != nil {
+			return err
+		}
 		login, err := freeLogin(ctx, tx, a.ID, login)
 		if err != nil {
 			return err
 		}
-		return changedOne(tx.ExecContext(ctx, "UPDATE accounts SET login=? WHERE id=? AND hash=?", login, a.ID, checked))
+		return changedOne(tx.ExecContext(ctx, "UPDATE accounts SET login=? WHERE id=?", login, a.ID))
 	})
 }
 
