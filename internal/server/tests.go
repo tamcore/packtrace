@@ -45,6 +45,11 @@ func (a appServer) showTest(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	a.showEntry(w, r, v, "")
+}
+
+// showEntry answers the owner, or an admin with the place of the entry.
+func (a appServer) showEntry(w http.ResponseWriter, r *http.Request, v store.Vehicle, place string) {
 	e, err := a.db.Test(r.Context(), v, r.PathValue("id"))
 	if testFailed(w, r, storeTest, err) {
 		return
@@ -62,7 +67,9 @@ func (a appServer) showTest(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Compared, p.Reasons = compare(e.IndependentTest, reports)
 	}
-	a.testPage(w, r, v, p, 200)
+	page := foreign(pageOf(r, v), place)
+	page.Test = &p
+	a.render(w, r, page, 200)
 }
 
 // compare sets the entry beside every report as the history shows it, and counts the reasons against it.

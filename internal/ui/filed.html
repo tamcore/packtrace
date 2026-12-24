@@ -1,0 +1,8 @@
+{{define "filed"}}
+<a href="/">← My reports</a>
+<section class="heading"><div><h1>{{if .Listing.Unowned}}Reports without an account{{else}}All reports{{end}}</h1>
+<p>{{if .Listing.Unowned}}These entries come from vehicle histories without an account and from deleted accounts. Only admins see those of deleted accounts.{{else}}You can open every entry, but only its owner can change it. Your own entries are also under <a href="/">My reports</a>.{{end}}</p></div></section>
+{{template "admin-nav" .}}
+<h2 id="saved">Reports and battery tests <em>{{.Listing.Total}}</em></h2>
+{{if .Listing.Items}}{{template "listing" .Listing}}{{else}}<p>No entries.</p>{{end}}
+{{end}}

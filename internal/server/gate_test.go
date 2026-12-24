@@ -214,6 +214,9 @@ func TestEveryAnswerIsKnown(t *testing.T) {
 		known[route] = true
 	}
 	addVehicleRoutes(known)
+	for route := range adminAnswers(noArchive) {
+		known[route] = true
+	}
 	for route := range withoutVehicleData {
 		known[route] = true
 	}

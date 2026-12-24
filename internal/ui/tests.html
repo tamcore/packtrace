@@ -33,12 +33,12 @@
 {{else}}<p class="hint">No capacity was entered.</p>{{end}}
 </section>
 <section class="card"><h2>Compared with Packtrace</h2>
-{{range .Compared}}<h3><a href="/reports/{{.ID}}">{{.Label}}</a></h3><p>{{.Text}}</p>
+{{range .Compared}}<h3><a href="{{$.Report .ID}}">{{.Label}}</a></h3><p>{{.Text}}</p>
 {{else}}<p><b>No comparison.</b> {{if .Reasons}}No report describes the same quantity as this entry.{{else}}There is no report to compare with yet.{{end}}</p>{{end}}
 {{with .Reasons}}<h3>Not compared</h3><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 <p class="hint">Packtrace calculates no state of health and compares no percentage. A state of health that the vehicle reports is a separate value.</p>
 </section>
-<p class="actions"><a href="/tests/{{.ID}}/edit">Edit entry</a> <a href="/tests/{{.ID}}/delete">Delete entry</a></p>
+{{if not $.Admin}}<p class="actions"><a href="/tests/{{.ID}}/edit">Edit entry</a> <a href="/tests/{{.ID}}/delete">Delete entry</a></p>{{end}}
 {{end}}{{end}}
 </section>
 {{end}}

@@ -25,16 +25,18 @@ type Item struct {
 type selection struct {
 	where string
 	args  []any
+	// byVehicle keeps the rows of a vehicle together.
+	byVehicle bool
 }
 
 // ofAccount uses IS TRUE to keep SQLite from the index of the owner. The index vehicle_history has all columns that a
 // page needs from the reports.
 func ofAccount(account, vehicle string) selection {
 	if vehicle != "" {
-		return selection{"x.vehicle=?2 AND (x.owner=?1) IS TRUE", []any{nullable(account), vehicle}}
+		return selection{where: "x.vehicle=?2 AND (x.owner=?1) IS TRUE", args: []any{nullable(account), vehicle}}
 	}
-	return selection{"x.vehicle IN (SELECT id FROM vehicles WHERE owner=?1) AND (x.owner=?1) IS TRUE",
-		[]any{nullable(account)}}
+	return selection{where: "x.vehicle IN (SELECT id FROM vehicles WHERE owner=?1) AND (x.owner=?1) IS TRUE",
+		args: []any{nullable(account)}}
 }
 
 // Mine returns a page of the reports and battery tests of the account, the newest entry first, and the number of all. A
@@ -50,10 +52,14 @@ func (s *Store) Mine(ctx context.Context, account, vehicle string, page int) ([]
 
 // rows finds the rows of a page. The last two arguments are the limit and the offset.
 func (sel selection) rows() string {
+	order := "created DESC,id"
+	if sel.byVehicle {
+		order = "vehicle," + order
+	}
 	return fmt.Sprintf(`SELECT CAST(x.id AS TEXT) AS id,x.vehicle,x.created,x.name,
 CASE WHEN x.inputs_expired IS NULL THEN 0 ELSE 1 END AS expired,1 AS report FROM reports x WHERE %[1]s
 UNION ALL SELECT x.id,x.vehicle,x.created,NULL,0,0 FROM independent_tests x WHERE %[1]s
-ORDER BY created DESC,id LIMIT ?%[2]d OFFSET ?%[3]d`, sel.where, len(sel.args)+1, len(sel.args)+2)
+ORDER BY %[4]s LIMIT ?%[2]d OFFSET ?%[3]d`, sel.where, len(sel.args)+1, len(sel.args)+2, order)
 }
 
 // among limits the selection to some IDs in the column x.id.
@@ -62,7 +68,8 @@ func (sel selection) among(ids []any) selection {
 	for i := range ids {
 		marks[i] = fmt.Sprintf("?%d", len(sel.args)+i+1)
 	}
-	return selection{sel.where + " AND x.id IN (" + strings.Join(marks, ",") + ")", slices.Concat(sel.args, ids)}
+	return selection{where: sel.where + " AND x.id IN (" + strings.Join(marks, ",") + ")",
+		args: slices.Concat(sel.args, ids)}
 }
 
 // listedRow is a row of a page whose content is not loaded yet.

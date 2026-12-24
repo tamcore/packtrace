@@ -68,12 +68,20 @@ func stats(args []string, out, errw io.Writer) int {
 		if err != nil {
 			return fail(errw, "cannot read statistics", err)
 		}
+		owned, err := db.Ownership(ctx)
+		if err != nil {
+			return fail(errw, "cannot read statistics", err)
+		}
 		tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 		_, _ = fmt.Fprintln(tw, "Imported\tReports\tWith inputs\tInput bytes\tResult bytes")
 		for _, b := range buckets {
 			_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\n", b.Label, b.Reports, b.WithInputs, b.InputBytes,
 				b.ResultBytes)
 		}
+		_, _ = fmt.Fprintf(tw, "\nWithout an account\tReports\tBattery tests\nVIN histories\t%d\t%d\n",
+			owned.VINReports, owned.VINTests)
+		_, _ = fmt.Fprintf(tw, "Deleted accounts\t%d\t%d\n\nAccounts: %d\n", owned.FormerReports, owned.FormerTests,
+			owned.Accounts)
 		if err = tw.Flush(); err != nil {
 			return 1
 		}

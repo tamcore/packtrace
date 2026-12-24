@@ -49,6 +49,7 @@ const (
 	storeReport       cause = "store: read a report"
 	storeReports      cause = "store: list reports"
 	storeTrend        cause = "store: read the trend"
+	storeAll          cause = "store: list the reports of all accounts"
 	storeVehicles     cause = "store: list the vehicles of an account"
 	storeName         cause = "store: rename a report"
 	storeCapture      cause = "store: save a capture date"

@@ -1,14 +1,14 @@
 {{define "listing"}}
 {{range .Items}}{{$vehicle := .Vehicle}}
-{{with .Report}}<a class="row" href="/reports/{{.ID}}">
+{{with .Report}}<a class="row" href="{{$.Report .ID}}">
 <div><b>{{.Label}}</b>
-<p>{{$vehicle.Label}}</p>
+<p>{{$.Place $vehicle}}</p>
 <p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}}{{with .End.Distance}} · {{.}} km{{end}}{{if .Expired}} · inputs removed{{end}}</p>
 <p>Capture time: {{.When}}</p></div>
 <div class="figure">{{with index .Headline 0}}<span>{{.Label}}</span> <b>{{.Text}} <span aria-hidden="true">→</span></b>{{end}}</div></a>
-{{end}}{{with .Test}}<a class="row" href="/tests/{{.ID}}">
+{{end}}{{with .Test}}<a class="row" href="{{$.Test .ID}}">
 <div><b>{{.Provider}}</b>
-<p>{{$vehicle.Label}}</p>
+<p>{{$.Place $vehicle}}</p>
 <p>Independent battery test of {{.Day}}{{with .Odometer}} · {{.}} km{{end}} · {{entered}}</p></div>
 <b>{{with .Health}}{{.}}% entered{{else}}View{{end}} <span aria-hidden="true">→</span></b></a>
 {{end}}{{end}}

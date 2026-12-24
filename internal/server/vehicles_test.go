@@ -248,29 +248,19 @@ func saveFor(t *testing.T, h http.Handler, c *http.Cookie, v store.Vehicle, name
 
 var hrefs = regexp.MustCompile(`href="(/[^"#]*|\?[^"#]*)`)
 
-// Every link on the pages of a vehicle leads to a page of the same account.
-func TestLinksOfAnAccountWork(t *testing.T) {
-	g, _, req := parkedCar(t, func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
-		c := login(t, h, testVIN)
-		imported(t, h, c, fixture(t, "duplicates.csv"))
-		imported(t, h, c, fixture(t, startFile))
-		entered(t, h, c, minimal())
-		return visit("/", c)
-	})
-	c, _ := req.Cookie(cookieName)
-	start := home(g.cars[c.Value])
+// crawl follows every link from start, except those of the page "/", and returns the addresses.
+func crawl(t *testing.T, h http.Handler, c *http.Cookie, start string, test func(body string)) map[string]bool {
+	t.Helper()
 	todo, seen := []string{start}, map[string]bool{start: true}
 	for len(todo) > 0 {
 		at := todo[0]
 		todo = todo[1:]
-		w := check(t, g.Handler, visit(at, c), http.StatusOK)
+		w := check(t, h, visit(at, c), http.StatusOK)
 		if at == "/" || at == "/account" || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
 			continue
 		}
 		body, base := w.Body.String(), visit(at, c).URL
-		lacks(t, body, `action="/tests"`, `action="/profile"`, `action="/reports"`, "Close vehicle", "Vehicle password",
-			neighbourName, "full VIN")
-		contains(t, body, "Vehicle 1 · VIN ending 0001")
+		test(body)
 		for _, m := range hrefs.FindAllStringSubmatch(body, -1) {
 			to, err := base.Parse(strings.ReplaceAll(m[1], "&amp;", "&"))
 			if err != nil {
@@ -282,6 +272,25 @@ func TestLinksOfAnAccountWork(t *testing.T) {
 			}
 		}
 	}
+	return seen
+}
+
+// Every link on the pages of a vehicle leads to a page of the same account.
+func TestLinksOfAnAccountWork(t *testing.T) {
+	g, _, req := parkedCar(t, func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		c := login(t, h, testVIN)
+		imported(t, h, c, fixture(t, "duplicates.csv"))
+		imported(t, h, c, fixture(t, startFile))
+		entered(t, h, c, minimal())
+		return visit("/", c)
+	})
+	c, _ := req.Cookie(cookieName)
+	start := home(g.cars[c.Value])
+	seen := crawl(t, g.Handler, c, start, func(body string) {
+		lacks(t, body, `action="/tests"`, `action="/profile"`, `action="/reports"`, "Close vehicle", "Vehicle password",
+			neighbourName, "full VIN")
+		contains(t, body, "Vehicle 1 · VIN ending 0001")
+	})
 	for _, want := range []string{trendPath, trendPath + "?axis=odometer", "/tests/new"} {
 		if !seen[start+want] {
 			t.Errorf("no link to %s in %v", want, seen)

@@ -1,5 +1,5 @@
 {{define "admin-nav"}}
-<p class="actions"><a href="/admin/accounts"{{if eq .Page "accounts"}} aria-current="page"{{end}}>Accounts</a></p>
+<p class="actions"><a href="/admin/accounts"{{if eq .Page "accounts"}} aria-current="page"{{end}}>Accounts</a> <a href="/admin/reports"{{if eq .Page "reports"}} aria-current="page"{{end}}>All reports</a> <a href="/admin/reports?owner=none"{{if eq .Page "unowned"}} aria-current="page"{{end}}>Reports without an account</a></p>
 {{end}}
 {{define "messages"}}
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
