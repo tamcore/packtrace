@@ -102,7 +102,7 @@ func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 		body := page(t, h, c, to)
 		tags(t, body, 3, 0)
 		contains(t, body, old, "3 new reports", `href="#saved"`, `id="saved"`,
-			"1 recording is in the archive more than once", "1 text file", "1 system file", "Recorded 2026-02-03 10:02:00")
+			"1 recording is in the archive more than once", "1 text file", "1 system file", "Capture time: 2026-02-03 10:02:00")
 		if strings.Index(body, "10:02:00") > strings.Index(body, "10:01:00") {
 			t.Error("the latest recording must be on top")
 		}
@@ -165,7 +165,7 @@ func TestBatchOnTrend(t *testing.T) {
 	list := reports(t, db, testVIN)
 	for i, e := range list {
 		day := fmt.Sprintf("2026-02-%02d", 9-3*i)
-		contains(t, body, "Recorded "+day+" 10:00:00")
+		contains(t, body, "Capture time: "+day+" 10:00:00")
 		contains(t, trend, `href="?report=`+e.ID+`#selected"`, day+" 10:00:00 to "+day+" 11:48:00")
 		lacks(t, other, e.ID, day)
 		check(t, h, visit(trendPath+"?report="+e.ID, sibling), http.StatusNotFound)
@@ -175,8 +175,8 @@ func TestBatchOnTrend(t *testing.T) {
 	check(t, h, capture(c, "/reports/"+list[0].ID, "2026-02-01"), http.StatusSeeOther)
 	body = page(t, h, c, to)
 	tags(t, body, 3, 0)
-	contains(t, body, "Capture date 2026-02-01")
-	lacks(t, body, "Recorded 2026-02-09")
+	contains(t, body, "Capture time: 2026-02-01, entered by the user. The export says 2026-02-09 10:00:00")
+	lacks(t, body, "Capture time: 2026-02-09")
 }
 
 func TestArchiveForProtectedVehicleAsksOnce(t *testing.T) {

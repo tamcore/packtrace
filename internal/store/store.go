@@ -80,6 +80,9 @@ func (e Entry) Summary() []string { return e.Report.Summary(e.Profile) }
 
 func (e Entry) Date() string { return e.Created.UTC().Format("02 Jan 2006 15:04 UTC") }
 
+// When describes the capture time in the words of the trend.
+func (e Entry) When() string { return battery.Sample{Corrected: e.Corrected, Report: e.Report}.When() }
+
 type Store struct {
 	db reader
 	backend

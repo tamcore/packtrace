@@ -43,6 +43,7 @@ details{margin-top:12px}
 .history{background:transparent;padding-inline:0;border:none}
 .row{border-bottom:1px solid var(--line);padding:17px 0;gap:8px}
 .row p{margin:2px 0}.row>b{white-space:nowrap}
+.figure{flex:none;max-width:150px;text-align:right}.figure>span{display:block;font-size:14px;color:var(--muted)}
 .heading{margin:28px 0}.heading h1{margin-bottom:4px}
 .heading>:first-child,.row>:first-child{min-width:0;overflow-wrap:anywhere}
 .heading .buttons{flex:none}
@@ -70,7 +71,8 @@ footer{padding:22px 0 42px;border-top:1px solid var(--line);margin-top:46px}
 .metrics small{max-width:42%;letter-spacing:.5px}
 nav,main{padding-inline:16px}nav,nav form{gap:9px;font-size:12px}nav{min-height:62px;row-gap:0}main{padding-top:30px}
 .card,.metrics{padding:16px}.logo{font-size:19px;gap:6px}.logo i{width:17px;height:18px}
-.row p{font-size:12px}.buttons{font-size:14px}.button{padding:12px}
+.row p,.figure>span{font-size:12px}.buttons{font-size:14px}.button{padding:12px}
+.row{flex-wrap:wrap}.row>:first-child{flex:1 1 250px}.row>:last-child{margin-left:auto}
 h2{font-size:19px}dl,footer{font-size:13px}
 :is(.conditions,.limits) dl{grid-template-columns:100%}:is(.conditions,.limits) dt{padding-bottom:0;color:var(--muted)}:is(.conditions,.limits) dd{padding-top:0;text-align:left}.conditions span{display:inline;margin-left:8px}
 }
