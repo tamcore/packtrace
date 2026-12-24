@@ -46,6 +46,7 @@ details{margin-top:12px}
 .heading{margin:28px 0}.heading h1{margin-bottom:4px}
 .heading>:first-child,.row>:first-child{min-width:0;overflow-wrap:anywhere}
 .heading .buttons{flex:none}
+.exports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px 28px}
 .metrics{background:#113d40;color:white;padding:25px;border-radius:16px;display:grid;gap:18px;grid-template-columns:repeat(3,1fr)}
 .metrics small{color:#b0e8cf}.metrics strong{display:block;font-size:clamp(21px,3vw,31px);letter-spacing:-.04em}
 aside{padding:18px 24px;color:light-dark(#734213,#ffd59e);background:light-dark(#fff0d9,#3b2b14);border-radius:12px;margin:22px 0}

@@ -89,4 +89,13 @@ Deletion and retention zero freed pages (`secure_delete`) and then try to trunca
 
 ## Sanitized PDF
 
-Every report page offers **Sanitized PDF** next to **Download PDF**. The sanitized copy omits the report name, the VIN suffix, the import date, the [capture time](analysis.md#test-conditions) and the odometer, and sets the PDF document dates to a fixed epoch. This applies to the footer of every page too. Measured values, warnings and their explanation stay. The section **Validation and limits** also stays. It holds only measured values, the vehicle charge channels and dashboard percentages, never a name, identifier, date or mileage. Coordinates are never rendered in any PDF. [Entered battery tests](independent-tests.md) do not appear in any PDF, sanitized or not, so their provider, date and odometer cannot leak.
+Every report page offers **Private PDF** and **Sanitized PDF for sharing**. The text below each button names the fields that the copy contains or omits. The sanitized copy omits the report name, the VIN suffix, the import date, the [capture time](analysis.md#test-conditions) and the odometer, and sets the PDF document dates to a fixed epoch. This applies to the footer of every page too. Measured values, warnings and their explanation stay. The section **Validation and limits** also stays. It holds only measured values, the vehicle charge channels and dashboard percentages, never a name, identifier, date or mileage. Coordinates are never rendered in any PDF. [Entered battery tests](independent-tests.md) do not appear in any PDF, sanitized or not, so their provider, date and odometer cannot leak.
+
+The file name shows which copy you have:
+
+| Copy | Saved analysis | Recalculated analysis |
+| --- | --- | --- |
+| Private | `packtrace-private-saved-<report ID>.pdf` | `packtrace-private-recalculated-<report ID>.pdf` |
+| Sanitized | `packtrace-sanitized-saved.pdf` | `packtrace-sanitized-recalculated.pdf` |
+
+The report ID is random and says nothing about the vehicle. The name of a sanitized copy is the same for all reports, so nobody can link it to a private copy or to a report address. The browser adds a number if the folder already has a file with this name.
