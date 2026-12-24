@@ -13,9 +13,10 @@ import (
 
 // The format is spelled out here again, so that tests share no constants with the decoder.
 const (
-	ChannelTag uint32 = 0x00d56190
-	SampleTag  uint32 = 0x01274350
-	FaultTag   uint32 = 0x16e13228
+	ChannelTag  uint32 = 0x00d56190
+	SampleTag   uint32 = 0x01274350
+	FaultTag    uint32 = 0x16e13228
+	PositionTag uint32 = 0x1f76fb5c
 
 	Magic       = "CARSCANNERRECORD"
 	unknownUnit = 999
@@ -24,22 +25,23 @@ const (
 	day        = 24 * 3600.0
 )
 
-var unitCodes = map[string]int32{"": 0, "km": 3, "°": 7, "V": 10, "%": 14, "℃": 15, "mV": 49, "A": 59, "kWh": 60,
-	"Wh": 61, "Ah": 62}
+var unitCodes = map[string]int32{"": 0, "km": 3, "°": 7, "V": 10, "%": 14, "℃": 15, "m": 20, "mV": 49, "A": 59,
+	"kWh": 60, "Wh": 61, "Ah": 62}
 
-// Metadata that must never leave the raw input. The position is no valid coordinate.
+// Metadata that must never leave the raw input. The port and the position are not valid, so nothing else in a page or a
+// log looks like them.
 const (
 	VIN      = "CANARYVNX00000001"
 	Vehicle  = "canary-vehicle"
 	Model    = "Skoda Enyaq canary-profile"
-	Adapter  = "canary-adapter 192.0.2.77:35000"
+	Adapter  = "canary-adapter 192.0.2.77:canary-port"
 	Fault    = `{"code":"canary-fault"}`
 	Short    = "canary-short"
-	Position = 91.234567
+	Position = 912345.678901
 )
 
-// Canaries lists text of every metadata field in lower case.
-var Canaries = []string{"canary", "192.0.2.77", "35000", "91.23"}
+// Canaries lists text of every metadata field in lower case. "canary" also covers the port.
+var Canaries = []string{"canary", "192.0.2.77", "912345."}
 
 // Channel is one recorded signal. Unit is written as in the CSV export.
 type Channel struct{ Label, Unit string }
@@ -51,12 +53,13 @@ type Sample struct {
 	Value   float64
 }
 
-// Recording is one synthetic session that every format can hold.
+// Recording is one synthetic session that every format can hold. Samples are in the order of the native file.
 type Recording struct {
 	Start      time.Time
 	VIN, Model string
 	Channels   []Channel
 	Samples    []Sample
+	Places     []Place
 }
 
 // FromLong reads a synthetic long CSV with times from zero. A value that is no number becomes NaN.
@@ -87,20 +90,19 @@ func (r *Recording) Add(at float64, c Channel, v float64) {
 	r.Samples = append(r.Samples, Sample{at, i, v})
 }
 
-// WithLocation adds position channels, which are metadata too.
-func (r Recording) WithLocation() Recording {
-	r.Channels, r.Samples = slices.Clone(r.Channels), slices.Clone(r.Samples)
-	at := r.Samples[len(r.Samples)-1].At
-	r.Add(at, Channel{"LATITUDE", "°"}, Position)
-	r.Add(at, Channel{"LONGTITUDE", "°"}, Position)
-	return r
-}
-
 // BRC writes the native format with metadata canaries. A channel is defined just before its first sample.
 func (r Recording) BRC() string {
-	w := header(2, r.VIN, r.Model, r.Start).Fault(r.Start, Fault)
+	w, places := header(2, r.VIN, r.Model, r.Start), r.Places
+	visited := func(at float64) {
+		for ; len(places) > 0 && places[0].At <= at; places = places[1:] {
+			w = w.Position(places[0])
+		}
+	}
+	visited(0)
+	w = w.Fault(r.Start, Fault)
 	defined := map[int]bool{}
 	for _, s := range r.Samples {
+		visited(s.At)
 		id := int32(7*s.Channel - 3)
 		if c := r.Channels[s.Channel]; !defined[s.Channel] {
 			code, ok := unitCodes[c.Unit]
@@ -112,6 +114,7 @@ func (r Recording) BRC() string {
 		}
 		w = w.Sample(s.At, id, s.Value)
 	}
+	visited(math.Inf(1))
 	return string(w)
 }
 
@@ -124,11 +127,11 @@ func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 // Long writes the long CSV export with seconds since midnight. Samples without a finite value are left out.
 func (r Recording) Long() string {
 	var b strings.Builder
-	b.WriteString(longHeader)
-	for _, s := range r.Samples {
-		if c := r.Channels[s.Channel]; finite(s.Value) {
-			fmt.Fprintf(&b, "%s;%s;%s;%s\n", number(r.midnight()+s.At), c.Label, number(s.Value), c.Unit)
-		}
+	b.WriteString(strings.TrimSpace(longHeader) + r.placeHeader(";"))
+	for _, s := range r.timed() {
+		c := r.Channels[s.Channel]
+		fmt.Fprintf(&b, "%s;%s;%s;%s%s\n", number(r.midnight()+s.At), c.Label, number(s.Value), c.Unit,
+			r.place(s.At, ";"))
 	}
 	return b.String()
 }
@@ -140,16 +143,13 @@ func (r Recording) Wide(sep string) string {
 	for _, c := range r.Channels {
 		b.WriteString(sep + c.Label + " (" + c.Unit + ")")
 	}
-	b.WriteString("\n")
-	for _, s := range r.Samples {
-		if !finite(s.Value) {
-			continue
-		}
+	b.WriteString(r.placeHeader(sep))
+	for _, s := range r.timed() {
 		cells := make([]string, len(r.Channels))
 		cells[s.Channel] = number(s.Value)
 		ms := int(math.Round(math.Mod(r.midnight()+s.At, day) * 1000))
-		fmt.Fprintf(&b, "%02d:%02d:%02d.%03d%s%s\n", ms/3600000, ms/60000%60, ms/1000%60, ms%1000, sep,
-			strings.Join(cells, sep))
+		fmt.Fprintf(&b, "%02d:%02d:%02d.%03d%s%s%s\n", ms/3600000, ms/60000%60, ms/1000%60, ms%1000, sep,
+			strings.Join(cells, sep), r.place(s.At, sep))
 	}
 	return b.String()
 }

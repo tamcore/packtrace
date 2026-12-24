@@ -1,6 +1,7 @@
 package battery
 
 import (
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -18,9 +19,10 @@ const (
 	brcMagic   = "\x10CARSCANNERRECORD"
 	brcVersion = 2
 
-	channelTag uint32 = 0x00d56190
-	sampleTag  uint32 = 0x01274350
-	faultTag   uint32 = 0x16e13228
+	channelTag  uint32 = 0x00d56190
+	sampleTag   uint32 = 0x01274350
+	faultTag    uint32 = 0x16e13228
+	positionTag uint32 = 0x1f76fb5c
 
 	ticksPerSecond = 1e7
 	ticksPerDay    = daySeconds * ticksPerSecond
@@ -137,21 +139,27 @@ func (c *cursor) text(limit uint64) string {
 	return c.take(int(min(size, limit)))
 }
 
-type brcChannel struct {
-	label, unit string
-	skip        bool // a location
+func (c *cursor) sample() (at float64, id int32, v float64) {
+	return math.Float64frombits(c.u64()), int32(c.u32()), math.Float64frombits(c.u64())
 }
 
-// brcReader yields the finite samples of a native recording as rows of the long CSV layout.
+type brcChannel struct {
+	label, unit string
+	skip        bool    // a location
+	last        float64 // s since the start
+}
+
+// brcReader yields the finite samples of a native recording in time order as rows of the long CSV layout.
 type brcReader struct {
 	cursor
 	vin      string // selects the vehicle history and nothing else
 	model    string // the connection profile, only a hint for the matching
 	day      time.Time
 	from     float64 // s since midnight
-	channels map[int32]brcChannel
-	last     float64
+	channels map[int32]*brcChannel
+	position float64 // s since the start, the time of the last position
 	samples  int
+	order    []int // offsets of the samples that Read has not returned yet
 	native   *Native
 	row      [4]string
 }
@@ -159,24 +167,26 @@ type brcReader struct {
 // openBRC checks all records before the first row, so that a file is never read in part.
 func openBRC(src string) (*brcReader, error) {
 	b, err := brcHeader(src)
-	for err == nil {
-		_, err = b.Read()
+	if err == nil {
+		err = b.scan()
 	}
-	if !errors.Is(err, io.EOF) {
+	switch {
+	case err != nil:
 		return nil, err
-	}
-	if b.samples == 0 {
+	case b.samples == 0:
 		return nil, errEmpty
 	}
-	cut := b.native
-	b, err = brcHeader(src)
-	b.native = cut
-	return b, err
+	at := func(offset int) float64 {
+		at, _, _ := b.at(offset)
+		return at
+	}
+	slices.SortFunc(b.order, func(p, q int) int { return cmp.Or(cmp.Compare(at(p), at(q)), p-q) })
+	return b, nil
 }
 
 // brcHeader keeps neither the vehicle name nor the adapter.
 func brcHeader(src string) (*brcReader, error) {
-	b := &brcReader{src: src, pos: len(brcMagic), channels: map[int32]brcChannel{},
+	b := &brcReader{src: src, pos: len(brcMagic), channels: map[int32]*brcChannel{},
 		native: &Native{}}
 	if v := b.u32(); b.err == nil && v != brcVersion {
 		return b, brcError("Packtrace supports only format version 2")
@@ -199,47 +209,65 @@ func brcHeader(src string) (*brcReader, error) {
 	return b, nil
 }
 
-// Read returns the time since midnight, label, value and unit of the next sample. It leaves out samples without a
-// finite value and locations.
+// Read returns the time since midnight, label, value and unit of the next sample.
 func (b *brcReader) Read() ([]string, error) {
+	if len(b.order) == 0 {
+		return nil, io.EOF
+	}
+	at, id, v := b.at(b.order[0])
+	b.order = b.order[1:]
+	c := b.channels[id]
+	b.row = [4]string{plain(b.from + at), c.label, plain(v), c.unit}
+	return b.row[:], nil
+}
+
+// at reads a checked sample again.
+func (b *brcReader) at(offset int) (at float64, id int32, v float64) {
+	c := cursor{src: b.src, pos: offset}
+	return c.sample()
+}
+
+func (b *brcReader) scan() error {
 	for b.pos < len(b.src) {
 		begin := b.pos
-		row, err := b.record()
+		err := b.record()
 		if errors.Is(err, errShort) {
 			if !plausible(b.src[begin:]) {
-				return nil, brcError("it has an unknown record type")
+				return brcError("it has an unknown record type")
 			}
-			b.pos, b.native.Cut = len(b.src), true
-			break
+			b.native.Cut = true
+			return nil
 		}
-		if row != nil || err != nil {
-			return row, err
+		if err != nil {
+			return err
 		}
 	}
-	return nil, io.EOF
+	return nil
 }
 
 // plausible reports whether the rest of a file can be the beginning of a known record.
 func plausible(rest string) bool {
-	return slices.ContainsFunc([]uint32{channelTag, sampleTag, faultTag}, func(tag uint32) bool {
+	return slices.ContainsFunc([]uint32{channelTag, sampleTag, faultTag, positionTag}, func(tag uint32) bool {
 		return strings.HasPrefix(string(binary.LittleEndian.AppendUint32(nil, tag)), rest[:min(4, len(rest))])
 	})
 }
 
-func (b *brcReader) record() ([]string, error) {
+func (b *brcReader) record() error {
 	switch tag := b.u32(); {
 	case b.err != nil:
 	case tag == sampleTag:
-		return b.sample()
+		return b.addSample()
+	case tag == positionTag:
+		return b.skipPosition()
 	case tag == channelTag:
-		return nil, b.define()
+		return b.define()
 	case tag == faultTag:
 		b.u64()
 		b.text(maxFault)
 	default:
-		return nil, brcError("it has an unknown record type")
+		return brcError("it has an unknown record type")
 	}
-	return nil, b.err
+	return b.err
 }
 
 func (b *brcReader) define() error {
@@ -260,7 +288,7 @@ func (b *brcReader) define() error {
 		unit = otherUnit
 	}
 	label = squash(label)
-	b.channels[id] = brcChannel{label, unit, isLocation(label)}
+	b.channels[id] = &brcChannel{label: label, unit: unit, skip: isLocation(label)}
 	return nil
 }
 
@@ -268,25 +296,43 @@ func isLocation(label string) bool {
 	return slices.Contains([]string{"LATITUDE", "LONGITUDE", "LONGTITUDE"}, strings.ToUpper(label))
 }
 
-func (b *brcReader) sample() ([]string, error) {
-	at, id, v := math.Float64frombits(b.u64()), int32(b.u32()), math.Float64frombits(b.u64())
+// inOrder reports a valid time that is not before the last one of the same channel. Channels can be late.
+func inOrder(at, last float64) bool { return at >= last && at <= maxElapsed }
+
+// addSample keeps the place of a sample, but not of one without a finite value or of a location.
+func (b *brcReader) addSample() error {
+	begin := b.pos
+	at, id, v := b.sample()
 	c, defined := b.channels[id]
 	switch {
 	case b.err != nil:
-		return nil, b.err
+		return b.err
 	case !defined:
-		return nil, brcError("a sample belongs to an undefined channel")
-	case !(at >= b.last && at <= maxElapsed):
-		return nil, brcError("a sample time is invalid or earlier than the one before")
+		return brcError("a sample belongs to an undefined channel")
+	case !inOrder(at, c.last):
+		return brcError("a sample time is invalid or earlier than the one before in its channel")
 	case b.samples == maxSamples:
-		return nil, brcError(fmt.Sprintf("it has more than %d samples", maxSamples))
+		return brcError(fmt.Sprintf("it has more than %d samples", maxSamples))
 	}
-	b.last, b.samples = at, b.samples+1
-	if c.skip || math.IsNaN(v) || math.IsInf(v, 0) {
-		return nil, nil
+	c.last, b.samples = at, b.samples+1
+	if !c.skip && !math.IsNaN(v) && !math.IsInf(v, 0) {
+		b.order = append(b.order, begin)
 	}
-	b.row = [4]string{plain(b.from + at), c.label, plain(v), c.unit}
-	return b.row[:], nil
+	return nil
+}
+
+// skipPosition reads only the time. The latitude and longitude must not leave the original file.
+func (b *brcReader) skipPosition() error {
+	at := math.Float64frombits(b.u64())
+	b.take(16)
+	switch {
+	case b.err != nil:
+		return b.err
+	case !inOrder(at, b.position):
+		return brcError("the time of a position is invalid or earlier than the one before")
+	}
+	b.position = at
+	return nil
 }
 
 // EmbeddedVIN returns the VIN field of a native recording as written, which can be empty or invalid. It reports false

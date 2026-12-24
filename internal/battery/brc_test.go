@@ -174,6 +174,8 @@ func TestNativeIncompleteEnd(t *testing.T) {
 		"sample":  slices.Clone(whole).Sample(99999, -3, 5),
 		"channel": slices.Clone(whole).Channel(4711, "New", 14),
 		"fault":   slices.Clone(whole).Fault(midnight, brctest.Fault),
+		"position": slices.Clone(whole).Position(brctest.Place{At: 9999, Latitude: brctest.Position,
+			Longitude: brctest.Longitude}),
 	} {
 		for end := len(whole) + 1; end < len(full); end++ {
 			r := analyzeShape(t, string(full[:end]))

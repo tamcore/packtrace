@@ -87,6 +87,7 @@ A `.brc` file contains the VIN, the name of the vehicle in the app, the type and
 | --- | --- |
 | Time | Seconds since midnight of the start plus the sample time, as in the long CSV. After midnight the time continues after 24:00:00 |
 | Capture time | The start gives a date, so [Test conditions](analysis.md#test-conditions) show the date and time. The time zone is unknown |
+| Late samples | Some channels write their samples up to about one minute late. Packtrace sorts all samples by time, as in the long CSV. The time must not go back within one channel |
 | Missing value | A value that is not a number or is infinite is no sample. It is never zero |
 | Unknown unit code | The channel is ignored if the signal mapping does not need it. Otherwise it counts as a wrong unit, as in a CSV. Packtrace never guesses a unit |
 | Incomplete last record | Normal for this format. Packtrace leaves out only this record, and the report says so |
@@ -96,7 +97,7 @@ Packtrace checks the complete file before it uses the first sample. It rejects t
 - other bytes before the header, for example a line end or a byte order mark, another version, an incomplete header, or a start time that is not a plain local time
 - an unknown record type, also after the last record, because records have no length that would allow to skip one
 - a sample without a channel definition, a channel that is defined twice, or a channel label that is not valid UTF-8
-- a time that is negative, not a number, longer than one year or earlier than the time before
+- a time that is negative, not a number, longer than one year or earlier than the time before in the same channel. The same rule applies to the times of the positions
 - no complete sample
 - a limit is exceeded: 4096 bytes for a text, 65,536 bytes for a fault code, 2048 channels, 1,048,576 samples
 
@@ -115,14 +116,21 @@ The header has these fields in this order: the text `CARSCANNERRECORD`, the vers
 | `0x00d56190` | Channel: 32-bit channel number, full label, short label, 32-bit unit code |
 | `0x01274350` | Sample: 64-bit float with seconds since the start, 32-bit channel number, 64-bit float value |
 | `0x16e13228` | Fault code: time, text |
+| `0x1f76fb5c` | Position: 64-bit floats with seconds since the start, latitude and longitude |
 
 - There is no compression, checksum, number of records or end mark.
 - A channel is defined before its first sample. Two channels can have the same full label. Full labels equal the `PID` column of the long CSV.
-- Sample times do not decrease. The CSV exports leave out values that are not finite.
+- Sample times do not decrease within a channel. The CSV exports leave out values that are not finite.
 - Some files end inside a record. The last complete sample then has the same time as the end of both CSV exports.
 - All finite samples were in the long CSV with identical values. The wide CSV has times in whole milliseconds, so times can differ by less than 1 ms. For some files, the long CSV had up to about 3 % more samples, which are neither in the `.brc` file nor in the wide CSV. Figures can then differ slightly.
 
-Confirmed unit codes: 0 none, 1 km/h, 3 km, 6 rpm, 7 °, 10 V, 13 N⋅m, 14 %, 15 ℃, 41 ppm, 43 g, 46 kW, 48 bar, 49 mV, 53 W, 58 currency, 59 A, 60 kWh, 61 Wh, 62 Ah, 95 km/kWh.
+**From one recording only**, with its long CSV as the reference:
+
+- Position records exist only if the app recorded the location. The first one follows directly after the header. The values equal the columns `LATITUDE` and `LONGTITUDE` of the long CSV.
+- The samples of the channel `Altitude (GPS)` can be up to about one minute older than the sample before them. The rows of the long CSV are in time order and have the same altitude samples with the same times.
+- Unit code 20 is metre. No signal mapping needs it.
+
+Confirmed unit codes: 0 none, 1 km/h, 3 km, 6 rpm, 7 °, 10 V, 13 N⋅m, 14 %, 15 ℃, 20 m, 41 ppm, 43 g, 46 kW, 48 bar, 49 mV, 53 W, 58 currency, 59 A, 60 kWh, 61 Wh, 62 Ah, 95 km/kWh.
 
 ## Format: assumptions and unknown parts
 
