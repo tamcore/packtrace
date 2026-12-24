@@ -121,7 +121,9 @@ func (a appServer) admit(w http.ResponseWriter, r *http.Request, v store.Vehicle
 		fail(w, r, storeUnlock, "Cannot open vehicle", err)
 		return
 	}
-	a.startSession(w, r, token, vehicleLifetime)
+	if !a.startSession(w, r, token, vehicleLifetime) {
+		return
+	}
 	p.anonymous = false
 	a.finish(w, withSession(r, token), v, p)
 }

@@ -74,10 +74,6 @@ func (a appServer) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	logAccount(r, who)
-	if err = a.revoke(r); err != nil {
-		fail(w, r, storeEndSession, "Cannot sign in", err)
-		return
-	}
 	lifetime := 0 // the browser forgets the cookie when it closes
 	if remember {
 		lifetime = int(store.RememberTTL.Seconds())

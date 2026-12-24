@@ -215,7 +215,7 @@ These limits do not keep the sign-in available: a flood can still delay new sign
 
 ### Sessions
 
-A random token in the same cookie as today, so a browser has either a vehicle session or an account session, and the `binding` of the forms works unchanged. Sign-in always creates a new token. The addresses are `GET` and `POST /sign-in` and `POST /sign-out`. After a successful sign-in, the earlier session of this browser ends, also one of a vehicle. The same applies if the browser opens a vehicle. A failed sign-in changes nothing.
+A random token in the same cookie as today, so a browser has either a vehicle session or an account session, and the `binding` of the forms works unchanged. Sign-in always creates a new token. The addresses are `GET` and `POST /sign-in` and `POST /sign-out`. After a successful sign-in, the earlier session of this browser ends, also one of a vehicle. The same applies if the browser opens a vehicle, also with a dropped recording. A failed sign-in or a refused recording changes nothing.
 
 | Sign-in | End in `account_sessions.expires` | Cookie |
 | --- | --- | --- |

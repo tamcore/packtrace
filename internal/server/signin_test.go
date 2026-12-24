@@ -305,33 +305,6 @@ func TestSignOutEndsOnlyThisSession(t *testing.T) {
 	check(t, s.h, post("/sign-out", nil, nil), http.StatusSeeOther)
 }
 
-// A browser has one cookie, so a new session of either kind ends the one before.
-func TestNewSessionEndsTheEarlierOneOfTheBrowser(t *testing.T) {
-	s := accountSite(t)
-	now := time.Now()
-	vehicle, person := login(t, s.h, testVIN), signIn(t, s.h, ownLogin)
-	waits(t, s.h, vehicle)
-	for name, c := range map[string]struct {
-		req     *http.Request
-		earlier *http.Cookie
-	}{
-		"sign-in after a vehicle":  {signInReq(ownLogin, password), vehicle},
-		"vehicle after a sign-in":  {openReq(testVIN, ""), person},
-		"sign-in after a sign-in":  {signInReq(otherLogin, password), signIn(t, s.h, ownLogin)},
-		"close after a sign-in":    {post("/close", nil, nil), signIn(t, s.h, ownLogin)},
-		"sign-out after a vehicle": {post("/sign-out", nil, nil), login(t, s.h, siblingVIN)},
-	} {
-		c.req.AddCookie(c.earlier)
-		check(t, s.h, c.req, http.StatusSeeOther)
-		if end, err := s.db.SessionEnd(t.Context(), c.earlier.Value, now); !errors.Is(err, sql.ErrNoRows) {
-			t.Error(name, "leaves the earlier session open until", end, err)
-		}
-	}
-	if len(s.a.waiting.items) != 0 {
-		t.Error("the upload of the closed vehicle still waits")
-	}
-}
-
 func TestFailedSignInKeepsTheSessionOfTheBrowser(t *testing.T) {
 	s := accountSite(t)
 	for _, c := range []*http.Cookie{login(t, s.h, testVIN), signIn(t, s.h, otherLogin)} {

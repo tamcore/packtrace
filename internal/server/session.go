@@ -68,10 +68,6 @@ func (a appServer) open(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err = a.revoke(r); err != nil {
-		fail(w, r, storeEndSession, "Cannot switch vehicles", err)
-		return
-	}
 	token, err := a.db.Unlock(r.Context(), v, hash, time.Now())
 	if errors.Is(err, store.ErrDenied) {
 		a.intro(w, r, denied, http.StatusUnauthorized)
@@ -85,19 +81,27 @@ func (a appServer) open(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a appServer) grant(w http.ResponseWriter, r *http.Request, token string, lifetime int) {
-	a.startSession(w, r, token, lifetime)
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	if a.startSession(w, r, token, lifetime) {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	}
 }
 
 // vehicleLifetime is the lifetime of the cookie in seconds.
 const vehicleLifetime = int(store.TTL / time.Second)
 
-// startSession hands the session to the browser and removes an upload that waited there for a vehicle. With the
-// lifetime 0 the browser keeps the cookie until it closes.
-func (a appServer) startSession(w http.ResponseWriter, r *http.Request, token string, lifetime int) {
+// startSession hands the session to the browser, with 0 as the lifetime of the cookie until the browser closes. It is
+// the only way to a new session. So it ends the earlier session of the browser, of either kind, whose token would stay
+// valid without a cookie. It also removes an upload that waited there for a vehicle. It reports false after it has
+// answered a failure.
+func (a appServer) startSession(w http.ResponseWriter, r *http.Request, token string, lifetime int) bool {
 	a.uses(r, token)
+	if err := a.revoke(r); err != nil {
+		fail(w, r, storeEndSession, "Cannot end the earlier session", err)
+		return false
+	}
 	a.unpark(w, r)
 	a.setCookie(w, r, cookieName, token, lifetime)
+	return true
 }
 
 func (a appServer) setCookie(w http.ResponseWriter, r *http.Request, name, value string, maxAge int) {

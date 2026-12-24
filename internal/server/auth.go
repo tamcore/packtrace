@@ -205,10 +205,6 @@ func (a appServer) enroll(w http.ResponseWriter, r *http.Request) {
 	if status == 0 {
 		a.codes.reset(v.Key)
 		a.waiting.dropVehicle(v.Key)
-		if err = a.revoke(r); err != nil {
-			fail(w, r, storeEndSession, "Cannot set password", err)
-			return
-		}
 	}
 	if status == http.StatusInternalServerError {
 		fail(w, r, storeEnroll, "Cannot set password", err)
