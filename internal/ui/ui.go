@@ -165,6 +165,8 @@ type View struct {
 	Test     *TestPage
 	Tests    []store.TestEntry
 	Batch    *Batch
+	// Vehicles are those of the signed-in account.
+	Vehicles []store.Vehicle
 	// User is empty without an account session. HasAccounts says that the server has accounts.
 	User        store.Account
 	HasAccounts bool

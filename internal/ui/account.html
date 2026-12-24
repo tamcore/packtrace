@@ -26,7 +26,10 @@
 {{define "mine"}}
 <section class="heading"><div><h1>My reports</h1><p>You are signed in as {{.User.Login}}.</p></div></section>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
-{{end}}
+<h2>Vehicles <em>{{len .Vehicles}}</em></h2>
+{{range .Vehicles}}<a class="row" href="/vehicles/{{.Key}}"><div><b>{{.Label}}</b></div><b aria-hidden="true">→</b></a>
+{{else}}<p>You have no vehicle yet.</p>
+{{end}}{{end}}
 {{define "new-password"}}
 <label for="new">New password <em>12 to 128 characters</em></label>
 <input id="new" name="new" type="password" required minlength="12" maxlength="128" autocomplete="new-password">

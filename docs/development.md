@@ -36,6 +36,10 @@ Both storages have the same tables, columns and version numbers, and share their
 
 Tests fail if a script, a column, an index, a foreign key or a table in the copy is missing. Schema 11 refuses older data in `refuseOldData`. Both storages enforce the foreign keys. Check an ID from an address or a command with `checkUUID`, or with `checkRandomID` for a battery test or a vehicle, because PostgreSQL fails on other text. Statements use `?` or `?1` as placeholders, name the columns in `ON CONFLICT (...) DO UPDATE`, and avoid functions that only one storage has. Every write goes through `inSession`, `inAccount` or `exclusive`. They hold the lock of the account, or of the vehicle if it has no owner. `s.db` can only read, so another write does not compile. Add a new method to `allWrites` in `locks_test.go`. Every statement for a vehicle or a report also checks the owner, with `ofVehicle` or `ofReport` from `owner.go`, and a new row gets the owner of its report or vehicle. A new method of the store needs a case in `owner_test.go`, or a reason why it uses no owner. Compare the end of a session or a setup code with `clock`, because the lock can take a while.
 
+## Pages of a vehicle
+
+A handler gets its vehicle from `subject` in `internal/server/vehicles.go`, or from `bound` for a form. In a vehicle session this is the open vehicle. In an account session it is the vehicle that the address names, or the vehicle of the report or the test in the address, and an ID of another account gives 404. Links and redirects to pages of the vehicle use `To` in templates and `home` in handlers. Every route needs a case in `webWrites` or `vehicleAnswers`, or a reason why it needs none. These cases run with a vehicle session and with an account session.
+
 ## Conventions
 
 See [AGENTS.md](../AGENTS.md) for conventions and the [issue tracker](https://github.com/tamcore/packtrace/issues) for planned work. Tags matching `v*` rerun CI before publishing Linux and macOS binaries, checksums, a multi-architecture GHCR image and then the Helm chart. Snapshots and pull requests publish nothing. Keep the GHCR package private. Dependency notices are assembled during the build.

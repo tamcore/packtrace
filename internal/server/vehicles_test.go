@@ -205,7 +205,7 @@ func TestIDsOfAnotherAccountAreUnknown(t *testing.T) {
 		method, path, _ := strings.Cut(route, " ")
 		pair, ok := starts[strings.Join(strings.SplitN(path, "/", 4)[:min(3, strings.Count(path, "/")+1)], "/")]
 		if !ok {
-			if pathValue.MatchString(path) {
+			if pathValue.MatchString(path) && !strings.HasPrefix(path, "/admin/") { // only for an admin
 				t.Errorf("%s has an unknown kind of ID", route)
 			}
 			continue
@@ -314,7 +314,12 @@ func TestVehiclesOfOneAccountAreApart(t *testing.T) {
 	}
 	report := saveFor(t, h, a.cookie, one, canaryName)
 	saveFor(t, h, a.cookie, two, neighbourName)
-	body := page(t, h, a.cookie, home(one))
+	body := page(t, h, a.cookie, "/")
+	contains(t, body, `href="`+home(one)+`"`, `href="`+home(two)+`"`, familyCar+" · Vehicle 2 · VIN ending 0001")
+	body = page(t, h, newcomer(t, db, "bert").cookie, "/")
+	contains(t, body, "You have no vehicle yet")
+	lacks(t, body, familyCar)
+	body = page(t, h, a.cookie, home(one))
 	contains(t, body, canaryName, familyCar+" · Vehicle 1 · VIN ending 0001", `value="`+familyCar+`"`)
 	lacks(t, body, neighbourName, "Vehicle 2")
 	body = page(t, h, a.cookie, home(two))
@@ -340,6 +345,21 @@ func TestNameOfAVehicle(t *testing.T) {
 	check(t, h, post(home(v)+"/name", url.Values{}, a.cookie), http.StatusConflict)
 	check(t, h, rename(a.cookie, home(v), ""), 303)
 	contains(t, page(t, h, a.cookie, home(v)), "<h1>Vehicle 1 · VIN ending 0001</h1>")
+}
+
+func TestLogOfAVehicleOfAnAccountNamesNoCar(t *testing.T) {
+	h, db, _ := openApp(t)
+	a := newcomer(t, db, loginA)
+	v := a.add(t, db, testVIN)
+	client := newClient(t, h)
+	for status, r := range map[int]*http.Request{303: rename(a.cookie, home(v), familyCar),
+		200: visit(home(v), a.cookie)} {
+		_, lines := client.send(r, status)
+		if len(lines) != 1 || lines[0]["account"] != a.ID || lines[0]["vin"] != nil || lines[0]["path"] != r.URL.Path {
+			t.Error(lines)
+		}
+		lacks(t, client.log.String(), familyCar, testVIN, "Vehicle 1")
+	}
 }
 
 func TestAccountRoutesNeedTheSwitch(t *testing.T) {

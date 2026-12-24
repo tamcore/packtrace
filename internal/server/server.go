@@ -95,7 +95,7 @@ func (a appServer) routes() http.Handler {
 
 func (a appServer) home(w http.ResponseWriter, r *http.Request) {
 	if who, ok := a.account(r); ok {
-		a.render(w, r, ui.View{User: who}, http.StatusOK)
+		a.mine(w, r, who)
 		return
 	}
 	v, ok := a.vehicle(r)

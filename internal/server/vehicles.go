@@ -75,6 +75,15 @@ func pageOf(r *http.Request, v store.Vehicle) ui.View {
 	return page
 }
 
+func (a appServer) mine(w http.ResponseWriter, r *http.Request, who store.Account) {
+	list, err := a.db.Vehicles(r.Context(), who.ID)
+	if err != nil {
+		fail(w, r, storeVehicles, "Vehicles unavailable", err)
+		return
+	}
+	a.render(w, r, ui.View{Vehicles: list}, http.StatusOK)
+}
+
 func (a appServer) car(w http.ResponseWriter, r *http.Request) {
 	v, status := a.subject(r)
 	if status != 0 {
