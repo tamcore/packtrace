@@ -192,7 +192,15 @@ The report counts the excluded readings, lists the first ten of each channel wit
 
 **Change in `segments/5`.** Up to `segments/4`, such a reading made the interval ambiguous. Recordings without an excluded reading have the same intervals and figures as before. Saved reports stay unchanged until you select **Recalculate**. As with every new algorithm version, confirmations and dashboard readings of a recording do not carry over.
 
-**`segments/5/unchecked`.** A recording above the [limit of 10,000 readings](#single-wrong-charge-readings) gets this version instead of `segments/5`. The first builds with `segments/5` had no limit and could exclude more readings, so the same interval can now have another status. A saved report stays as it is. **Recalculate** shows the new version, and confirmations and dashboard readings do not carry over. All other recordings keep `segments/5` with their confirmations and dashboard readings.
+**`segments/5/unchecked`.** A recording above the [limit of 10,000 readings](#single-wrong-charge-readings) gets this version instead of `segments/5`. The first builds with `segments/5` had no limit and could exclude more readings, so the same interval can now have another status. A saved report stays as it is. **Recalculate** shows the new version, and confirmations and dashboard readings do not carry over. All other recordings keep `segments/5` with their confirmations and dashboard readings. Later versions get the same suffix, for example `segments/6/unchecked`.
+
+## Counter steps and polling
+
+An energy counter moves in steps, for example of 0.01 kWh. At 11 kW, one step takes about 3 s. A recording that reads the counters faster than that has many sets without a change. The intervals do not depend on it: Packtrace first joins the input of a charge across rests of less than 10 minutes, and only then applies the [rules for a charge](capture.md).
+
+A recording can have at most 512 stretches of drive, charge, parked time, gap and reset. Short regeneration and short stops do not count, because they belong to the drive or charge beside them. Above the limit, Packtrace refuses the recording and asks you to split it.
+
+**Change in `segments/6`.** Up to `segments/5`, the rules used each part of such a charge alone. A charge could become a part of the drive beside it, and a long drive or charge could be refused with "too many direction changes". Recordings without such parts have the same intervals and figures as before. Saved reports stay unchanged until you select **Recalculate**. Confirmations and dashboard readings of a recording do not carry over.
 
 ## Size of a result
 
