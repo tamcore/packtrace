@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/store"
@@ -11,6 +12,13 @@ import (
 // adminRoutes are only for an admin. Each handler starts with admin, and answers with refuseAdmin if that fails.
 func (a appServer) adminRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /admin/accounts", a.listAccounts)
+	m.HandleFunc("POST /admin/accounts", a.addAccount)
+	m.HandleFunc("GET /admin/accounts/{id}", a.showAccount)
+	m.HandleFunc("POST /admin/accounts/{id}/code", a.issueCode)
+	m.HandleFunc("POST /admin/accounts/{id}/username", a.renameAccount)
+	m.HandleFunc("POST /admin/accounts/{id}/role", a.changeRole)
+	m.HandleFunc("GET /admin/accounts/{id}/delete", a.askDeletion)
+	m.HandleFunc("POST /admin/accounts/{id}/delete", a.deleteAccount)
 }
 
 // admin returns the account of the session if it is an admin now. It calls account, so a request must call only one of
@@ -34,14 +42,27 @@ func (a appServer) listAccounts(w http.ResponseWriter, r *http.Request) {
 		refuseAdmin(w, r)
 		return
 	}
-	a.accountList(w, r, "", http.StatusOK)
+	a.accountList(w, r, ui.View{Page: ui.PageAccounts}, http.StatusOK)
 }
 
-func (a appServer) accountList(w http.ResponseWriter, r *http.Request, msg string, status int) {
+// accountList completes the page with all accounts and with the one in the address.
+func (a appServer) accountList(w http.ResponseWriter, r *http.Request, page ui.View, status int) {
 	list, err := a.db.Accounts(r.Context(), time.Now())
 	if err != nil {
 		fail(w, r, storeAccounts, "Accounts unavailable", err)
 		return
 	}
-	a.render(w, r, ui.View{Page: ui.PageAccounts, Binding: binding(r), Error: msg, Accounts: list}, status)
+	page.Binding, page.Accounts = binding(r), list
+	if r.Method == http.MethodGet {
+		page.Saved = accountSaved[r.URL.Query().Get("saved")]
+	}
+	if id := r.PathValue("id"); id != "" {
+		i := slices.IndexFunc(list, func(e store.AccountEntry) bool { return e.ID == id })
+		if i < 0 {
+			http.NotFound(w, r)
+			return
+		}
+		page.Managed = &list[i]
+	}
+	a.render(w, r, page, status)
 }

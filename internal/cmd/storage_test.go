@@ -107,6 +107,8 @@ func TestCommandsWithPostgres(t *testing.T) {
 	for _, s := range []step{
 		{copyName, 0, dryRun},
 		{statsName, 0, "under 30 days   0"},
+		{"admin-code", 1, "there is no admin"},
+		{"admin-code --login nobody", 1, "no admin has this username"},
 		{copyName + " --yes", 0, "Copied and verified"},
 		{copyName + " --yes", 0, "already has the same data"},
 		{statsName, 0, "under 30 days   2"},

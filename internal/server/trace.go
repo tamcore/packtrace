@@ -41,6 +41,7 @@ const (
 	storeAccount      cause = "store: read an account"
 	storeUsername     cause = "store: change a username"
 	storeAccounts     cause = "store: list accounts"
+	storeManage       cause = "store: change an account for an admin"
 	storeEndSession   cause = "store: end a session"
 	storeEnroll       cause = "store: set a password with a code"
 	storePassword     cause = "store: change the password"

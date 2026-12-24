@@ -20,11 +20,14 @@ func TestEveryStateHasItsOwnPrivateTitle(t *testing.T) {
 		return &TestPage{ID: id, Provider: private, Mode: mode}
 	}
 	person := store.Account{ID: private, Login: private}
+	managed := &store.AccountEntry{Account: person}
 	unclear := &Review{ID: private, Asked: private, Mappings: []battery.Ref{{ID: private}}}
 	seen := map[string]bool{}
 	for want, v := range map[string]View{
 		"Open a vehicle":             {},
 		"Sign in":                    {Page: PageSignIn},
+		"Manage an account":          {Page: PageManage, Managed: managed, Code: &Code{Text: private}},
+		"Delete an account":          {Page: PageDelete, Managed: managed},
 		"Accounts":                   {Page: PageAccounts, Accounts: []store.AccountEntry{{Account: person}}},
 		"Account":                    {Page: PageAccount, User: person},
 		"Set a password with a code": {Page: PageCode},

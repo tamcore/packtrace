@@ -71,7 +71,7 @@ The Helm chart allows one replica only. If you run several yourself, the proxy m
 
 | Command | With PostgreSQL |
 | --- | --- |
-| `stats`, `setup-code`, `delete`, `retention` | The same as with SQLite. |
+| `stats`, `setup-code`, `admin-code`, `delete`, `retention` | The same as with SQLite. |
 | `backup`, `restore` | Refused. Use `pg_dump` and `pg_restore`, see below. |
 | `copy-to-postgres` | Copies a SQLite database, see below. |
 | `/readyz` | Returns 503 if there is no answer within a second, if the server accepts no writes, for example as a standby, or if another release changed the schema. It writes nothing, so it does not detect a full disk of the database server. Monitor that there. |
