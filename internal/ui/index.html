@@ -66,20 +66,29 @@
 <p>{{with $.Vehicle}}{{.}} · {{end}}Analyzed with Packtrace {{.Release}}</p></div>
 <div class="buttons">
 {{if $.Latest}}<a href="/reports/{{.ID}}{{with $.Shown}}?was={{.}}{{end}}">← Back to the saved report</a>
-{{else if not (or .Expired $.Fixed)}}<a href="/reports/{{.ID}}/latest{{with $.Shown}}?was={{.}}{{end}}">Recalculate</a>{{end}}</div>
+{{else if not (or .Expired $.Fixed)}}<a href="/reports/{{.ID}}/latest{{with $.Shown}}?was={{.}}{{end}}">Recalculate</a>{{end}}
+<a href="#downloads">PDF downloads</a></div>
 </section>
 {{if .Expired}}<p class="hint">The operator removed the original inputs of this report. Recalculation is disabled. The saved analysis remains.</p>
 {{else if $.Fixed}}<p class="hint">This version of Packtrace does not contain the profile of this report. Recalculation is disabled. The saved report stays unchanged.</p>
-{{else if $.Latest}}<p class="hint">This version of Packtrace analyzed the original files again. This is only a preview. Opening or downloading it changes nothing: the saved report and <a href="/trend">Battery over time</a> keep the saved analysis.</p>
+{{else if $.Latest}}<p class="hint">Opening or downloading this new analysis changes nothing: the saved report and <a href="/trend">Battery over time</a> keep the saved analysis.</p>
 {{else}}<p class="hint"><b>Recalculate</b> opens a preview by this version of Packtrace. It does not change the saved analysis.</p>{{end}}
-{{with $.Notice}}<aside><b>Another interval</b><p>{{.}}</p></aside>{{end}}
-<h2 class="download">Download the {{if $.Latest}}recalculated preview{{else}}saved report{{end}}</h2>
+{{with $.Notice}}<aside><p><b>Another interval:</b> {{.}}</p></aside>{{end}}
+<div class="metrics">
+{{range .Headline}}<div><small>{{.Label}}</small><strong>{{.Text}}</strong></div>
+{{end}}</div>
+{{range .Summary}}<p class="hint">{{.}}</p>
+{{end}}<section class="card limits"><h2>Quality summary</h2>
+<dl>{{range .Quality}}<dt>{{if .Section}}<a href="#{{.Section}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</dt><dd>{{.Text}}</dd>{{end}}</dl>
+<p class="hint">{{qualityNote}}</p></section>
+<h2 class="tools" id="downloads">Download the {{if $.Latest}}recalculated preview{{else}}saved report{{end}}</h2>
 <section class="exports">
 <div><a class="button" href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf{{if and .Intervals (ge .Selected 0)}}?interval={{.Selected}}{{end}}" aria-describedby="private-note">Private PDF ↓</a>
 <p class="hint" id="private-note">For your own records. Contains the report name, the last four VIN characters, the import and capture times and the mileage.</p></div>
 <div><a class="button secondary" href="/reports/{{.ID}}{{if $.Latest}}/latest{{end}}/pdf?{{if and .Intervals (ge .Selected 0)}}interval={{.Selected}}&amp;{{end}}sanitized=1" aria-describedby="sanitized-note">Sanitized PDF for sharing ↓</a>
 <p class="hint" id="sanitized-note">Omits the report name, the VIN characters, the import and capture times and the mileage. The measurements and the other test conditions remain.</p></div>
 </section>
+<h2 class="tools">Edit the saved report</h2>
 <details><summary>Rename report</summary>
 <form method="post" action="/reports/{{.ID}}/name">
 <input type="hidden" name="binding" value="{{$.Binding}}">
@@ -96,16 +105,6 @@
 <input id="captured" name="captured" type="date" min="2000-01-01" value="{{.Corrected}}" aria-describedby="captured-hint">
 <button>Save capture date <span>→</span></button>
 </form></details>
-<details><summary>Technical details</summary>
-<dl>{{with .Commit}}<dt>Commit</dt><dd>{{.}}</dd>{{end}}{{with .Algorithm}}<dt>Interval rules</dt><dd>{{.}}</dd>{{end}}</dl>
-<p class="hint">Validation and limits names the profile and the signal mapping.</p></details>
-<div class="metrics">
-{{range .Headline}}<div><small>{{.Label}}</small><strong>{{.Text}}</strong></div>
-{{end}}</div>
-{{range .Summary}}<p class="hint">{{.}}</p>
-{{end}}<section class="card limits"><h2>Quality summary</h2>
-<dl>{{range .Quality}}<dt>{{if .Section}}<a href="#{{.Section}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</dt><dd>{{.Text}}</dd>{{end}}</dl>
-<p class="hint">{{qualityNote}}</p></section>
 {{with .Conditions false}}<section class="card conditions" id="conditions"><h2>Test conditions</h2>
 {{with .Rows}}<dl>{{range .}}<dt>{{.Label}}</dt><dd>{{.Text}} <span>{{.Origin}}</span></dd>{{end}}</dl>{{end}}
 {{range .Notes}}<p class="hint">{{.}}</p>{{end}}</section>{{end}}
@@ -128,6 +127,9 @@
 {{with .Warnings}}<aside id="checks"><b>Check these readings</b><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></aside>{{end}}
 {{with .Validation}}<section class="card limits" id="limits"><h2>Validation and limits</h2>
 <dl>{{range .}}<dt>{{.Label}}</dt><dd>{{.Text}}</dd>{{end}}</dl></section>{{end}}
+<details><summary>Technical details</summary>
+<dl>{{with .Commit}}<dt>Commit</dt><dd>{{.}}</dd>{{end}}{{with .Algorithm}}<dt>Interval rules</dt><dd>{{.}}</dd>{{end}}</dl>
+<p class="hint">Validation and limits names the profile and the signal mapping.</p></details>
 {{if and .Start .Energy}}<section class="card"><h2>Dashboard readings <em>optional</em></h2>
 <p>Enter the charge the dashboard showed at the start and the end. The vehicle channels stay unchanged and both results are shown.</p>
 <p>{{template "scope" .}}</p>

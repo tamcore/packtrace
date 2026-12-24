@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -169,6 +170,26 @@ func luminance(t *testing.T, color string) float64 {
 		sum += c * []float64{0.2126, 0.7152, 0.0722}[i]
 	}
 	return sum
+}
+
+// A browser skips broken CSS without an error, so a leftover of a merge would show only on the page.
+func TestAssetsHaveNoConflictMarkers(t *testing.T) {
+	marker := regexp.MustCompile(`(?m)^(<{7}|>{7}) .*`)
+	for _, kind := range []string{"*.css", "*.js", "*.html"} {
+		files, err := filepath.Glob(kind)
+		if err != nil || len(files) == 0 {
+			t.Fatal(kind, files, err)
+		}
+		for _, name := range files {
+			b, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if found := marker.Find(b); found != nil {
+				t.Errorf("%s: %s", name, found)
+			}
+		}
+	}
 }
 
 // The tile colors are the same in both themes, so one check covers both.
