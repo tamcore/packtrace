@@ -254,6 +254,20 @@ func TestTrendNamesMethods(t *testing.T) {
 	}
 }
 
+func TestOnlyOlderRulesAreOutdated(t *testing.T) {
+	for algorithm, outdated := range map[string]bool{Algorithm: false, Algorithm + unchecked: false, "segments/4": true,
+		"segments/4" + unchecked: true} {
+		r := drive(1, 100, 10)
+		r.Algorithm = algorithm
+		row := find(Trend([]Sample{past(t, "a", 1, r)}), "a")
+		if got := slices.ContainsFunc(row.Details(), func(l Line) bool {
+			return strings.Contains(l.Text, "Newer rules exist")
+		}); got != outdated {
+			t.Errorf("%s: %t", algorithm, got)
+		}
+	}
+}
+
 func TestTrendOfNothing(t *testing.T) {
 	if gs := Trend(nil); len(gs) != 0 {
 		t.Error(gs)

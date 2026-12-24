@@ -2,6 +2,8 @@ package battery
 
 import (
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,7 +31,7 @@ func tape(n int, charge func(i int) float64, counted func(i int) bool, step floa
 func unmetered(int) bool { return false }
 func metered(int) bool   { return true }
 
-func zigzag(i int) float64 { return float64(i % 2 * 100) }
+func flicker(i int) float64 { return float64(i % 2 * 100) }
 
 // apartBy3 has a jump at every third reading, so no two jumps are adjacent.
 func apartBy3(i int) float64 {
@@ -53,8 +55,8 @@ func TestSuspectsHaveBoundedMemory(t *testing.T) {
 		counted func(int) bool
 		step    float64
 	}{
-		"alternating without counters": {maxSamples, zigzag, unmetered, 0},
-		"alternating with counters":    {maxSamples / 3, zigzag, metered, 0},
+		"alternating without counters": {maxSamples, flicker, unmetered, 0},
+		"alternating with counters":    {maxSamples / 3, flicker, metered, 0},
 		"never decided":                {maxSamples / 10, apartBy3, unmetered, 0},
 		"proven wrong":                 {maxSamples / 10, apartBy3, metered, 0},
 		"explained by the counters":    {maxSamples / 10, apartBy3, metered, 5},
@@ -107,5 +109,35 @@ func TestTooManyUndecidedSuspectsExcludeNothing(t *testing.T) {
 		if got := len(rec.misreads[0]); got != want {
 			t.Errorf("%d suspects: %d excluded, want %d", n, got, want)
 		}
+	}
+}
+
+func TestUncheckedRecordingHasItsOwnVersion(t *testing.T) {
+	const note = "more than 10,000 possible wrong charge readings"
+	for n, crowded := range map[int]bool{1000: false, maxSuspects: false, maxSuspects + 1: true} {
+		r, err := recording(brctest.Jumps(n).BRC(), defaults(t))
+		if err != nil || len(r.Intervals) != 1 || len(r.Misread) != 1 {
+			t.Fatal(n, err, r.Misread)
+		}
+		want, status, listed := "segments/5", Accepted, "Wrong single charge readings."
+		if crowded {
+			want, status, listed = "segments/5/unchecked", Ambiguous, ""
+		}
+		if r.Algorithm != want || r.Intervals[0].Status != status || r.exclusions() != listed ||
+			strings.Contains(r.Misread[0], note) != crowded {
+			t.Errorf("%d: %s, %s, %q, %q", n, r.Algorithm, r.Intervals[0].Status, r.exclusions(), r.Misread)
+		}
+		r.Intervals[0].Confirmed = true
+		if got, err := r.Select(0); err != nil || got.Algorithm != want || !slices.Equal(got.Misread, r.Misread) {
+			t.Errorf("%d: the selected interval has %s %q %v", n, got.Algorithm, got.Misread, err)
+		}
+	}
+}
+
+// No reading of such a vehicle is ever excluded, so there is no check to give up.
+func TestUnknownVehicleHasNoCheckToGiveUp(t *testing.T) {
+	r, err := recording(brctest.Jumps(maxSuspects+1).BRC(), anyone(t))
+	if err != nil || r.Algorithm != Algorithm || len(r.Misread) != 0 {
+		t.Errorf("%v %s %q", err, r.Algorithm, r.Misread)
 	}
 }

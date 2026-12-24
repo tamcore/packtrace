@@ -84,6 +84,16 @@ func TestShortRestInHTMLAndPDF(t *testing.T) {
 	}
 }
 
+func TestUncheckedChargeInHTMLAndPDF(t *testing.T) {
+	const note = "more than 10,000 possible wrong charge readings"
+	for n, crowded := range map[int]bool{1000: false, 10_001: true} {
+		e := entry(analyzeText(t, brctest.Jumps(n).BRC()))
+		wantText(t, "unchecked", e, note, crowded)
+		wantText(t, "unchecked", e, "excluded as wrongly decoded", !crowded)
+		wantText(t, "unchecked", e, "Wrong single charge readings", !crowded)
+	}
+}
+
 const input = "2001.5" // kWh, 1.5 kWh above the start
 
 // The brief input needs a confirmation, so the reasons of the interval appear in both formats.

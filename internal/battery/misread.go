@@ -97,10 +97,15 @@ func describe(name string, list []reading) string {
 		n, name, noun, strings.Join(each, ", "), rest, jumpLimit)
 }
 
-// observe adds a charge sample to its watch.
+// uncheckedNote replaces the list of excluded readings of a recording with too many suspects.
+var uncheckedNote = fmt.Sprintf("A charge channel has more than %d,%03d possible wrong charge readings. "+
+	"Packtrace gave up the check for them and excluded none. The charge readings can contain wrong values.",
+	maxSuspects/1000, maxSuspects%1000)
+
+// observe adds a charge sample to its watch. Without a pack size nothing is ever excluded.
 func (r *recorder) observe(key Signal, when, v float64) {
 	i := slices.Index(watched[:], key)
-	if i < 0 || r.crowded {
+	if i < 0 || r.crowded || r.cur.size == 0 {
 		return
 	}
 	w := &r.watches[i]
