@@ -12,13 +12,14 @@ func (v View) Title() string {
 
 // The pages of an account.
 const (
-	PageSignIn  = "sign-in"
-	PageAccount = "account"
-	PageCode    = "code"
+	PageSignIn   = "sign-in"
+	PageAccount  = "account"
+	PageCode     = "code"
+	PageAccounts = "accounts"
 )
 
 var pageTitles = map[string]string{PageSignIn: "Sign in", PageAccount: "Account",
-	PageCode: "Set a password with a code"}
+	PageCode: "Set a password with a code", PageAccounts: "Accounts"}
 
 // state follows the order of the template.
 func (v View) state() string {

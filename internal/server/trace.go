@@ -40,6 +40,7 @@ const (
 	storeSignIn       cause = "store: sign in to an account"
 	storeAccount      cause = "store: read an account"
 	storeUsername     cause = "store: change a username"
+	storeAccounts     cause = "store: list accounts"
 	storeEndSession   cause = "store: end a session"
 	storeEnroll       cause = "store: set a password with a code"
 	storePassword     cause = "store: change the password"
@@ -173,7 +174,7 @@ func errorClass(err error) string {
 }
 
 func (a appServer) render(w http.ResponseWriter, r *http.Request, v ui.View, status int) {
-	v.Accounts = a.accounts
+	v.HasAccounts = a.accounts
 	if g := gateOf(r); g != nil {
 		v.User = g.user // so that every page of a session shows it
 	}

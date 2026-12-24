@@ -15,7 +15,7 @@
 <a class="skip" href="#main">Skip to main content</a>
 <header><nav>
 <a class="logo" href="/"><i></i>Packtrace</a>
-{{if .User.ID}}<form method="post" action="/sign-out"><a href="/account">{{.User.Login}}</a> <button class="link">Sign out</button></form>
+{{if .User.ID}}<form method="post" action="/sign-out">{{if eq .User.Role "admin"}}<a href="/admin/accounts">Admin</a> {{end}}<a href="/account">{{.User.Login}}</a> <button class="link">Sign out</button></form>
 {{else if .Suffix}}<form method="post" action="/close"><span>VIN ···· {{.Suffix}}</span> <button class="link">Close vehicle</button></form>
 {{end}}
 <select id="theme" aria-label="Theme" hidden><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
@@ -28,7 +28,7 @@
 <section class="intro">
 <h1>Track your battery over time.</h1>
 <p>Open a vehicle with its VIN, or <a href="#drop">import a recording</a>. Packtrace shows cell voltages and the energy of a drive.</p>
-{{if .Accounts}}<p>You have an account? <a href="/sign-in">Sign in</a>.</p>
+{{if .HasAccounts}}<p>You have an account? <a href="/sign-in">Sign in</a>.</p>
 {{end}}</section>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 <div class="split even">

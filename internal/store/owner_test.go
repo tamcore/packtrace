@@ -65,6 +65,7 @@ var withoutOwner = map[string]string{
 	"AddVehicle": ownTest, "Vehicles": ownTest, "VehicleByID": ownTest, "VehicleOfReport": ownTest,
 	"VehicleOfTest": ownTest, "NameVehicle": ownTest,
 	"Stats": allRows, "Expire": allRows, "Backup": allRows, "Restore": allRows,
+	"Accounts":    "all accounts, for an admin or the operator",
 	"AccountHash": accountRow, "AccountForCode": accountRow, addMethod: accountRow, "SetLogin": accountRow,
 	"SetRole": accountRow, "IssueAccountCode": accountRow, "IssueAdminCode": accountRow, useCode: accountRow,
 	"SetAccountPassword": accountSession, "SetOwnLogin": accountSession, "SignOutEverywhere": accountSession,

@@ -97,6 +97,9 @@ var webWrites = map[string]func(*testing.T, http.Handler, *store.Store) *http.Re
 // ownAccount is the reason for the routes in ownWrites.
 const ownAccount = "needs the session of an account, see TestEndedSessionChangesNoAccount"
 
+// adminOnly is the reason for the routes in adminRequests.
+const adminOnly = "needs the session of an admin, see TestAdminRoutesNeedAnAdmin"
+
 // withoutSession lists the routes that need no open vehicle, with the check that they have instead.
 var withoutSession = map[string]string{
 	"POST /open":     "opens a session with the VIN and the password",

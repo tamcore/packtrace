@@ -1,0 +1,16 @@
+{{define "admin-nav"}}
+<nav class="actions" aria-label="Administration"><a href="/admin/accounts"{{if eq .Page "accounts"}} aria-current="page"{{end}}>Accounts</a></nav>
+{{end}}
+{{define "accounts"}}
+<a href="/">← My reports</a>
+<section class="heading"><div><h1>Accounts</h1><p>Each account sees only its own reports. An admin also manages the accounts and sees all reports.</p></div></section>
+{{template "admin-nav" .}}
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{with .Saved}}<aside role="status"><p>{{.}}</p></aside>{{end}}
+<section class="card"><h2>All accounts <em>{{len .Accounts}}</em></h2>
+<table><thead><tr><th>Username</th><th>Role</th><th>Password</th><th>Reports</th><th>Tests</th></tr></thead><tbody>
+{{range .Accounts}}<tr><td>{{.Login}}{{if eq .ID $.User.ID}} (you){{end}}</td><td>{{.Role}}</td>
+<td>{{if .HasPassword}}Set{{else}}Not set{{end}}{{if not .CodeEnd.IsZero}}<br>Code open until {{.CodeEnd.Format "2006-01-02 15:04"}} UTC{{end}}</td>
+<td>{{.Reports}}</td><td>{{.Tests}}</td></tr>
+{{end}}</tbody></table></section>
+{{end}}

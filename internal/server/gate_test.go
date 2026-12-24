@@ -188,6 +188,7 @@ var withoutVehicleData = map[string]string{
 	"GET /code":               "form without data",
 	"POST /code":              "answers with the form or opens a new session",
 	"GET /account":            ownAccount,
+	"GET /admin/accounts":     adminOnly,
 	"POST /account/username":  ownAccount,
 	"POST /account/password":  ownAccount,
 	"POST /account/sign-out":  ownAccount,
