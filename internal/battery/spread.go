@@ -18,7 +18,7 @@ const (
 // scale gives the shades a fixed meaning. One step is the coarsest rounding expected in an export, so rounding
 // alone never changes a shade. It is not a health threshold.
 type scale struct {
-	noun      string
+	Noun      string
 	Unit      string // of the readings
 	decimals  int
 	Diff      string  // unit of the deviations
@@ -28,8 +28,8 @@ type scale struct {
 }
 
 var (
-	cellScale = scale{noun: "group", Unit: unitV, decimals: 3, Diff: unitMV, factor: 1000, step: 10}
-	tempScale = scale{noun: "sensor", Unit: "°C", decimals: 2, Diff: "K", factor: 1, step: 1, precision: 1}
+	cellScale = scale{Noun: "group", Unit: unitV, decimals: 3, Diff: unitMV, factor: 1000, step: 10}
+	tempScale = scale{Noun: "sensor", Unit: "°C", decimals: 2, Diff: "K", factor: 1, step: 1, precision: 1}
 )
 
 // Extreme names every channel that shares the lowest or highest reading.
@@ -45,6 +45,7 @@ type Tile struct {
 	Present          bool
 	Value, Deviation string
 	Shade            int
+	Extreme          string // "lowest" or "highest", also for ties, or empty
 }
 
 // Band is one entry of the color legend.
@@ -89,11 +90,40 @@ func (g Grid) spread(c scale) Spread {
 			continue
 		}
 		d := s.deviation(v)
-		s.Tiles[i] = Tile{i + 1, true, s.reading(v), s.signed(d), s.shade(d)}
+		s.Tiles[i] = Tile{i + 1, true, s.reading(v), s.signed(d), s.shade(d), s.mark(i + 1)}
 		steps := v * s.factor / s.step
 		s.coarse = s.coarse && math.Abs(steps-math.Round(steps)) < tiny
 	}
 	return s
+}
+
+// mark is empty if all readings are equal, because then none stands out.
+func (s Spread) mark(id int) string {
+	switch {
+	case len(s.Low.Channels) == s.Count:
+	case slices.Contains(s.Low.Channels, id):
+		return "lowest"
+	case slices.Contains(s.High.Channels, id):
+		return "highest"
+	}
+	return ""
+}
+
+// Missing names the channels without a reading. It is empty if there are none.
+func (s Spread) Missing() string {
+	var ids []int
+	for _, t := range s.Tiles {
+		if !t.Present {
+			ids = append(ids, t.ID)
+		}
+	}
+	switch len(ids) {
+	case 0:
+		return ""
+	case 1:
+		return s.names(ids)
+	}
+	return strings.ToUpper(s.Noun[:1]) + s.Noun[1:] + "s " + ranges(ids)
 }
 
 func (s Spread) extreme(g Grid, v float64) Extreme {
@@ -186,13 +216,13 @@ func (s Spread) describe(e Extreme) string {
 
 func (c scale) counted(n int) string {
 	if n == 1 {
-		return "1 " + c.noun
+		return "1 " + c.Noun
 	}
-	return fmt.Sprintf("%d %ss", n, c.noun)
+	return fmt.Sprintf("%d %ss", n, c.Noun)
 }
 
 func (c scale) names(ids []int) string {
-	noun := strings.ToUpper(c.noun[:1]) + c.noun[1:]
+	noun := strings.ToUpper(c.Noun[:1]) + c.Noun[1:]
 	last := len(ids) - 1
 	if last == 0 {
 		return fmt.Sprintf("%s %d", noun, ids[0])
@@ -228,7 +258,7 @@ func (s Spread) Notes() []string {
 	var out []string
 	if s.Open {
 		out = append(out, fmt.Sprintf("The profile declares no number of %ss. "+
-			"The figures cover the %ss in the export only.", s.noun, s.noun))
+			"The figures cover the %ss in the export only.", s.Noun, s.Noun))
 	}
 	switch n := len(s.Tiles) - s.Count; {
 	case n > 0 && s.Open:
@@ -239,7 +269,7 @@ func (s Spread) Notes() []string {
 			verb = "has"
 		}
 		out = append(out, fmt.Sprintf("%d of the positions 1 to %d %s no reading, marked with a dash. "+
-			"The figures cover the available %ss only.", n, len(s.Tiles), verb, s.noun))
+			"The figures cover the available %ss only.", n, len(s.Tiles), verb, s.Noun))
 	}
 	if s.coarse {
 		out = append(out, fmt.Sprintf("The readings appear rounded to %g %s. Finer differences are not resolved.",
