@@ -335,3 +335,61 @@ func lateLog(t *testing.T, c *client, status int) {
 		t.Error("log", lines)
 	}
 }
+
+func TestAccountSessionHasTheSlotOfASession(t *testing.T) {
+	s := accountSite(t)
+	person := signIn(t, s.h, ownLogin)
+	s.a.uploads.total, s.a.uploads.visitors = visitorUploads, visitorUploads
+	refusedUpload(t, s.h, dropped(t, native(t).BRC()))
+	check(t, s.h, dropped(t, native(t).BRC(), person), http.StatusSeeOther)
+	if s.a.uploads.total != visitorUploads {
+		t.Error("slots in use:", s.a.uploads.total)
+	}
+	s.a.accounts = false
+	refusedUpload(t, s.a.routes(), dropped(t, native(t).BRC(), signIn(t, s.h, ownLogin)))
+}
+
+func TestSlowUploadOfAnAccount(t *testing.T) {
+	for name, c := range map[string]struct {
+		status       int
+		refused, end bool
+	}{
+		"in a slot":             {status: http.StatusRequestTimeout},
+		"refused":               {http.StatusServiceUnavailable, true, false},
+		"session ends":          {http.StatusRequestTimeout, false, true},
+		"refused, session ends": {http.StatusServiceUnavailable, true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := time.Now()
+			synctest.Test(t, func(t *testing.T) {
+				time.Sleep(time.Until(now)) // the clock of synctest starts in 2000
+				s := accountSite(t)
+				h, person := newClient(t, s.h), signIn(t, s.h, ownLogin)
+				if c.refused {
+					s.a.uploads.total = uploadSlots
+				}
+				client := connect(t, h.h, "POST /drop HTTP/1.1\r\nHost: x\r\nCookie: "+person.String()+"\r\n"+slowBody)
+				synctest.Wait()
+				if !c.refused && (s.a.uploads.total != 1 || s.a.uploads.visitors != 0) {
+					t.Error("the upload has the slot of a visitor")
+				}
+				if c.end {
+					if err := s.db.SignOut(t.Context(), person.Value); err != nil {
+						t.Error(err)
+					}
+				}
+				lacks(t, lateAnswer(t, client, c.status), ownLogin, "Sign out")
+				synctest.Wait()
+				lateLog(t, h, c.status)
+				if c.refused {
+					s.a.uploads.total -= uploadSlots
+				}
+				noUploads(t, s.a, name)
+				if n := len(reports(t, s.db, testVIN)); n != 0 {
+					t.Error("saved reports:", n)
+				}
+				check(t, s.h, dropped(t, native(t).BRC()), http.StatusSeeOther)
+			})
+		})
+	}
+}

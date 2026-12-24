@@ -284,10 +284,11 @@ func (a appServer) unlock(w http.ResponseWriter, r *http.Request, key string, p 
 			return
 		}
 	}
-	if !a.enter(w, r, party(isOpen), func() { a.askOwner(w, r, p, stillWaits, http.StatusServiceUnavailable) }) {
+	who := a.party(r)
+	if !a.enter(w, r, who, func() { a.askOwner(w, r, p, stillWaits, http.StatusServiceUnavailable) }) {
 		return
 	}
-	defer a.uploads.leave(party(isOpen))
+	defer a.uploads.leave(who)
 	// The upload can have ended during the check, for example because of a new password.
 	if !a.waiting.take(key, p.id) {
 		a.intro(w, r, nothingWaits, http.StatusGone)

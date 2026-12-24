@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/tamcore/packtrace/internal/store"
 )
 
 const (
@@ -24,13 +26,15 @@ const (
 		"again in a moment."
 )
 
-// party tells if the request has a session. It leaves no trace in the log or at the answer.
+// party tells if the request has a session of a vehicle or an account. It leaves no trace in the log or at the answer.
 func (a appServer) party(r *http.Request) party {
 	c, err := r.Cookie(cookieName)
 	if err != nil {
 		return visitor
 	}
-	_, err = a.db.Lookup(r.Context(), c.Value, time.Now())
+	if _, err = a.db.Lookup(r.Context(), c.Value, time.Now()); err != nil && a.accounts {
+		_, err = a.db.SignedIn(r.Context(), c.Value, time.Now())
+	}
 	return err == nil
 }
 
@@ -52,10 +56,10 @@ func (a appServer) enter(w http.ResponseWriter, r *http.Request, who party, refu
 }
 
 // cutOff answers a request whose body did not arrive in time. The server then cancels the context of the request, so
-// the page needs no store. It shows nothing of a vehicle, so the gate checks no session.
+// the page needs no store. It shows nothing of a vehicle or an account, so the gate checks no session.
 func (a appServer) cutOff(w http.ResponseWriter, r *http.Request, msg string, status int) {
-	if g, ok := r.Context().Value(gateKey{}).(*sessionGate); ok {
-		g.check = nil
+	if g := gateOf(r); g != nil {
+		g.check, g.user = nil, store.Account{}
 	}
 	a.intro(w, r, msg, status)
 }
