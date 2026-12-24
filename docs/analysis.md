@@ -60,7 +60,7 @@ The block **Test conditions** near the top of the page and the PDF shows under w
 | Capture time | The date and time in a TXT snapshot, exactly as written. The time zone is unknown, so Packtrace does not convert it. It is separate from the import time. A native [`.brc` recording](brc.md) gives the date and time of the readings. A CSV recording states no date and has no such row |
 | Displayed, BMS and normalized charge | Each charge channel under its own name, also when they disagree. If the displayed charge is missing, the report says so and shows the others. No calculation uses them in its place |
 | Temperature range | The lowest and highest sensor and the number of sensors with a reading |
-| Pack current | The current at the reading with the sign of the export. Its direction, charging or discharging, appears only if it is [verified](profiles.md#verified-current-direction). A note then states the limit of the evidence: regeneration during a drive is not confirmed. The report rounds a current to 0.01 A. A rounded value of 0 A is "at rest" at that moment. It does not prove a rest before it |
+| Pack current | The current at the reading with the sign of the export. Its direction, charging or discharging, appears only if it is [verified](profiles.md#verified-current-direction). A note then states the limit of the evidence: one short drive showed signals consistent with regeneration, and the amount recovered has not been independently verified. The report rounds a current to 0.01 A. A rounded value of 0 A is "at rest" at that moment. It does not prove a rest before it |
 | Second current channel | A second channel of the export with the opposite sign. Its direction is verified since `skoda-enyaq-en@2`. No calculation uses it |
 | Highest and lowest cell voltage | The two limits that the vehicle reports, beside the limits that Packtrace calculates from the cell-group readings. A snapshot also states the difference. A recording does not, because its group readings can be minutes older than the limits of the vehicle and the report does not store the sample times |
 | Odometer | As reported by the vehicle |
@@ -211,7 +211,7 @@ If the [signal mapping](profiles.md) has pack current and both Ah counters, Pack
 - The result is `withheld` if an Ah counter resets or reverses, or if its last sample is more than 30 s older than an interval boundary. The interval itself stays usable, because its kWh counters are independent.
 - The result is `unavailable` if one Ah counter has no reading at an interval boundary, or if there is no current.
 
-If the mapping has no Ah counters or the recording contains no reading of them, the report does not mention this check. The shipped mapping has them since `skoda-enyaq-en@2`: `[8C.BMS] Total accumulated charge (Ah)` and `[8C.BMS] Total accumulated discharge (Ah)`. In a real recording of an external DC charge, the integrated current and the counter agreed within about one percent. No drive has been checked.
+If the mapping has no Ah counters or the recording contains no reading of them, the report does not mention this check. The shipped mapping has them since `skoda-enyaq-en@2`: `[8C.BMS] Total accumulated charge (Ah)` and `[8C.BMS] Total accumulated discharge (Ah)`. In a real recording of an external DC charge, the integrated current and the counter agreed within about one percent. No such comparison is documented for a drive.
 
 ## Worked example
 

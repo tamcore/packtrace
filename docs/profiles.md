@@ -58,7 +58,7 @@ The only shipped vehicle is the Škoda Enyaq with a 77 kWh pack, 96 cell groups 
 | `skoda-enyaq-77@2` | `skoda-enyaq-en@2` | Adds both Ah counters and the sign of `DC Battery Current #2`. The vehicle and all other signals are the same. For saved reports only |
 | `skoda-enyaq-77@3` | `skoda-enyaq-en@3` | Accepts a displayed charge that is [slightly above 100 %](analysis.md#displayed-charge-above-100-). Everything else is the same. For all new imports |
 
-Real exports of this vehicle confirm the labels, the units, the counting directions of the kWh and Ah counters and the [direction of both currents](#verified-current-direction): a snapshot, one external DC charge and one discharge while parked with active heating. They stay outside the repository. Regeneration during a drive is not confirmed. The [cross-check](analysis.md#integrated-cross-check) is still withheld if a recording contradicts the declared sign.
+Real exports of this vehicle confirm the labels, the units, the counting directions of the kWh and Ah counters and the [direction of both currents](#verified-current-direction): a snapshot, one external DC charge and one discharge while parked with active heating. They stay outside the repository. One short drive showed signals consistent with regeneration. The amount recovered has not been independently verified. The [cross-check](analysis.md#integrated-cross-check) is still withheld if a recording contradicts the declared sign.
 
 An export without Ah counters gives the same figures with versions 1 and 2. Only the text about the second current differs. An export without a displayed charge above 100 % gives the same report with versions 2 and 3, except for the version number.
 
@@ -174,7 +174,11 @@ Reports say "charging" or "discharging" only if the direction is verified for th
 
 The evidence is one external DC charge and one discharge while parked with active heating, both from a real Škoda Enyaq. `DC Battery Current` was negative during the charge and positive during the discharge, in agreement with the kWh and Ah counters. `DC Battery Current #2` had the opposite sign in both. During the charge, the integrated current and the Ah counter agreed within about one percent.
 
-**Limit:** nobody recorded regeneration during a drive. Each report that shows a direction says so.
+**Limit:** one short drive showed signals consistent with regeneration. The amount recovered has not been independently verified. Each report that shows a direction says so.
+
+The drive was recorded with the same vehicle. In both samples with a reversed `DC Battery Current`, the vehicle slowed down, the kWh and the Ah counter for charge rose, and `DC Battery Current #2` had the opposite sign. This agrees with the declared signs. It is limited evidence, and no independent meter measured the energy.
+
+Packtrace adds this sentence when it shows a report or makes a PDF. It is not stored. Older reports that show a direction therefore get the current sentence too. Their figures do not change.
 
 To verify a channel:
 
