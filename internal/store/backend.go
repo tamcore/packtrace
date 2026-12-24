@@ -13,6 +13,8 @@ type backend interface {
 	Name() string
 	// lock keeps other writes for the vehicle out until tx ends. An empty key keeps out all writes.
 	lock(ctx context.Context, tx *sql.Tx, vehicle string) error
+	// skipLocked ends a subquery for rows to delete. It leaves out the rows that another write holds.
+	skipLocked() string
 	// ready reports whether a save can succeed now.
 	ready(ctx context.Context, db *sql.DB) error
 	// expire clears the inputs of all expirable reports from before the cutoff.
@@ -60,6 +62,14 @@ func (s *Store) exclusive(ctx context.Context, vehicle string, write func(*sql.T
 	return err
 }
 
+// deleteEnded deletes the ended rows of all vehicles, but tx has the lock of one. So it does not wait for the rows that
+// another write holds. The next call deletes them.
+func (s *Store) deleteEnded(ctx context.Context, tx *sql.Tx, table, key string, now time.Time) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE "+key+" IN (SELECT "+key+" FROM "+table+
+		" WHERE expires<=?"+s.skipLocked()+")", now.Unix())
+	return err
+}
+
 // clock continues a given time. A wait for a lock or a connection can outlast a session or a setup code, so a
 // comparison with their end needs the time after the wait.
 func clock(now time.Time) func() time.Time {
@@ -73,6 +83,9 @@ func (sqliteBackend) Name() string { return "sqlite" }
 
 // lock has nothing to do, because every transaction starts with BEGIN IMMEDIATE and SQLite has one writer.
 func (sqliteBackend) lock(context.Context, *sql.Tx, string) error { return nil }
+
+// skipLocked is empty, because no other write can hold a row.
+func (sqliteBackend) skipLocked() string { return "" }
 
 // expire clears one report after the other. One statement for all makes SQLite keep every changed page until its end.
 func (sqliteBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64) error {

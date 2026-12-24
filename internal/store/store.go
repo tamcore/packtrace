@@ -204,7 +204,7 @@ func (s *Store) Unlock(ctx context.Context, v Vehicle, hash string, now time.Tim
 	token := randomID()
 	const q = "INSERT INTO sessions SELECT ?,?,?,?,? WHERE coalesce((SELECT hash FROM credentials WHERE vehicle=?),'')=?"
 	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires<=?", now.Unix()); err != nil {
+		if err := s.deleteEnded(ctx, tx, "sessions", "digest", now); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.VIN, v.Key, hash)

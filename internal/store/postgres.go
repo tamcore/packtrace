@@ -152,6 +152,8 @@ func (postgresBackend) lock(ctx context.Context, tx *sql.Tx, vehicle string) err
 	return err
 }
 
+func (postgresBackend) skipLocked() string { return " FOR UPDATE SKIP LOCKED" }
+
 // ready asks for a server that accepts writes and still has the schema of this build. It writes nothing.
 func (postgresBackend) ready(ctx context.Context, db *sql.DB) error {
 	ctx, cancel := context.WithTimeout(ctx, pgReadyTime)
