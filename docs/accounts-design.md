@@ -181,11 +181,23 @@ On the first start with `--access both` or `accounts` and an empty accounts tabl
 
 | Request | Condition in the transaction | Then |
 | --- | --- | --- |
-| Sign-in | The stored hash is still the one that was verified | Insert the session |
+| Sign-in | The submitted login still belongs to the same account ID, and its stored hash is still the one that was verified | Insert the session |
 | New password or login under **Account**, both with the present password | The session is live, and the stored hash is still the one that was verified | For a password: store the hash, delete the code and all sessions, insert a new session of 12 hours |
-| Use of a code | Delete exactly one row with this account, this digest and an end in the future | The same as for a password |
+| Use of a code | The submitted login still belongs to the same account ID. Delete exactly one row with this ID, this digest and an end in the future | The same as for a password |
 
-If a condition fails, nothing changes and the user gets the generic message. The code is also checked before the new password is hashed, as in `claim`, so a wrong code causes no Argon2id work.
+A sign-in and a code find the account by its login before the slow work. Meanwhile the account can get another login, and the old login can go to another account. So both statements check ID and login together, and each must change exactly one row. The login is the submitted one in lower case:
+
+```sql
+INSERT INTO account_sessions SELECT ?1,id,?2 FROM accounts WHERE id=?3 AND login=?4 AND hash=?5;
+DELETE FROM account_codes WHERE account=?1 AND digest=?2 AND expires>?3
+    AND EXISTS(SELECT 1 FROM accounts WHERE id=?1 AND login=?4);
+```
+
+If a condition fails, nothing changes for any account: no session, no used or changed code, no new hash. The user gets the generic message. A change of only the username ends no session.
+
+The other flows have no such gap. **Account** uses the ID from the session. The pages of an admin send the account ID, also for an assignment, never the login. `packtrace admin-code` finds the login, checks the role and stores the code in one transaction under `everything`. The first start searches no login, and the unique index refuses a login that exists.
+
+The code is also checked before the new password is hashed, as in `claim`, so a wrong code causes no Argon2id work.
 
 **Limits.** The app itself enforces them, without help from a proxy:
 
@@ -252,6 +264,7 @@ Writes of an account take the lock of the account in `exclusive`, not of the veh
 | Write against changed role, deleted account or assignment | `everything` | The same |
 | Two admins remove the role from each other | `everything` | One succeeds. The other is refused, because its session ended with the role |
 | Sign-in against new password or deletion | Account, `everything` | The session is created only if the checked hash is still stored, as in `Unlock` |
+| Sign-in or use of a code against a new login | Account, `everything` if an admin changes it | The first one wins. After the change, the old login gives the generic failure, also if another account has it now |
 | One code used twice | Account | One succeeds, as in `Enroll` |
 | Use of a code against a password change | Account | The first one wins. A finished change has deleted the code. A used code has ended the session |
 | Use of a code against the issue of a new one | Account | The old code works before the new one exists, never after it |
