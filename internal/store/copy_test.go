@@ -140,7 +140,8 @@ func wantCopied(t *testing.T, c Copy, copied, present bool) {
 		if present {
 			want.Present = table.Source
 		}
-		if table != want || table.Source == 0 || len(table.Digest) != 64 || (table.Name == reportTable) != (table.Bytes > 0) {
+		binary := table.Name == reportTable || table.Name == summaryTable
+		if table != want || table.Source == 0 || len(table.Digest) != 64 || binary != (table.Bytes > 0) {
 			t.Errorf("%+v", table)
 		}
 	}

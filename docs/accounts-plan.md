@@ -67,6 +67,6 @@ One PR for each row, with the tests that its row names and the changes of the do
 | 17 | Admin: assignment of single reports and tests, deletion of reports without an owner | 16 | Assignment |
 | 18 | `--access`, variables and creation of the first admin at the start, runbook, README and docs pages | 2, 13, 14, 17 | First admin, protected VIN history |
 | 19 | Chart: access setting, `admin` values, generated and existing Secret, schema, chart README | 18 | Chart |
-| 20 | After at least one release with `accounts` (D8): schema 12, removal of vehicle passwords and VIN routes | 19 | Migration count and version |
+| 20 | After at least one release with `accounts` (D8): the next schema version, removal of vehicle passwords and VIN routes | 19 | Migration count and version |
 
 **In parallel:** 7 at any time. After 1: 2, 3 and 4. After 3 and 4: 5 and 6. After 10: 11, 12 and 14. Number 15 can run beside 10 to 14. The numbers 10 to 17 change `index.html` and the route tests, so two open PRs there need a rebase after each merge. The longest chain is 1, 4, 5, 9, 15, 16, 17, 18, 19.

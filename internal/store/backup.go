@@ -135,6 +135,9 @@ func inspect(ctx context.Context, db *sql.DB) (Summary, error) {
 	if err := consistent(ctx, db, &sum); err != nil {
 		return sum, err
 	}
+	if err := readableSummaries(ctx, db, sum.Version); err != nil {
+		return sum, err
+	}
 	err := recalculate(ctx, db, &sum)
 	return sum, err
 }

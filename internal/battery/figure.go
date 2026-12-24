@@ -163,8 +163,8 @@ const (
 
 // stretch holds both energy counters and the odometer at the start and at the end of one measured interval.
 type stretch struct {
-	in, out, km [2]float64
-	driven      bool // the odometer is known at both ends
+	In, Out, Km [2]float64
+	Driven      bool // the odometer is known at both ends
 }
 
 func (r Report) stretch() (stretch, bool) {
@@ -172,68 +172,74 @@ func (r Report) stretch() (stretch, bool) {
 		return stretch{}, false
 	}
 	var s stretch
-	s.driven = true
+	s.Driven = true
 	for i, p := range []Point{*r.Start, r.End} {
 		var errs [3]error
-		s.in[i], errs[0] = strconv.ParseFloat(p.Charge, 64)
-		s.out[i], errs[1] = strconv.ParseFloat(p.Discharge, 64)
-		s.km[i], errs[2] = strconv.ParseFloat(p.Distance, 64)
+		s.In[i], errs[0] = strconv.ParseFloat(p.Charge, 64)
+		s.Out[i], errs[1] = strconv.ParseFloat(p.Discharge, 64)
+		s.Km[i], errs[2] = strconv.ParseFloat(p.Distance, 64)
 		if errs[0] != nil || errs[1] != nil {
 			return stretch{}, false
 		}
-		s.driven = s.driven && errs[2] == nil
+		s.Driven = s.Driven && errs[2] == nil
 	}
 	return s, s.energy() > 0
 }
 
 // energy is what both counters added. Discharged energy counts down from zero.
-func (s stretch) energy() float64 { return s.in[1] - s.in[0] + s.out[0] - s.out[1] }
+func (s stretch) energy() float64 { return s.In[1] - s.In[0] + s.Out[0] - s.Out[1] }
 
 // equals compares every counter at both ends. Each counter only counts up until a reset, so the same values belong to
 // the same time. The odometer tells recordings apart that repeat the counters after a reset.
 func (s stretch) equals(o stretch, slack float64) bool {
-	energy, way := slack*max(s.energy(), o.energy()), slack*max(s.km[1]-s.km[0], o.km[1]-o.km[0])
+	energy, way := slack*max(s.energy(), o.energy()), slack*max(s.Km[1]-s.Km[0], o.Km[1]-o.Km[0])
 	near := func(a, b [2]float64, limit float64) bool {
 		return math.Abs(a[0]-b[0]) <= limit+tiny && math.Abs(a[1]-b[1]) <= limit+tiny
 	}
-	return near(s.in, o.in, energy) && near(s.out, o.out, energy) &&
-		(!s.driven || !o.driven || near(s.km, o.km, way+kmStep))
+	return near(s.In, o.In, energy) && near(s.Out, o.Out, energy) &&
+		(!s.Driven || !o.Driven || near(s.Km, o.Km, way+kmStep))
 }
 
-// same reports whether two reports measured the same time: with the interval that they show, or with every interval of
-// two recordings. It never joins intervals across a gap, an excluded part or a reset.
-func (r Report) same(o Report) bool {
-	slack := 0.0
+// slack is the share by which the same interval can differ in two exports.
+func (r Report) slack(o Report) float64 {
 	if r.CSV && o.CSV {
-		slack = exportSlack
+		return exportSlack
 	}
-	if a, ok := r.stretch(); ok {
-		if b, ok := o.stretch(); ok && a.equals(b, slack) {
-			return true
-		}
-	}
-	a, b := r.stretches(), o.stretches()
-	return r.CSV && o.CSV && allIn(a, b, slack) && allIn(b, a, slack)
+	return 0
+}
+
+// sameInterval reports that both reports show the same measured interval.
+func (r Report) sameInterval(o Report) bool {
+	a, ok := r.stretch()
+	b, other := o.stretch()
+	return ok && other && a.equals(b, r.slack(o))
 }
 
 func (r Report) stretches() []stretch {
 	var out []stretch
 	for _, iv := range r.Intervals {
-		if iv.Result == nil {
-			continue
-		}
-		if s, ok := iv.Result.stretch(); ok {
+		if s, ok := iv.measured(); ok {
 			out = append(out, s)
 		}
 	}
 	return out
 }
 
-// allIn reports whether each of the intervals, at least one, has an equal one in others.
+// allIn reports whether each of the intervals, at least one, has an equal one in others. Two exports of one recording
+// have them in the same order, so the search goes on after the last match.
 func allIn(some, others []stretch, slack float64) bool {
-	return len(some) > 0 && !slices.ContainsFunc(some, func(s stretch) bool {
-		return !slices.ContainsFunc(others, func(o stretch) bool { return s.equals(o, slack) })
-	})
+	at := 0
+	for _, s := range some {
+		n := 0
+		for n < len(others) && !s.equals(others[(at+n)%len(others)], slack) {
+			n++
+		}
+		if n == len(others) {
+			return false
+		}
+		at += n
+	}
+	return len(some) > 0
 }
 
 // moment identifies one reading with a capture time, or is empty without it.

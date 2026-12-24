@@ -30,8 +30,10 @@ var (
 	pgSchema10 string
 	//go:embed pg011.sql
 	pgSchema11 string
+	//go:embed pg012.sql
+	pgSchema12 string
 	// pgMigrations continues with one script for every later SQLite migration.
-	pgMigrations = []string{pgSchema10, pgSchema11}
+	pgMigrations = []string{pgSchema10, pgSchema11, pgSchema12}
 )
 
 type postgresBackend struct{}
@@ -127,6 +129,9 @@ func upgradePostgres(ctx context.Context, tx *sql.Tx) error {
 		}
 		if _, err := tx.ExecContext(ctx, m, pgx.QueryExecModeSimpleProtocol); err != nil {
 			return fmt.Errorf("cannot upgrade the schema: %w", err)
+		}
+		if err := addSummaries(ctx, tx, pgFirst+first+i); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -33,6 +33,7 @@ type Sample struct {
 	File              string // equal for reports of the same source files, or empty
 	Profile           Profile
 	Report
+	measured []stretch // of all intervals, set by Trend
 }
 
 // Row is a report with its place in the trend. Twins names the other reports of the same recording.
@@ -212,6 +213,9 @@ func CheckDay(day string, now time.Time) error {
 // come last. Independent tests stay beside the groups, see TestTrend.
 func Trend(samples []Sample) []Group {
 	samples = slices.Clone(samples)
+	for i, s := range samples {
+		samples[i].measured = s.stretches()
+	}
 	slices.SortStableFunc(samples, func(a, b Sample) int {
 		return cmp.Or(b.Imported.Compare(a.Imported), cmp.Compare(a.ID, b.ID))
 	})
@@ -244,7 +248,9 @@ func unknownLast(b basis) int {
 // sameTime is the largest difference between two capture times of one recording. A date without a time is midnight.
 const sameTime = 48 * time.Hour
 
-// same reports whether two reports read a figure from the same recording. Without clear evidence, both stay.
+// same reports whether two reports read a figure from the same recording: with the interval that they show, or with
+// every interval of two recordings. It never joins intervals across a gap, an excluded part or a reset. Without clear
+// evidence, both stay.
 func (s Sample) same(o Sample, f Figure) bool {
 	if s.File != "" && s.File == o.File {
 		return true
@@ -255,7 +261,9 @@ func (s Sample) same(o Sample, f Figure) bool {
 		return false
 	}
 	single := (f == Gateway || f == Lowest) && s.moment() != "" && s.moment() == o.moment()
-	return single || s.Report.same(o.Report)
+	slack := s.slack(o.Report)
+	return single || s.sameInterval(o.Report) || s.CSV && o.CSV && allIn(s.measured, o.measured, slack) &&
+		allIn(o.measured, s.measured, slack)
 }
 
 // Name tells reports with the same label apart.

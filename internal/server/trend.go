@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"math"
 	"net/http"
@@ -33,7 +35,7 @@ func (a appServer) trend(w http.ResponseWriter, r *http.Request) {
 	samples := make([]battery.Sample, len(past))
 	for i, p := range past {
 		var failed error
-		samples[i], failed = sampled(p)
+		samples[i], failed = a.sampled(r.Context(), v, p)
 		err = errors.Join(err, failed)
 	}
 	tests, failed := a.db.Tests(r.Context(), v)
@@ -60,11 +62,11 @@ func (a appServer) trend(w http.ResponseWriter, r *http.Request) {
 
 // sampled returns the figures that the report page shows first, with the confirmations and dashboard readings of the
 // user. If the report opens without figures, the widest interval that a user confirmed or completed counts.
-func sampled(p store.Past) (battery.Sample, error) {
+func (a appServer) sampled(ctx context.Context, v store.Vehicle, p store.Past) (battery.Sample, error) {
 	p.Entry = marked(p.Entry, p.Confirmed)
 	var err error
 	if n := completed(p); n >= 0 {
-		if p.Report, err = p.Select(n); err != nil {
+		if p.Report, err = a.opened(ctx, v, p, n); err != nil {
 			return battery.Sample{}, err
 		}
 	}
@@ -75,6 +77,20 @@ func sampled(p store.Past) (battery.Sample, error) {
 		File: p.File, Profile: p.Profile, Report: p.Report}, err
 }
 
+// opened loads the figures of interval n, which a history does not have. The report stays as it is if it was deleted in
+// the meantime.
+func (a appServer) opened(ctx context.Context, v store.Vehicle, p store.Past, n int) (battery.Report, error) {
+	e, _, err := a.db.Get(ctx, v, p.ID, false)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p.Report, nil
+	}
+	if err != nil {
+		return battery.Report{}, err
+	}
+	r, err := marked(e, p.Confirmed).Select(n)
+	return r.Reduced(), err
+}
+
 // completed returns the interval that a user made usable, or -1 if there is none or the report needs none.
 func completed(p store.Past) int {
 	best, widest := -1, 0.0
@@ -83,7 +99,7 @@ func completed(p store.Past) int {
 	}
 	for i, iv := range p.Intervals {
 		_, entered := p.Readings[store.Bounds{Algorithm: p.Algorithm, From: iv.From, To: iv.To}]
-		if !iv.Selectable() || iv.Result.Unresolved && !entered {
+		if !iv.Selectable() || iv.Contradictory() && !entered {
 			continue
 		}
 		if width := math.Abs(iv.SOCTo - iv.SOCFrom); best < 0 || width > widest {

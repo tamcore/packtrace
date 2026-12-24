@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -45,35 +46,48 @@ type Past struct {
 	first, other int // sizes of the source files, -1 without a second one
 }
 
-// Past returns the newest imports of v, at most limit, and the number of all its reports.
+// Past returns the newest imports of v, at most limit, and the number of all its reports. Their intervals are
+// outlines, see battery.Report.Reduced.
 func (s *Store) Past(ctx context.Context, v Vehicle, limit int) ([]Past, int, error) {
 	var total int
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM reports"+ofVehicle, rowsOf(v)...).
 		Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	const q = "SELECT " + entryFields + ",length(first_export),coalesce(length(second_export),-1)" +
-		" FROM reports" + ofVehicle + " ORDER BY created DESC,id LIMIT ?"
-	rows, err := s.db.QueryContext(ctx, q, rowsOf(v, limit)...)
+	rows, err := s.recent(ctx, v, limit)
 	if err != nil {
 		return nil, 0, err
 	}
-	defer func() { _ = rows.Close() }()
-	var out []Past
-	index := map[string]int{}
-	for rows.Next() {
-		var p Past
-		if p.Entry, err = entry(rows, v, &p.first, &p.other); err != nil {
+	out, index := make([]Past, len(rows)), map[string]int{}
+	for i, row := range rows {
+		if out[i].Entry, err = row.decode(); err != nil {
 			return nil, 0, err
 		}
-		index[p.ID] = len(out)
-		out = append(out, p)
-	}
-	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
-		return nil, 0, err
+		if err = json.Unmarshal(row.intervals, &out[i].Intervals); err != nil {
+			return nil, 0, err
+		}
+		index[row.ID] = i
 	}
 	return out, total, errors.Join(s.addConfirmed(ctx, v, out, index), s.addReadings(ctx, v, out, index),
-		s.markCopies(ctx, v, out))
+		s.addSizes(ctx, v, out, index), s.markCopies(ctx, v, out))
+}
+
+// outline is a saved row with the intervals of its summary.
+type outline struct {
+	saved
+	intervals []byte
+}
+
+func (s *Store) recent(ctx context.Context, v Vehicle, limit int) ([]outline, error) {
+	var out []outline
+	err := s.each(ctx, "SELECT "+summaryFields+",s.intervals"+listed+" LIMIT ?", v, func(row scanner) error {
+		var o outline
+		var err error
+		o.saved, err = scan(row, v, &o.intervals)
+		out = append(out, o)
+		return err
+	}, limit)
+	return out, err
 }
 
 func (s *Store) addConfirmed(ctx context.Context, v Vehicle, ps []Past, index map[string]int) error {
@@ -106,8 +120,21 @@ func (s *Store) addReadings(ctx context.Context, v Vehicle, ps []Past, index map
 	})
 }
 
-func (s *Store) each(ctx context.Context, query string, v Vehicle, use func(scanner) error) error {
-	rows, err := s.db.QueryContext(ctx, query, rowsOf(v)...)
+func (s *Store) addSizes(ctx context.Context, v Vehicle, ps []Past, index map[string]int) error {
+	const query = "SELECT id,length(first_export),coalesce(length(second_export),-1) FROM reports" + ofVehicle
+	return s.each(ctx, query, v, func(row scanner) error {
+		var id string
+		var first, other int
+		err := row.Scan(&id, &first, &other)
+		if i, ok := index[id]; ok {
+			ps[i].first, ps[i].other = first, other
+		}
+		return err
+	})
+}
+
+func (s *Store) each(ctx context.Context, query string, v Vehicle, use func(scanner) error, more ...any) error {
+	rows, err := s.db.QueryContext(ctx, query, rowsOf(v, more...)...)
 	if err != nil {
 		return err
 	}

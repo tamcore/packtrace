@@ -80,3 +80,5 @@ A group can be the lowest because of rounding, balancing or a sensor offset. Thi
 ## Large histories
 
 The page covers the 200 newest imports and says how many reports are left out. The vehicle history lists all of them. A section shows at most 6 charge windows and 6 sets of similar snapshots, and names at most 10 groups for each set. It lists the 200 newest independent tests and at most 6 charts of them. The table has all values of the reports on the page.
+
+A recording can have hundreds of intervals. The page and the vehicle history read a summary of each report, which the import saves beside the complete result. The summary has the shown figures and, for each interval, its times, charge levels, status and counters. The page loads a complete result only for a report that opens without figures and has an interval that you confirmed or completed. It loads these one after another.

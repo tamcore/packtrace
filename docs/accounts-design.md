@@ -354,7 +354,7 @@ The maintainer decided these points on 2026-12-24.
 | D5 | A new user sets the first password with a one-time code | The admin never knows the password |
 | D6 | A session lasts 12 hours. With **Remember me** it lasts 30 days for now. Use extends neither | Each session ends at the time that the sign-in stored. `RememberTTL` is the one place in the code to change the 30 days |
 | D7 | An admin reads all reports and can assign each one to another account, but not edit or delete it | An assignment corrects a mistake. The present owner is not asked |
-| D8 | Vehicle passwords end with schema 12, after at least one release in which the maintainer runs `accounts` and `stats` shows no VIN history | `accounts` is then the only mode |
+| D8 | Vehicle passwords end with a later schema version, after at least one release in which the maintainer runs `accounts` and `stats` shows no VIN history | `accounts` is then the only mode |
 | D9 | Schema 11 starts with a new database. No conversion and no downgrade | Existing data may be lost at this stage. The operator does the reset, never the app |
 | D10 | An account session logs account ID, username and client address, no VIN | This differs from VIN sessions, which log the VIN |
 | D11 | A sign-in with the default password has no limits. To change it is the responsibility of the user | See the [risk](#first-admin). The default `admin:admin` stays, and the chart can generate a password |

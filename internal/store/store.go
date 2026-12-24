@@ -45,9 +45,11 @@ var (
 	//go:embed 010.sql
 	captures string
 	//go:embed 011.sql
-	accounts   string
+	accounts string
+	//go:embed 012.sql
+	summaries  string
 	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards, profiles,
-		independentTests, captures, accounts}
+		independentTests, captures, accounts, summaries}
 )
 
 type Entry struct {
@@ -165,6 +167,9 @@ func migrate(db *sql.DB) error {
 			return err
 		}
 		if _, err = tx.Exec(m); err != nil {
+			return err
+		}
+		if err = addSummaries(context.Background(), tx, n+i+1); err != nil {
 			return err
 		}
 	}
@@ -300,7 +305,10 @@ func insert(ctx context.Context, tx *sql.Tx, id string, v Vehicle, now time.Time
 VALUES(?,?,?,?,?,?,?,?,?,?)`
 	_, err = tx.ExecContext(ctx, query, id, nullable(v.Owner), v.Key, now.UnixNano(), data, build(), []byte(raw[0]),
 		second, nullable(name), profile)
-	return err
+	if err != nil {
+		return err
+	}
+	return summarize(ctx, tx, id, r)
 }
 
 func build() string { return version.Version + "@" + version.Commit }
@@ -310,23 +318,42 @@ const entryFields = "id,created,result,engine,name,inputs_expired IS NOT NULL,pr
 
 type scanner interface{ Scan(...any) error }
 
+// saved is a row whose JSON is not decoded yet. A query over many reports closes its rows first, because SQLite has
+// only one connection.
+type saved struct {
+	Entry
+	result, profile []byte
+}
+
+func (s saved) decode() (Entry, error) {
+	if err := json.Unmarshal(s.profile, &s.Profile); err != nil {
+		return s.Entry, err
+	}
+	err := json.Unmarshal(s.result, &s.Report)
+	return s.Entry, err
+}
+
 func entry(row scanner, v Vehicle, more ...any) (Entry, error) {
-	var e Entry
+	e, err := scan(row, v, more...)
+	if err != nil {
+		return e.Entry, err
+	}
+	return e.decode()
+}
+
+func scan(row scanner, v Vehicle, more ...any) (saved, error) {
+	var e saved
 	var created int64
-	var data, profile []byte
 	var name, corrected sql.NullString
 	dest := make([]any, 0, 8+len(more))
-	dest = append(dest, &e.ID, &created, &data, &e.Engine, &name, &e.Expired, &profile, &corrected)
+	dest = append(dest, &e.ID, &created, &e.result, &e.Engine, &name, &e.Expired, &e.profile, &corrected)
 	if err := row.Scan(append(dest, more...)...); err != nil {
 		return e, err
 	}
 	e.Name, e.Corrected = name.String, corrected.String
 	e.Created = time.Unix(0, created).UTC()
 	e.Alias = "VIN ending " + v.Suffix
-	if err := json.Unmarshal(profile, &e.Profile); err != nil {
-		return e, err
-	}
-	return e, json.Unmarshal(data, &e.Report)
+	return e, nil
 }
 
 // Get avoids loading large input blobs unless the user requests recalculation.
@@ -351,22 +378,4 @@ func (s *Store) Get(ctx context.Context, v Vehicle, id string, raw bool) (Entry,
 		files = append(files, string(b))
 	}
 	return e, files, err
-}
-
-func (s *Store) List(ctx context.Context, v Vehicle) ([]Entry, error) {
-	const q = "SELECT " + entryFields + " FROM reports" + ofVehicle + " ORDER BY created DESC,id"
-	rows, err := s.db.QueryContext(ctx, q, rowsOf(v)...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []Entry
-	for rows.Next() {
-		e, err := entry(rows, v)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, e)
-	}
-	return out, rows.Err()
 }

@@ -180,6 +180,8 @@ type Interval struct {
 	Coverage        float64
 	Confirmed       bool    `json:",omitempty"`
 	Result          *Report `json:",omitempty"`
+	// Counters replace Result in an outline, see Reduced.
+	Counters *Counters `json:",omitempty"`
 }
 
 func (iv Interval) Net() float64 { return iv.Drawn - iv.Returned }
@@ -205,7 +207,7 @@ func clock(s float64) string {
 func (iv Interval) Span() string { return clock(iv.From) + " – " + clock(iv.To) }
 
 func (iv Interval) Selectable() bool {
-	return iv.Result != nil && (iv.Status == Accepted || iv.Status == Unresolved || iv.Confirmed)
+	return (iv.Result != nil || iv.Counters != nil) && (iv.Status == Accepted || iv.Status == Unresolved || iv.Confirmed)
 }
 
 func direction(net float64) string {
@@ -361,7 +363,7 @@ func (r Report) Select(i int) (Report, error) {
 		return Report{}, errors.New("no such interval")
 	}
 	iv := r.Intervals[i]
-	if !iv.Selectable() {
+	if !iv.Selectable() || iv.Result == nil {
 		if iv.Status == Ambiguous {
 			return Report{}, errors.New("confirm this ambiguous interval before using its figures")
 		}
