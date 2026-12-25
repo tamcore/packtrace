@@ -72,8 +72,10 @@ func (s *Store) Assign(ctx context.Context, token string, sel Selection, account
 		if err != nil {
 			return err
 		}
-		if err = forgetEmpty(ctx, tx, sel.From); err != nil {
-			return err
+		if len(sel.Reports) > 0 { // a vehicle can have a profile before its first report
+			if err = forgetEmpty(ctx, tx, sel.From); err != nil {
+				return err
+			}
 		}
 		return endSessions(ctx, tx, sel.From)
 	})
