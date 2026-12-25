@@ -14,7 +14,7 @@
 {{end}}{{end}}</ul>
 <p>{{if .Stay}}Entries that stay at their place: {{.Stay}}.{{else}}No entry stays at this place.{{end}}</p>
 <form class="card" action="{{.Entry}}/assign" method="post">
-<input type="hidden" name="binding" value="{{$.Binding}}">
+<input type="hidden" name="binding" value="{{$.Binding}}"><input type="hidden" name="place" value="{{.PlaceKey}}">
 {{range .Reports}}{{if .Chosen}}<input type="hidden" name="report" value="{{.ID}}">{{end}}{{end}}
 {{range .Tests}}{{if .Chosen}}<input type="hidden" name="test" value="{{.ID}}">{{end}}{{end}}
 <input type="hidden" name="account" value="{{.Target.ID}}"><input type="hidden" name="vin" value="{{.VIN}}">
@@ -27,7 +27,7 @@
 <p>Place: {{.Place}}</p>
 <p>Select each entry on its own. A history can have entries of an earlier and of the present owner of the car. Confirm the owner outside this app first. A VIN proves nothing.</p>
 <form class="card" action="{{.Entry}}/assign" method="post">
-<input type="hidden" name="binding" value="{{$.Binding}}">
+<input type="hidden" name="binding" value="{{$.Binding}}"><input type="hidden" name="place" value="{{.PlaceKey}}">
 <fieldset class="choice"><legend>Reports <em>{{len .Reports}}</em></legend>
 {{range .Reports}}<div class="option"><input type="checkbox" name="report" id="r-{{.ID}}" value="{{.ID}}"{{if .Chosen}} checked{{end}}>
 <div><label for="r-{{.ID}}">{{or .Name "Report without a name"}}</label><p class="hint">Imported {{.Created.Format "02 Jan 2006 15:04"}} UTC · {{.ID}}</p></div></div>

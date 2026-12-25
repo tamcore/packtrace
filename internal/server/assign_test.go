@@ -2,8 +2,10 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ const (
 	fieldReport  = "report"
 	fieldTest    = "test"
 	fieldAccount = "account"
+	fieldPlace   = "place"
 )
 
 // moveForm selects entries by their addresses.
@@ -30,7 +33,23 @@ func moveForm(action string, entries ...string) url.Values {
 	return form
 }
 
+var hidden = regexp.MustCompile(`<input type="hidden" name="([a-z]+)" value="([^"]*)">`)
+
+// fields returns the hidden fields of a page.
+func fields(body string) url.Values {
+	out := url.Values{}
+	for _, m := range hidden.FindAllStringSubmatch(body, -1) {
+		out.Add(m[1], m[2])
+	}
+	return out
+}
+
+// post sends a form for the place that the page of the selection shows now.
 func (x archive) post(entry string, form url.Values) *http.Request {
+	if w := httptest.NewRecorder(); entry != "" {
+		x.h.ServeHTTP(w, visit("/admin"+entry+"/assign", x.admin.cookie))
+		form.Set(fieldPlace, fields(w.Body.String()).Get(fieldPlace))
+	}
 	return confirmForm(x.admin.cookie, "/admin"+entry+"/assign", form)
 }
 
@@ -154,6 +173,49 @@ func TestRefusedMoveChangesNothing(t *testing.T) {
 	check(t, x.h, stale, http.StatusConflict)
 	if !reflect.DeepEqual(contents(t, x.dir), before) {
 		t.Error("a refused form changed something")
+	}
+}
+
+// Two admins work on the same entry. The second one is faster, so the confirmation of the first one names an old place.
+func TestConfirmationOfAnOldPlaceMovesNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		entry  func(archive) string
+		action string
+		vin    string
+	}{
+		"report":                          {func(x archive) string { return x.own }, ui.MoveAssign, ""},
+		"battery test":                    {func(x archive) string { return x.entry }, ui.MoveAssign, ""},
+		"report of a VIN history":         {func(x archive) string { return x.public }, ui.MoveAssign, testVIN},
+		"deletion in a VIN history":       {func(x archive) string { return x.public }, ui.MoveDelete, testVIN},
+		"deletion after an account ended": {func(x archive) string { return x.former }, ui.MoveDelete, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := fullArchive(t)
+			entry := c.entry(x)
+			form := assignTo(newcomer(t, x.db, "receiver"), c.vin, entry)
+			form.Set(fieldAction, c.action)
+			late := fields(check(t, x.h, x.post(entry, form), http.StatusOK).Body.String())
+			late.Set(fieldAction, c.action)
+			early := fields(page(t, x.h, x.admin.cookie, "/admin"+entry+"/assign"))
+
+			other, faster := x, newcomer(t, x.db, "faster")
+			other.admin = x.second(t)
+			check(t, x.h, other.post(entry, sure(assignTo(faster, c.vin, entry))), http.StatusSeeOther)
+			before := contents(t, x.dir)
+			for _, old := range []url.Values{late, early} {
+				for k, v := range form {
+					if old[k] == nil {
+						old[k] = v
+					}
+				}
+				w := check(t, x.h, confirmForm(x.admin.cookie, "/admin"+entry+"/assign", old), http.StatusConflict)
+				contains(t, w.Body.String(), entriesMoved, "faster · Vehicle 1")
+			}
+			if !reflect.DeepEqual(contents(t, x.dir), before) {
+				t.Error("an old confirmation changed something")
+			}
+			check(t, x.h, visit(entry, faster.cookie), http.StatusOK)
+		})
 	}
 }
 

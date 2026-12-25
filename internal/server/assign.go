@@ -1,7 +1,9 @@
 package server
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -32,13 +34,13 @@ const (
 
 func (a appServer) selectReport(w http.ResponseWriter, r *http.Request) {
 	if f, ok := a.found(w, r, a.db.ReportOf); ok {
-		a.selection(w, r, f, store.Selection{Reports: []string{f.ID}}, "", http.StatusOK)
+		a.selection(w, r, f, itself(f), "", http.StatusOK)
 	}
 }
 
 func (a appServer) selectTest(w http.ResponseWriter, r *http.Request) {
 	if f, ok := a.found(w, r, a.db.TestOf); ok {
-		a.selection(w, r, f, store.Selection{Tests: []string{f.ID}}, "", http.StatusOK)
+		a.selection(w, r, f, itself(f), "", http.StatusOK)
 	}
 }
 
@@ -64,7 +66,8 @@ func (a appServer) selection(w http.ResponseWriter, r *http.Request, f store.Fil
 
 // moveOf reads the entries at the place of f and the accounts. It answers a failure itself.
 func (a appServer) moveOf(w http.ResponseWriter, r *http.Request, f store.Filed, sel store.Selection) (ui.Move, bool) {
-	m := ui.Move{Entry: strings.TrimSuffix(r.URL.Path, "/assign"), Place: f.Place(), AsksVIN: f.Vehicle.Number == 0,
+	m := ui.Move{Entry: strings.TrimSuffix(r.URL.Path, "/assign"), Place: f.Place(), PlaceKey: placeKey(f.Vehicle),
+		AsksVIN: f.Vehicle.Number == 0,
 		Unowned: f.Vehicle.Owner == "", VIN: r.PostForm.Get("vin")}
 	reports, tests, total, err := a.db.Neighbours(r.Context(), f, moveLimit)
 	accounts, failed := a.db.Accounts(r.Context(), time.Now())
@@ -101,6 +104,10 @@ func (a appServer) move(w http.ResponseWriter, r *http.Request, f store.Filed) {
 	if !sameSession(w, r) {
 		return
 	}
+	if r.PostForm.Get("place") != placeKey(f.Vehicle) {
+		a.selection(w, r, f, itself(f), entriesMoved, http.StatusConflict)
+		return
+	}
 	sel := store.Selection{From: f.Vehicle, Reports: r.PostForm["report"], Tests: r.PostForm["test"]}
 	m, ok := a.moveOf(w, r, f, sel)
 	if !ok {
@@ -121,6 +128,20 @@ func (a appServer) move(w http.ResponseWriter, r *http.Request, f store.Filed) {
 	default:
 		a.askMove(w, r, sel, m, action, car)
 	}
+}
+
+// placeKey identifies the owner and the vehicle that a form shows. Another admin can move the entry before the form
+// comes back, and then the form must not apply to the new place. The key hides the VIN digest of a VIN history.
+func placeKey(v store.Vehicle) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte("place:"+v.Owner+":"+v.Key)))
+}
+
+// itself selects only the entry in the address.
+func itself(f store.Filed) store.Selection {
+	if f.Test.Provider != "" {
+		return store.Selection{Tests: []string{f.ID}}
+	}
+	return store.Selection{Reports: []string{f.ID}}
 }
 
 // refusedMove returns the message and the status for a selection that cannot be confirmed, or 0.

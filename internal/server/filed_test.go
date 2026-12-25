@@ -178,8 +178,8 @@ func TestOnlyAnAdminOpensThePagesOfAnAdmin(t *testing.T) {
 	}
 }
 
-// demotion returns a function that takes the role of the admin away, by another admin.
-func (x archive) demotion(t *testing.T) func() error {
+// second signs in another admin.
+func (x archive) second(t *testing.T) driver {
 	t.Helper()
 	ctx, now, second := t.Context(), time.Now(), newcomer(t, x.db, "second")
 	if err := x.db.SetRole(ctx, x.admin.acting(t, x.db), second.ID, store.RoleAdmin, now); err != nil {
@@ -189,7 +189,14 @@ func (x archive) demotion(t *testing.T) func() error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func() error { return x.db.SetRole(ctx, store.Acting{Token: token}, x.admin.ID, store.RoleUser, now) }
+	return driver{second.Account, &http.Cookie{Name: cookieName, Value: token}}
+}
+
+// demotion returns a function that takes the role of the admin away, by another admin.
+func (x archive) demotion(t *testing.T) func() error {
+	t.Helper()
+	by := store.Acting{Token: x.second(t).cookie.Value}
+	return func() error { return x.db.SetRole(t.Context(), by, x.admin.ID, store.RoleUser, time.Now()) }
 }
 
 func TestFormerAdminGetsNoData(t *testing.T) {

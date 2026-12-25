@@ -11,6 +11,7 @@ const (
 // Move lets an admin select entries of one place, or asks to confirm the action.
 type Move struct {
 	Entry, Place   string // the address of the entry that opened the page, and the text of its place
+	PlaceKey       string // comes back with the form, so that it applies only to this place
 	Reports, Tests []Movable
 	Hidden         int // entries that are not in the lists
 	Accounts       []store.AccountEntry
