@@ -9,7 +9,7 @@ id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
   --tmpfs /data:rw,uid=65532,gid=65532,mode=0700 -p "127.0.0.1:$port:8080" "$image")
 trap 'docker rm -f "$id" >/dev/null; rm -rf "$work"' EXIT
 
-curl --retry 8 --retry-connrefused --fail "$base/readyz"
+curl --retry 8 --retry-connrefused --retry-all-errors --fail "$base/readyz"
 
 vin=TEST0000000000001
 curl -fsS -o /dev/null -c "$work/cookies" -d "vin=$vin" "$base/open"
