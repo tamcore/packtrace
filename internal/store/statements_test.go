@@ -197,12 +197,10 @@ WHEN (SELECT count(*) FROM reports WHERE inputs_expired IS NOT NULL)=3 BEGIN SEL
 	}
 }
 
-// The log only grows while a reader needs its old content.
-func TestRetentionStopsAtALongReader(t *testing.T) {
-	db, log := bulky(t)
-	put(t, db.db.pool, "PRAGMA busy_timeout=50")
-	other := openRaw(t, filepath.Dir(log))
-	reader, err := other.BeginTx(t.Context(), nil)
+// longReader reads the database of the log in a transaction and returns its number of reports.
+func longReader(t *testing.T, log string) (*sql.Tx, int) {
+	t.Helper()
+	reader, err := openRaw(t, filepath.Dir(log)).BeginTx(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,6 +208,36 @@ func TestRetentionStopsAtALongReader(t *testing.T) {
 	if err = reader.QueryRowContext(t.Context(), "SELECT count(*) FROM reports").Scan(&reports); err != nil {
 		t.Fatal(err)
 	}
+	return reader, reports
+}
+
+// The removed inputs stay in the log until the reader ends, also when no other report is left to do.
+func TestRetentionIsNotCompleteBeforeTheLogIsEmpty(t *testing.T) {
+	db, log := bulky(t)
+	put(t, db.db.pool, "PRAGMA busy_timeout=50")
+	reader, _ := longReader(t, log)
+	oldest := time.Unix(0, 1)
+	for _, want := range []int{1, 0} {
+		if n, _, err := db.Expire(t.Context(), oldest, true); !errors.Is(err, ErrLogInUse) || n != want {
+			t.Error("the log still has its content", n, want, err)
+		}
+	}
+	if err := reader.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, err := db.Expire(t.Context(), oldest, true); err != nil || n != 0 {
+		t.Error(n, err)
+	}
+	if info, err := os.Stat(log); err != nil || info.Size() != 0 {
+		t.Error("the log keeps its content", err)
+	}
+}
+
+// The log only grows while a reader needs its old content.
+func TestRetentionStopsAtALongReader(t *testing.T) {
+	db, log := bulky(t)
+	put(t, db.db.pool, "PRAGMA busy_timeout=50")
+	reader, reports := longReader(t, log)
 	n, size, err := db.Expire(t.Context(), time.Unix(99, 0), true)
 	if !errors.Is(err, ErrLogInUse) || n != 1 || size != expireStep {
 		t.Error("want one finished step", n, size, err)

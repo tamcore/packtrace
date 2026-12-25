@@ -79,12 +79,9 @@ func (s *Store) Expire(ctx context.Context, before time.Time, apply bool) (n int
 		if err == nil {
 			n, size = n+reports, size+inputs
 		}
-		// Also after an error, so that a full volume gets its space back. Another step needs an empty log.
-		flushed := s.flush(ctx, s.db.pool)
-		if reports == 0 && errors.Is(flushed, ErrLogInUse) {
-			flushed = nil
-		}
-		if err = errors.Join(err, flushed); err != nil || reports == 0 {
+		// Also after an error, so that a full volume gets its space back. The log can still hold removed inputs, so
+		// the retention is complete only when the log is empty.
+		if err = errors.Join(err, s.flush(ctx, s.db.pool)); err != nil || reports == 0 {
 			return n, size, err
 		}
 	}
