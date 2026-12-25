@@ -161,7 +161,7 @@ func served(t *testing.T, more ...string) (int, string) {
 }
 
 func TestServeChecksTheAccessBeforeItListens(t *testing.T) {
-	const listens = `"msg":"listening"`
+	const listens = `"msg":"cannot listen"` // after all checks
 	setAdmin(t, adminName, "")
 	for _, args := range [][]string{nil, {"--access", "vin"}} {
 		if code, log := served(t, args...); code != 1 || !strings.Contains(log, listens) {

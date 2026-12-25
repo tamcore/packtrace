@@ -68,6 +68,8 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 
 Behind a TLS proxy, append `serve --listen :8080 --data /data --secure-cookies` to `docker run`. Add `--access both` or `--access accounts` for [accounts](accounts.md), and pass the first admin with `-e PACKTRACE_ADMIN_USER -e PACKTRACE_ADMIN_PASS`, so that the values come from your environment and not from the command line. To issue a setup code, run `docker run --rm -v packtrace-data:/data packtrace:local setup-code --data /data --vin <VIN>`.
 
+At a stop, the server accepts no new connection and waits up to 25 seconds for running uploads. It then closes the other connections, and the browser gets no answer. The server saves an upload completely or not at all. It can have saved the report just before the connection closed, so look at the history before you send the file again. Kubernetes waits 30 seconds by default, but `docker stop` waits only 10. Add `--stop-timeout 30` to `docker run` to use the full time.
+
 The process runs as UID/GID 65532. A new named volume, as in the example, gets this owner from the image. For a bind mount, or a volume that already exists, set the ownership on a dedicated empty directory first.
 
 ## Kubernetes
