@@ -173,9 +173,11 @@ func (s *Store) one(ctx context.Context, table, id string) (Filed, error) {
 	return list[0], nil
 }
 
-// Ownership counts the accounts and the entries without an owner: those of VIN histories and of deleted accounts.
+// Ownership counts the accounts and the entries without an owner: public reports, and those of VIN histories
+// and of deleted accounts.
 type Ownership struct {
 	Accounts                   int
+	PublicReports              int
 	VINReports, VINTests       int
 	FormerReports, FormerTests int
 }
@@ -185,13 +187,15 @@ func (s *Store) Ownership(ctx context.Context) (Ownership, error) {
 		count   = "(SELECT count(*) FROM "
 		unowned = " x WHERE owner IS NULL"
 		former  = unowned + " AND EXISTS(SELECT 1 FROM vehicles v WHERE v.id=x.vehicle))"
+		public  = unowned + " AND vehicle LIKE '" + linkKey + "%')"
 	)
 	var o Ownership
 	err := s.db.QueryRowContext(ctx, "SELECT "+count+"accounts),"+
 		count+reportTable+unowned+"),"+count+testTable+unowned+"),"+
-		count+reportTable+former+","+count+testTable+former).
-		Scan(&o.Accounts, &o.VINReports, &o.VINTests, &o.FormerReports, &o.FormerTests)
-	o.VINReports -= o.FormerReports
+		count+reportTable+former+","+count+testTable+former+","+
+		count+reportTable+public).
+		Scan(&o.Accounts, &o.VINReports, &o.VINTests, &o.FormerReports, &o.FormerTests, &o.PublicReports)
+	o.VINReports -= o.FormerReports + o.PublicReports
 	o.VINTests -= o.FormerTests
 	return o, err
 }

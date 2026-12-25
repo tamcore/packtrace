@@ -59,3 +59,19 @@ func TestPublicReportHasOnlyItsLink(t *testing.T) {
 		t.Error("an admin must see both", total, err)
 	}
 }
+
+func TestPublicReportsHaveTheirOwnCount(t *testing.T) {
+	db := openDB(t, t.TempDir())
+	r, raw := snapshot(t)
+	for range 2 {
+		u := Upload{Report: r, Profile: assumed(t), Raw: raw}
+		if err := db.Publish(t.Context(), NewLink(), time.Now(), u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, _ := vehicles(t)
+	seed(t, db, v, time.Now())
+	if n, err := db.Ownership(t.Context()); err != nil || n != (Ownership{PublicReports: 2, VINReports: 1}) {
+		t.Errorf("counts %+v %v", n, err)
+	}
+}

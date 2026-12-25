@@ -93,7 +93,7 @@ func TestEntriesOfAllOwners(t *testing.T) {
 func TestOwnership(t *testing.T) {
 	db, own, _, _ := owners(t)
 	got, err := db.Ownership(t.Context())
-	if want := (Ownership{2, 1, 1, 1, 1}); err != nil || got != want {
+	if want := (Ownership{2, 0, 1, 1, 1, 1}); err != nil || got != want {
 		t.Errorf("%+v %v", got, err)
 	}
 	logins, err := db.Logins(t.Context())
