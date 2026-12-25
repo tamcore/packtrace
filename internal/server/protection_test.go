@@ -117,7 +117,7 @@ func TestFailedPasswordFormEchoesNothing(t *testing.T) {
 	owner := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, http.StatusSeeOther)
 	const typed = "synthetic canary value"
 	form := url.Values{fieldCurrent: {password}, fieldNew: {typed}, fieldRepeat: {typed + "2"}}
-	body := check(t, h, post("/password", form, owner), http.StatusBadRequest).Body.String()
+	body := check(t, h, confirmForm(owner, "/password", form), http.StatusBadRequest).Body.String()
 	contains(t, body, isProtected, `role="alert"`, "The new passwords do not match.")
 	lacks(t, body, typed, password)
 }

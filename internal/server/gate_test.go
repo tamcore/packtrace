@@ -151,7 +151,7 @@ var vehicleAnswers = map[string]vehicleAnswer{
 	}},
 	"POST /password": {canaryName, func(_ *testing.T, _ http.Handler, _ *store.Store, c *http.Cookie, _,
 		_ string) *http.Request {
-		return post("/password", url.Values{fieldCurrent: {wrong}}, c)
+		return confirmForm(c, "/password", url.Values{fieldCurrent: {wrong}})
 	}},
 	"POST /tests": {"not state it", func(_ *testing.T, _ http.Handler, _ *store.Store, c *http.Cookie, _,
 		_ string) *http.Request {

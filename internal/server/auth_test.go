@@ -67,6 +67,7 @@ const (
 	fieldRepeat  = "repeat"
 	fieldAction  = "action"
 	fieldProfile = "profile"
+	removeAction = "remove"
 )
 
 func TestProtectedVehicle(t *testing.T) {
@@ -118,7 +119,7 @@ func TestThrottle(t *testing.T) {
 func TestChangePassword(t *testing.T) {
 	h, db := app(t)
 	unprotected := login(t, h, testVIN)
-	check(t, h, post("/password", url.Values{fieldCurrent: {"x"}}, unprotected), 409)
+	check(t, h, confirmForm(unprotected, "/password", url.Values{fieldCurrent: {"x"}}), 409)
 	check(t, h, post("/password", url.Values{}, nil), 401)
 	owner := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
 	other := openWith(t, h, testVIN, password, 303)
@@ -127,25 +128,56 @@ func TestChangePassword(t *testing.T) {
 	}
 	next := "another synthetic passphrase"
 	change := url.Values{fieldCurrent: {wrong}, fieldNew: {next}, fieldRepeat: {next}}
-	check(t, h, post("/password", change, owner), 401)
+	check(t, h, confirmForm(owner, "/password", change), 401)
 	change.Set(fieldCurrent, password)
 	change.Set("repeat", "typo")
-	check(t, h, post("/password", change, owner), 400)
+	check(t, h, confirmForm(owner, "/password", change), 400)
 	change.Set(fieldNew, "short")
 	change.Set("repeat", "short")
-	check(t, h, post("/password", change, owner), 400)
+	check(t, h, confirmForm(owner, "/password", change), 400)
 	change.Set(fieldNew, next)
 	change.Set("repeat", next)
-	owner = given(check(t, h, post("/password", change, owner), 303))[0]
+	owner = given(check(t, h, confirmForm(owner, "/password", change), 303))[0]
 	check(t, h, visit("/", owner), 200)
 	if strings.Contains(check(t, h, visit("/", other), 200).Body.String(), "Saved reports") {
 		t.Fatal("prior session survived password change")
 	}
 	openWith(t, h, testVIN, password, 401)
-	remove := url.Values{fieldCurrent: {next}, fieldAction: {"remove"}}
-	owner = given(check(t, h, post("/password", remove, owner), 303))[0]
+	remove := url.Values{fieldCurrent: {next}, fieldAction: {removeAction}}
+	owner = given(check(t, h, confirmForm(owner, "/password", remove), 303))[0]
 	check(t, h, visit("/", owner), 200)
 	openWith(t, h, testVIN, "", 303)
+}
+
+// Two vehicles can have the same password, so the password alone does not show which one the form belongs to.
+func TestPasswordFormOfAnotherVehicleChangesNothing(t *testing.T) {
+	h, db := app(t)
+	first := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
+	second := enroll(t, h, siblingVIN, setupCode(t, db, siblingVIN), password, 303)
+	forms := passwords.FindAllString(page(t, h, first, "/"), -1)
+	if len(forms) != 2 {
+		t.Fatal("password forms", len(forms))
+	}
+	for _, form := range forms {
+		contains(t, form, `name="binding" value="`+binding(visit("/", first))+`"`)
+	}
+	for name, form := range map[string]url.Values{"change": change("another synthetic passphrase"),
+		"remove": {fieldCurrent: {password}, fieldAction: {removeAction}}} {
+		for _, bound := range []string{binding(visit("/", first)), ""} {
+			form.Set("binding", bound)
+			w := check(t, h, post("/password", form, second), http.StatusConflict)
+			if !strings.Contains(w.Body.String(), "Vehicle changed") || len(given(w)) != 0 {
+				t.Errorf("%s with %q: %s", name, bound, w.Body)
+			}
+		}
+	}
+	for _, vin := range []string{testVIN, siblingVIN} {
+		openWith(t, h, vin, "", 401)
+		openWith(t, h, vin, password, 303)
+	}
+	for _, c := range []*http.Cookie{first, second} {
+		contains(t, page(t, h, c, "/"), "Password protected")
+	}
 }
 
 func TestSecureCookie(t *testing.T) {

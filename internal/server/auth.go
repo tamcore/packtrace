@@ -246,14 +246,8 @@ func (a appServer) claim(ctx context.Context, v store.Vehicle, code, pw string, 
 }
 
 func (a appServer) password(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.vehicle(r)
+	v, ok := a.boundWithin(w, r, formLimit)
 	if !ok {
-		http.Error(w, ended(r), http.StatusUnauthorized)
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
-	if r.ParseForm() != nil {
-		http.Error(w, "Invalid request", 400)
 		return
 	}
 	hash, err := a.db.Credential(r.Context(), v)

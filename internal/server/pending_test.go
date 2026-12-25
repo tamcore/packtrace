@@ -35,8 +35,7 @@ func TestSessionEndRemovesPendingUpload(t *testing.T) {
 	owner := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
 	gone("new password")
 	asked(t, h, openWith(t, h, testVIN, password, 303), src)
-	check(t, h, post("/password", url.Values{fieldCurrent: {password}, fieldNew: {password + "2"},
-		fieldRepeat: {password + "2"}}, owner), 303)
+	check(t, h, confirmForm(owner, "/password", change(password+"2")), 303)
 	gone("password change from another session")
 }
 

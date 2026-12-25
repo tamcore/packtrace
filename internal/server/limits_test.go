@@ -134,11 +134,11 @@ func TestFullLineAnswersAtOnce(t *testing.T) {
 	queued, done := make(chan struct{}, 1), make(chan int, 1)
 	hook := argonQueued
 	argonQueued = func() { queued <- struct{}{} }
-	go func() { done <- serve(h, post("/password", change(next), owner)) }()
+	go func() { done <- serve(h, confirmForm(owner, "/password", change(next))) }()
 	receive(t, queued, 1, "requests with a session in the line")
 	argonQueued = hook
 	a.line.total = maxWaiting + 1
-	busyAt(post("/password", change(next), owner))
+	busyAt(confirmForm(owner, "/password", change(next)))
 	a.line.total, a.line.visitors = 1, 0
 	for range argonSlots {
 		<-a.argon
