@@ -36,6 +36,8 @@ func accountVehicleWrites(t *testing.T, db *Store, h history, now time.Time) map
 	t.Helper()
 	out := webWrites(t, db, h.v, now, h.report, h.entry, "")
 	out["NameVehicle"] = func(token string) error { return db.NameVehicle(t.Context(), token, h.v, now, familyCar) }
+	out["RemoveReport"] = func(token string) error { return db.RemoveReport(t.Context(), token, h.v, now, h.report) }
+	out["RemoveVehicle"] = func(token string) error { return db.RemoveVehicle(t.Context(), token, h.v, now) }
 	out["AddVehicle"] = func(token string) error {
 		_, car := vehicles(t)
 		_, err := db.AddVehicle(t.Context(), token, h.v.Owner, car, now)
@@ -67,20 +69,23 @@ func TestEveryWebWriteOfAnAccountNeedsItsSession(t *testing.T) {
 	wantState(t, db.db.pool, before)
 }
 
+// ownedRows returns the accounts and all rows with an owner.
+func ownedRows(t *testing.T, db *Store) []string {
+	t.Helper()
+	out := make([]string, 0, len(replacedTables)+2)
+	for _, table := range append([]string{"accounts", "vehicles"}, replacedTables...) {
+		out = append(out, dump(t, db.db.pool, table)...)
+	}
+	return out
+}
+
 // The session ends while each write waits for the lock of its account. So a sign-out also waits for a running write.
 func TestSessionThatEndsDuringTheWaitStopsEveryWrite(t *testing.T) {
 	one, two := servers(t)
 	vin, _ := vehicles(t)
 	h := accountHistory(t, one, "first", vin)
 	writes := accountVehicleWrites(t, two, h, time.Now())
-	data := func() []string {
-		out := make([]string, 0, len(replacedTables)+2)
-		for _, table := range append([]string{"accounts", "vehicles"}, replacedTables...) {
-			out = append(out, dump(t, one.db.pool, table)...)
-		}
-		return out
-	}
-	before := data()
+	before := ownedRows(t, one)
 	for name, write := range writes {
 		token, done := session(t, one, h.v), make(chan error, 1)
 		err := one.exclusive(t.Context(), h.v.Owner, func(tx *sql.Tx) error {
@@ -96,7 +101,7 @@ func TestSessionThatEndsDuringTheWaitStopsEveryWrite(t *testing.T) {
 			t.Errorf("%s did not wait for the end of its session: %v", name, err)
 		}
 	}
-	if !slices.Equal(data(), before) {
+	if !slices.Equal(ownedRows(t, one), before) {
 		t.Error("a refused write changed something")
 	}
 }

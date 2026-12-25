@@ -53,6 +53,7 @@ const (
 	storeMove         cause = "store: assign or delete entries"
 	storeVehicles     cause = "store: list the vehicles of an account"
 	storeName         cause = "store: rename a report"
+	storeRemoval      cause = "store: delete a report or a vehicle"
 	storeCapture      cause = "store: save a capture date"
 	storeConfirmation cause = "store: confirm an interval"
 	storeConfirmed    cause = "store: read the confirmed intervals"

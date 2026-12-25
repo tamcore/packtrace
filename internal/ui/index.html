@@ -113,6 +113,7 @@
 <input id="captured" name="captured" type="date" min="2000-01-01" value="{{.Corrected}}" aria-describedby="captured-hint">
 <button>Save capture date <span>→</span></button>
 </form></details>
+{{if $.Base}}<p class="actions"><a href="/reports/{{.ID}}/delete">Delete report</a></p>{{end}}
 {{end}}{{with .Conditions false}}<section class="card conditions" id="conditions"><h2>Test conditions</h2>
 {{with .Rows}}<dl>{{range .}}<dt>{{.Label}}</dt><dd>{{.Text}} <span>{{.Origin}}</span></dd>{{end}}</dl>{{end}}
 {{range .Notes}}<p class="hint">{{.}}</p>{{end}}</section>{{end}}
@@ -155,6 +156,7 @@
 {{if .Start}}<details><summary>Starting readings</summary>{{template "channels" (.Start.Under .Profile)}}</details>{{end}}
 {{end}}
 {{else if .Review}}{{template "review" .}}
+{{else if .Removal}}{{template "removal" .}}
 {{else if .Test}}{{template "test" .}}
 {{else if .Trend}}{{template "trend" .}}
 {{else}}
@@ -243,6 +245,7 @@
 <input id="car-name" name="name" maxlength="80" autocomplete="off" value="{{.Name}}" aria-describedby="vehicle-name-hint">
 <button class="secondary">Save name</button>
 </form>
+<p class="actions"><a href="{{.To "/delete"}}">Remove vehicle</a></p>
 </section>
 {{end}}
 {{define "scope"}}{{if .Intervals}}Packtrace saves a confirmation or dashboard readings for one interval. The saved report, the recalculated preview and Battery over time use them only for the same interval under the same rules ({{.Algorithm}}).{{else}}Packtrace saves the readings for the saved report, the recalculated preview and Battery over time.{{end}} The saved analysis stays unchanged.{{end}}

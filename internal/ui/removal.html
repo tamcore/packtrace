@@ -1,0 +1,32 @@
+{{define "removal"}}
+{{template "back" .}}
+<section class="review">
+{{with .Removal.Entry}}
+<h1>Delete this report?</h1>
+<p><b>{{.Label}}</b>, imported {{.Date}}, is deleted from {{$.Label}}. You cannot undo this.</p>
+<ul>
+<li>The result, the original files and your entries for this report are deleted: confirmed intervals, dashboard readings and the capture date.</li>
+<li>Battery tests and all other reports stay. With the last report, the remembered profile of the vehicle is deleted too.</li>
+<li>Older backups of this server can still contain the report.</li>
+</ul>
+<form class="card" action="/reports/{{.ID}}/delete" method="post">
+<input type="hidden" name="binding" value="{{$.Binding}}">
+<button>Delete report</button>
+<a href="/reports/{{.ID}}">Keep report</a>
+</form>
+{{else}}
+<h1>Remove this vehicle?</h1>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{with .Removal.Left}}
+<p><b>Only an empty vehicle can be removed.</b> {{$.Label}} still has {{.}}.</p>
+<p class="actions"><a href="{{$.To "/"}}">Keep vehicle</a></p>
+{{else}}
+<p><b>{{.Label}}</b> is removed from your account with its name and its remembered profile. You cannot undo this. Its number is not used again. If you add the same VIN later, the vehicle gets a new number.</p>
+<form class="card" action="{{.To "/delete"}}" method="post">
+<input type="hidden" name="binding" value="{{.Binding}}">
+<button>Remove vehicle</button>
+<a href="{{.To "/"}}">Keep vehicle</a>
+</form>
+{{end}}{{end}}
+</section>
+{{end}}

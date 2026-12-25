@@ -1,6 +1,6 @@
 # Operator data lifecycle
 
-Original exports can contain GPS coordinates, the VIN, timestamps and other driver data. A [`.brc` recording](brc.md#private-data-in-the-file) always contains the VIN and the address of the adapter. The `packtrace` binary has operator-only subcommands to inspect, back up, restore and delete this data. The only data that the web UI can delete are [entered battery tests](independent-tests.md). No route serves the raw uploads. A person who only knows a VIN cannot download them.
+Original exports can contain GPS coordinates, the VIN, timestamps and other driver data. A [`.brc` recording](brc.md#private-data-in-the-file) always contains the VIN and the address of the adapter. The `packtrace` binary has operator-only subcommands to inspect, back up, restore and delete this data. In a vehicle session, the web UI can delete only [entered battery tests](independent-tests.md). An [account](accounts-design.md) can also delete [its own reports](#deletion-in-an-account). No route serves the raw uploads. A person who only knows a VIN cannot download them.
 
 This page describes SQLite, the default storage. [PostgreSQL](postgresql.md#commands) lists what differs there.
 
@@ -60,6 +60,15 @@ packtrace retention --data ./data --older-than 180d --yes    # apply
 ```
 
 `--older-than` takes days (`180d`) or a Go duration (`4320h`). Zero, negative and out-of-range ages are refused before the database is opened. Retention removes only the original inputs of reports imported before the cutoff. The saved analysis, the PDF and the history entry stay. The report page then hides **Recalculate**, shows a note that the inputs were removed, and the history marks the entry `inputs removed`. A recalculation request returns HTTP 410. Retention keeps the stored profile, interval confirmations, dashboard readings and the [capture date](trend.md#capture-date) that a user entered. The user entered them, they are not raw exports, and they apply to the kept analysis. Entering dashboard readings on the original view still works. On the recalculated view it returns HTTP 410 like the recalculation. Retention also keeps every [entered battery test](independent-tests.md), whatever its age. The user entered it, and it has no original file.
+
+## Deletion in an account
+
+The account routes are not active in a release yet. They will work as follows:
+
+- **Report.** The saved report has the link **Delete report**, with a confirmation page. The deletion removes the same data as `packtrace delete` with the scope `report`: the result, the original files, the stored profile, the confirmations, the dashboard readings and the capture date. With the last report of the vehicle, the remembered profile goes too. Battery tests stay.
+- **Vehicle.** **Remove vehicle** on the vehicle page works only without reports and battery tests. It deletes the name and the remembered profile. The number is never used again.
+- Only the owner can do this. Reports of other accounts and of the VIN history stay, also with the same VIN and the same recording. A vehicle session cannot delete a report, because everyone who knows the VIN of an unprotected vehicle can have one.
+- Older backups still contain the data. See [WAL limitations](#wal-limitations) for the traces in the files of the database.
 
 ## Delete a report or its sources
 
