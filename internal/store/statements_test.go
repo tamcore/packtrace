@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -193,6 +194,40 @@ WHEN (SELECT count(*) FROM reports WHERE inputs_expired IS NOT NULL)=3 BEGIN SEL
 	put(t, db.db.pool, "DROP TRIGGER late")
 	if n, _, err = db.Expire(t.Context(), time.Unix(99, 0), true); err != nil || n != 5 {
 		t.Error("the repetition must do the rest", n, err)
+	}
+}
+
+// The log only grows while a reader needs its old content.
+func TestRetentionStopsAtALongReader(t *testing.T) {
+	db, log := bulky(t)
+	put(t, db.db.pool, "PRAGMA busy_timeout=50")
+	other := openRaw(t, filepath.Dir(log))
+	reader, err := other.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reports int
+	if err = reader.QueryRowContext(t.Context(), "SELECT count(*) FROM reports").Scan(&reports); err != nil {
+		t.Fatal(err)
+	}
+	n, size, err := db.Expire(t.Context(), time.Unix(99, 0), true)
+	if !errors.Is(err, ErrLogInUse) || n != 1 || size != expireStep {
+		t.Error("want one finished step", n, size, err)
+	}
+	if info, err := os.Stat(log); err != nil || info.Size() > 2*expireStep {
+		t.Error("the log grew with every step", err)
+	}
+	if err = db.checkpoint(t.Context()); err != nil {
+		t.Error("a deletion must not fail because of a reader", err)
+	}
+	if err = reader.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, err = db.Expire(t.Context(), time.Unix(99, 0), true); err != nil || n != reports-1 {
+		t.Error("the repetition must do the rest", n, err)
+	}
+	if info, err := os.Stat(log); err != nil || info.Size() != 0 {
+		t.Error("the log keeps its size", err)
 	}
 }
 

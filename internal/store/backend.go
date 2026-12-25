@@ -117,8 +117,15 @@ func (sqliteBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64) 
 	return len(ids), size, nil
 }
 
-// flush moves zeroed pages into the main file and truncates the WAL when no reader blocks it.
+// ErrLogInUse says that a reader blocked the end of a write-ahead log for the whole busy timeout.
+var ErrLogInUse = errors.New("another process still reads the database, so its log cannot be emptied. Try again later")
+
+// flush moves zeroed pages into the main file and truncates the WAL.
 func (sqliteBackend) flush(ctx context.Context, db *sql.DB) error {
 	var busy, frames, done int
-	return db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done)
+	err := db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done)
+	if err == nil && busy != 0 {
+		return ErrLogInUse
+	}
+	return err
 }
