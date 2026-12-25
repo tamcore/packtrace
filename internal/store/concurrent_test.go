@@ -87,6 +87,38 @@ func TestPasswordChangeEndsSimultaneousOpenings(t *testing.T) {
 	}
 }
 
+// patiently repeats a call a few times while the database is busy, because the writers of a test can hold the lock for
+// longer than the busy timeout.
+func patiently(do func() error) error {
+	const attempts = 5
+	var err error
+	for range attempts {
+		if err = do(); !IsBusy(err) {
+			break
+		}
+	}
+	return err
+}
+
+func TestPatientlyHasALimit(t *testing.T) {
+	busy, other := serverError{state: "SQLSTATE 55P03"}, errors.New("other")
+	for _, c := range []struct {
+		answers []error
+		want    error
+		calls   int
+	}{{[]error{nil}, nil, 1}, {[]error{busy, busy, nil}, nil, 3}, {[]error{busy, other}, other, 2},
+		{[]error{busy}, busy, 5}} {
+		calls := 0
+		err := patiently(func() error {
+			calls++
+			return c.answers[min(calls, len(c.answers))-1]
+		})
+		if !errors.Is(err, c.want) || calls != c.calls {
+			t.Error(c.answers, err, calls)
+		}
+	}
+}
+
 // A write that a request started earlier must not land after the end of the session was confirmed.
 func TestNoWriteAfterTheEndOfTheSession(t *testing.T) {
 	ctx := t.Context()
@@ -124,8 +156,9 @@ func TestNoWriteAfterTheEndOfTheSession(t *testing.T) {
 				if added.Load() < 5 {
 					t.Error("the writers stopped before the end of the session")
 				}
-				if err := end(one, token, a); err != nil {
+				if err := patiently(func() error { return end(one, token, a) }); err != nil {
 					t.Error(err)
+					return
 				}
 				atEnd, _ = one.RemoveTests(ctx, a, false)
 			})
