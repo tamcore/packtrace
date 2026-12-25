@@ -46,6 +46,7 @@ func accountEnds(t *testing.T, s site, c *http.Cookie) map[string]func() {
 }
 
 func TestEndedAccountSessionGetsNoData(t *testing.T) {
+	t.Parallel()
 	for how := range accountEnds(t, site{}, nil) {
 		for _, remember := range []string{"", rememberMe} {
 			t.Run(how+"/"+remember, func(t *testing.T) {
@@ -73,6 +74,7 @@ func TestEndedAccountSessionGetsNoData(t *testing.T) {
 
 // An account has own routes for its vehicles. The routes of a VIN stay closed for it, and a report of a VIN is unknown.
 func TestAccountSessionOpensNoVINHistory(t *testing.T) {
+	t.Parallel()
 	s := accountSite(t)
 	person := signIn(t, s.h, ownLogin)
 	swap := func(req *http.Request) *http.Request {

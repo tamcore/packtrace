@@ -133,6 +133,7 @@ func wantOverFull(t *testing.T, h http.Handler, db *store.Store, c *http.Cookie,
 
 // The older versions refuse such a charge. A remembered or selected older version must not bring this limit back.
 func TestChargeAboveFullUsesNewestVersion(t *testing.T) {
+	t.Parallel()
 	rec, v := brctest.FromLong(overFull(t), recorded), battery.Ref{ID: firstVersion.ID, Version: 2}
 	rec.VIN = testVIN
 	otherCar := rec

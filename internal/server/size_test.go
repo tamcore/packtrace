@@ -96,6 +96,7 @@ func TestArchiveWithHundredRecordingsIsImported(t *testing.T) {
 
 // A report from before the limit keeps all its intervals and pages.
 func TestLargerSavedReportStaysUsable(t *testing.T) {
+	t.Parallel()
 	const last = "?interval=510"
 	h, db := app(t)
 	c := login(t, h, testVIN)

@@ -216,6 +216,7 @@ func TestPasswordResumptionLogsVINOnlyAfterwards(t *testing.T) {
 
 // A rejected file adds no VIN. An open vehicle keeps logging its own.
 func TestRejectedUploadLogsNoVINOfTheFile(t *testing.T) {
+	t.Parallel()
 	good := native(t).BRC()
 	for name, c := range map[string]struct {
 		src    string

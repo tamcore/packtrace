@@ -67,6 +67,7 @@ func sure(form url.Values) url.Values {
 }
 
 func TestAssignmentOfAReport(t *testing.T) {
+	t.Parallel()
 	for name, source := range map[string]func(archive) (string, string){
 		"account":         func(x archive) (string, string) { return x.own, "" },
 		"deleted account": func(x archive) (string, string) { return x.former, "" },
@@ -178,6 +179,7 @@ func TestRefusedMoveChangesNothing(t *testing.T) {
 
 // Two admins work on the same entry. The second one is faster, so the confirmation of the first one names an old place.
 func TestConfirmationOfAnOldPlaceMovesNothing(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		entry  func(archive) string
 		action string

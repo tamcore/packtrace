@@ -178,6 +178,7 @@ func TestRoutesOfEachAccessMode(t *testing.T) {
 }
 
 func TestAccessByAccountIgnoresVehicleSessions(t *testing.T) {
+	t.Parallel()
 	for name, prepare := range webWrites {
 		t.Run(name, func(t *testing.T) {
 			old, db, dir := openApp(t)
