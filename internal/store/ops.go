@@ -124,6 +124,11 @@ func removeReport(ctx context.Context, tx *sql.Tx, v Vehicle, id string) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM reports"+ofVehicle+" AND id=?", rowsOf(v, id)...); err != nil {
 		return err
 	}
+	return forgetEmpty(ctx, tx, v)
+}
+
+// forgetEmpty deletes the remembered profile of a vehicle without reports.
+func forgetEmpty(ctx context.Context, tx *sql.Tx, v Vehicle) error {
 	_, err := tx.ExecContext(ctx, `DELETE FROM profile_preferences WHERE vehicle=?1 AND owner IS NOT DISTINCT FROM ?2
 AND NOT EXISTS (SELECT 1 FROM reports WHERE vehicle=?1 AND owner IS NOT DISTINCT FROM ?2)`, rowsOf(v)...)
 	return err

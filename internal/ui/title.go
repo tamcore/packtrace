@@ -20,12 +20,16 @@ const (
 	PageDelete   = "delete"
 	PageReports  = "reports"
 	PageUnowned  = "unowned"
+	PageMove     = "move"
+	PageAssign   = "assign-entries"
+	PageRemove   = "delete-entries"
 )
 
 var pageTitles = map[string]string{PageSignIn: "Sign in", PageAccount: "Account",
 	PageCode: "Set a password with a code", PageAccounts: "Accounts",
 	PageManage: "Manage an account", PageDelete: "Delete an account",
-	PageReports: "All reports", PageUnowned: "Reports without an account"}
+	PageReports: "All reports", PageUnowned: "Reports without an account",
+	PageMove: "Assign entries", PageAssign: "Confirm the assignment", PageRemove: "Confirm the deletion"}
 
 // state follows the order of the template.
 func (v View) state() string {

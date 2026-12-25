@@ -82,17 +82,22 @@ func (s *Store) Logins(ctx context.Context) (map[string]string, error) {
 	return out, err
 }
 
-// filed reads no result and no original file.
-func (s *Store) filed(ctx context.Context, table, which string, args ...any) ([]Filed, error) {
+// filedQuery reads no result and no original file. For the reports of one vehicle, SQLite needs only the index
+// vehicle_history.
+func filedQuery(table, which string) string {
 	content := "name"
 	if table == testTable {
 		content = "data"
 	}
-	entries, err := s.db.QueryContext(ctx, "SELECT id,created,"+content+",vehicle,owner,"+
-		"(SELECT login FROM accounts WHERE id=x.owner),"+
-		"(SELECT suffix FROM vehicles WHERE id=x.vehicle),"+
-		"(SELECT number FROM vehicles WHERE id=x.vehicle),"+
-		"(SELECT name FROM vehicles WHERE id=x.vehicle) FROM "+table+" x"+which, args...)
+	return "SELECT id,created," + content + ",vehicle,owner," +
+		"(SELECT login FROM accounts WHERE id=x.owner)," +
+		"(SELECT suffix FROM vehicles WHERE id=x.vehicle)," +
+		"(SELECT number FROM vehicles WHERE id=x.vehicle)," +
+		"(SELECT name FROM vehicles WHERE id=x.vehicle) FROM " + table + " x" + which
+}
+
+func (s *Store) filed(ctx context.Context, table, which string, args ...any) ([]Filed, error) {
+	entries, err := s.db.QueryContext(ctx, filedQuery(table, which), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -106,6 +111,37 @@ func (s *Store) filed(ctx context.Context, table, which string, args ...any) ([]
 		out = append(out, f)
 	}
 	return out, entries.Err()
+}
+
+const (
+	newestThere = ofVehicle + " ORDER BY created DESC,id LIMIT ?"
+	itselfFirst = ofVehicle + " ORDER BY id=? DESC,created DESC,id LIMIT ?"
+)
+
+// neighbours returns the newest entries of one table at the place of f, first f itself, and the number of all.
+func (s *Store) neighbours(ctx context.Context, table string, f Filed, limit int) ([]Filed, int, error) {
+	var total int
+	err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM "+table+ofVehicle, rowsOf(f.Vehicle)...).Scan(&total)
+	if err != nil {
+		return nil, 0, err
+	}
+	which, args := newestThere, rowsOf(f.Vehicle, limit)
+	if (table == testTable) == (f.Test.Provider != "") {
+		which, args = itselfFirst, rowsOf(f.Vehicle, f.ID, limit)
+	}
+	list, err := s.filed(ctx, table, which, args...)
+	return list, total, err
+}
+
+// Neighbours returns the reports and the battery tests at the place of f, each at most limit: first f itself, then the
+// newest. It also returns the number of all entries there.
+func (s *Store) Neighbours(ctx context.Context, f Filed, limit int) (reports, tests []Filed, total int, err error) {
+	reports, total, err = s.neighbours(ctx, reportTable, f, limit)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	tests, more, err := s.neighbours(ctx, testTable, f, limit)
+	return reports, tests, total + more, err
 }
 
 // ReportOf returns a report of any owner with its place, or sql.ErrNoRows.

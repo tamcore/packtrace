@@ -36,6 +36,9 @@ var drop string
 //go:embed password.html
 var password string
 
+//go:embed assign.html
+var move string
+
 //go:embed filed.html
 var filed string
 
@@ -147,6 +150,8 @@ type View struct {
 	// Base starts the addresses of a vehicle of an account, whose Label and Name the page shows. All are empty in a
 	// vehicle session.
 	Base, Label, Name string
+	// Move is the selection or the confirmation of an admin who moves entries.
+	Move *Move
 	// Admin marks a page that shows an admin the entry of another owner. It cannot change the entry.
 	Admin bool
 
@@ -222,7 +227,7 @@ func New() *template.Template {
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password +
-		account + admin + listing + filed))
+		account + admin + listing + filed + move))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

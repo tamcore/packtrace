@@ -146,6 +146,10 @@ func adminAnswers(x archive) map[string]*http.Request {
 		"GET /admin/reports/{id}/latest":     see(x.own + "/latest"),
 		"GET /admin/reports/{id}/latest/pdf": see(x.own + "/latest/pdf"),
 		"GET /admin/tests/{id}":              see(x.entry),
+		"GET /admin/reports/{id}/assign":     see(x.own + "/assign"),
+		"GET /admin/tests/{id}/assign":       see(x.entry + "/assign"),
+		"POST /admin/reports/{id}/assign":    x.post(x.own, assignTo(x.admin, "", x.own)),
+		"POST /admin/tests/{id}/assign":      x.post(x.entry, assignTo(x.admin, "", x.entry)),
 	}
 }
 
@@ -155,6 +159,9 @@ func TestOnlyAnAdminOpensThePagesOfAnAdmin(t *testing.T) {
 	for route, r := range adminAnswers(x) {
 		check(t, x.h, r, http.StatusOK)
 		path := r.URL.Path
+		if r.Method != http.MethodGet {
+			continue // see TestOnlyAnAdminMovesEntries
+		}
 		if body := check(t, x.h, visit(path, x.a.cookie), http.StatusNotFound).Body.String(); body != unknownPage {
 			t.Errorf("%s for the owner: %q", route, body)
 		}
@@ -171,8 +178,8 @@ func TestOnlyAnAdminOpensThePagesOfAnAdmin(t *testing.T) {
 	}
 }
 
-// demotion returns a function that takes the role of the admin away, by another admin.
-func (x archive) demotion(t *testing.T) func() error {
+// second signs in another admin.
+func (x archive) second(t *testing.T) driver {
 	t.Helper()
 	ctx, now, second := t.Context(), time.Now(), newcomer(t, x.db, "second")
 	if err := x.db.SetRole(ctx, x.admin.acting(t, x.db), second.ID, store.RoleAdmin, now); err != nil {
@@ -182,7 +189,14 @@ func (x archive) demotion(t *testing.T) func() error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func() error { return x.db.SetRole(ctx, store.Acting{Token: token}, x.admin.ID, store.RoleUser, now) }
+	return driver{second.Account, &http.Cookie{Name: cookieName, Value: token}}
+}
+
+// demotion returns a function that takes the role of the admin away, by another admin.
+func (x archive) demotion(t *testing.T) func() error {
+	t.Helper()
+	by := store.Acting{Token: x.second(t).cookie.Value}
+	return func() error { return x.db.SetRole(t.Context(), by, x.admin.ID, store.RoleUser, time.Now()) }
 }
 
 func TestFormerAdminGetsNoData(t *testing.T) {
