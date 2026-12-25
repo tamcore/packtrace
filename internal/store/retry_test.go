@@ -8,7 +8,7 @@ import (
 // The user can also select another vehicle after a failure, and this save can lose its answer too.
 func TestRepeatedAttemptSavesOneReportForEachVehicle(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	r, raw := snapshot(t)
 	u := Upload{Report: r, Profile: assumed(t), Raw: raw, Attempt: NewAttempt()}
 	ids := map[string]bool{}

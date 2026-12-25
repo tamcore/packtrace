@@ -209,7 +209,7 @@ func TestFailedUpgradeChangesNothing(t *testing.T) {
 	for place, part := range map[string]float64{"start": 0, "middle": 0.5, "end": 1} {
 		t.Run(place, func(t *testing.T) {
 			dir := t.TempDir()
-			raw, hash := previous(t, dir, a)
+			raw := previous(t, dir, a)
 			before := state(t, raw)
 			repair := breakScript(t, part)
 			for range 2 {
@@ -219,7 +219,7 @@ func TestFailedUpgradeChangesNothing(t *testing.T) {
 				wantState(t, raw, before)
 			}
 			repair()
-			wantAccess(t, openDB(t, dir), a, hash)
+			wantNoOldAccess(t, openDB(t, dir))
 			if n := schemaVersion(t, raw); n != len(migrations) {
 				t.Error("version", n)
 			}
@@ -231,7 +231,7 @@ func TestFailedUpgradeChangesNothing(t *testing.T) {
 func TestInterruptedUpgradeChangesNothing(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	a, _ := vehicles(t)
-	raw, hash := previous(t, dir, a)
+	raw := previous(t, dir, a)
 	before := state(t, raw)
 	tx, err := raw.BeginTx(ctx, nil)
 	if err != nil {
@@ -255,7 +255,7 @@ func TestInterruptedUpgradeChangesNothing(t *testing.T) {
 		put(t, raw, "SELECT pg_terminate_backend(?)", pid)
 	}
 	wantState(t, raw, before)
-	wantAccess(t, openDB(t, dir), a, hash)
+	wantNoOldAccess(t, openDB(t, dir))
 }
 
 // crashed copies the files of a database as they are on the disk now.
@@ -271,7 +271,7 @@ func crashed(t *testing.T, dir string) string {
 func TestUpgradesAtTheSameTimeRunOnce(t *testing.T) {
 	dir := t.TempDir()
 	a, _ := vehicles(t)
-	raw, hash := previous(t, dir, a)
+	raw := previous(t, dir, a)
 	dsn := pgtest.DSN(t, dir)
 	const starts = 5
 	errs := make(chan error, starts)
@@ -296,7 +296,7 @@ func TestUpgradesAtTheSameTimeRunOnce(t *testing.T) {
 	if n := schemaVersion(t, raw); n != len(migrations) {
 		t.Error("version", n)
 	}
-	wantAccess(t, openDB(t, dir), a, hash)
+	wantNoOldAccess(t, openDB(t, dir))
 }
 
 func TestBothBackendsHaveTheSameSchema(t *testing.T) {

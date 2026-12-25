@@ -81,13 +81,11 @@ func TestOnlyALiveAdminChangesAccounts(t *testing.T) {
 			admin, a := join(t, db, adminLogin, RoleAdmin), join(t, db, ownLogin, RoleUser)
 			former := join(t, db, otherLogin, RoleAdmin)
 			put(t, db.db.pool, "UPDATE accounts SET role='user' WHERE id=?", former.ID)
-			v, _ := vehicles(t)
 			ended := signIn(t, db, admin.Account, oldHash, false, now)
 			if err := db.SignOut(ctx, ended); err != nil {
 				t.Fatal(err)
 			}
-			tokens := map[string]string{"user": a.token, "former admin": former.token, "ended": ended, "none": "",
-				"VIN session": session(t, db, v)}
+			tokens := map[string]string{"user": a.token, "former admin": former.token, "ended": ended, "none": ""}
 			before := access(t, db.db)
 			for who, token := range tokens {
 				if err := adminChanges(ctx, db, token, a.ID, now)[name](); !errors.Is(err, ErrDenied) {

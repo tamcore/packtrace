@@ -39,7 +39,7 @@ func trips(t *testing.T, minutes ...int) []Upload {
 // A repeated CSV of an archive is known. The same CSV on its own stays a new report.
 func TestImportOnceFindsEveryRecording(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	raw := []string{brctest.FromLong(shortDrive, time.Date(2026, 2, 3, 10, 0, 0, 0, time.UTC)).Long()}
 	r, err := battery.Analyze(raw)
 	if err != nil {
@@ -63,7 +63,7 @@ func TestImportOnceFindsEveryRecording(t *testing.T) {
 func TestImportBatch(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	token := session(t, db, a)
 	batch := trips(t, 0, 1, 2)
 	first, err := db.Import(ctx, token, a, time.Now(), batch[:1])
@@ -96,7 +96,7 @@ func TestImportBatch(t *testing.T) {
 func TestDeletionKeepsRestOfBatch(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	other := seed(t, db, b, time.Now())
 	all, err := db.Import(ctx, session(t, db, a), a, time.Now(), trips(t, 0, 1, 2))
 	if err != nil {
@@ -115,7 +115,7 @@ func TestDeletionKeepsRestOfBatch(t *testing.T) {
 func TestImportBatchIsAtomic(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	token := session(t, db, a)
 	batch := trips(t, 0, 1)
 	broken := append(slices.Clone(batch), Upload{Profile: batch[0].Profile})
@@ -135,7 +135,7 @@ func TestImportBatchIsAtomic(t *testing.T) {
 // Both servers save the same recordings in another order at the same time.
 func TestServersImportABatchOnce(t *testing.T) {
 	one, two := servers(t)
-	a, _ := vehicles(t)
+	a, _ := cars(t, one)
 	batch := trips(t, 0, 1, 2)
 	back := slices.Clone(batch)
 	slices.Reverse(back)
@@ -177,7 +177,7 @@ func TestServersImportABatchOnce(t *testing.T) {
 func TestBatchBackupAndRestore(t *testing.T) {
 	sqliteOnly(t)
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	batch := trips(t, 0, 1)
 	saved, err := db.Import(t.Context(), session(t, db, a), a, time.Now(), batch)
 	if err != nil {

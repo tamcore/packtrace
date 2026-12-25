@@ -11,7 +11,7 @@ import (
 // enrich adds a row to every table of entries.
 func enrich(t *testing.T, db *Store, token string, v Vehicle, report string) {
 	t.Helper()
-	writes := webWrites(t, db, v, time.Now(), report, "", "")
+	writes := webWrites(t, db, v, time.Now(), report, "")
 	for _, name := range []string{"Confirm", "SetDashboard", "CorrectCapture"} {
 		if err := writes[name](token); err != nil {
 			t.Fatal(name, err)
@@ -27,7 +27,7 @@ func TestRemovedReportIsOnlyThatOfTheOwner(t *testing.T) {
 	recording := trips(t, 0)[0]
 	mine := fill(t, db, one.token, one.add(t, vin), 1, recording)
 	others := []filled{fill(t, db, two.token, two.add(t, vin), 2, recording),
-		fill(t, db, session(t, db, vin), vin, 3, recording), fill(t, db, one.token, one.add(t, sibling), 4, recording)}
+		fillOld(t, db, vin, 3, recording), fill(t, db, one.token, one.add(t, sibling), 4, recording)}
 	second, err := db.Import(ctx, one.token, mine.v, now, trips(t, 1))
 	if err != nil {
 		t.Fatal(err)

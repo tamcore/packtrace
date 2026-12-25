@@ -33,7 +33,7 @@ func correct(t *testing.T, db *Store, v Vehicle, id, day string) {
 
 func TestCorrectionStaysBesideTheOriginal(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	id := seed(t, db, a, time.Now())
 	before := stored(t, db, id)
 	wantCorrected(t, db, a, id, "")
@@ -62,7 +62,7 @@ func TestCorrectionLifecycle(t *testing.T) {
 	sqliteOnly(t)
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	id, other := seed(t, db, a, time.Now()), seed(t, db, b, time.Now())
 	correct(t, db, a, id, correctedDay)
 	correct(t, db, b, other, correctedDay)
@@ -124,7 +124,7 @@ func past(t *testing.T, db *Store, v Vehicle, limit, wantTotal int) []Past {
 func TestPastIsBoundedAndIsolated(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	ids, foreign := repeated(t, db, a, 4), seed(t, db, b, time.Now())
 	bounds, reading := Bounds{"segments/4", 1, 2}, battery.Dashboard{Start: 90, End: 12}
 	for v, id := range map[Vehicle]string{a: ids[3], b: foreign} {

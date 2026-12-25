@@ -20,7 +20,9 @@ func testsOnly(t *testing.T, db *Store, admin person, account, former bool, ref 
 			t.Fatal(err)
 		}
 	}
-	if err := db.Remember(t.Context(), session(t, db, v), v, time.Now(), ref); err != nil {
+	if !account {
+		rememberOld(t, db, v, ref)
+	} else if err := db.Remember(t.Context(), session(t, db, v), v, time.Now(), ref); err != nil {
 		t.Fatal(err)
 	}
 	enter(t, db, v, workshop("2026-05-01"))

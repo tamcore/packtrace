@@ -18,15 +18,14 @@ func withoutGrants(state []string) []string {
 }
 
 func TestEveryWriteKeepsTheOwners(t *testing.T) {
-	a, _ := vehicles(t)
-	prepare := func() (*Store, map[string]func(string) error) {
+	prepare := func() (*Store, Vehicle, map[string]func(string) error) {
 		db := openDB(t, t.TempDir())
-		accountWithReport(t, db.db.pool, "first", a)
-		return db, allWrites(t, db, a)
+		a, _ := cars(t, db)
+		return db, a, allWrites(t, db, a)
 	}
-	_, all := prepare()
+	_, _, all := prepare()
 	for name := range all {
-		db, writes := prepare()
+		db, a, writes := prepare()
 		if err := writes[name](session(t, db, a)); err != nil && !errors.Is(err, ErrDenied) {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -165,7 +164,6 @@ func TestRestoreEndsAccountSessions(t *testing.T) {
 	file := filepath.Join(copied, databaseFile)
 	source := twoAccounts(t, t.TempDir())
 	a, _ := vehicles(t)
-	token := session(t, source, a)
 	want := state(t, source.db.pool)
 	sum, err := source.Backup(ctx, file)
 	if err != nil || sum.Accounts != 2 || sum.Unowned != 1 || sum.Reports != 3 {
@@ -182,9 +180,6 @@ func TestRestoreEndsAccountSessions(t *testing.T) {
 		}
 	}
 	wantState(t, target.db.pool, withoutGrants(want))
-	if _, err = target.Lookup(ctx, token, time.Now()); err != nil {
-		t.Error("the restore ended a session of a VIN history", err)
-	}
 	wantState(t, openRaw(t, copied), want)
 }
 

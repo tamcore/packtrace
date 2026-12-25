@@ -25,8 +25,7 @@ func result(t *testing.T, db *Store, id string) string {
 func TestRename(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, _ := VehicleFor("TEST0000000000001")
-	b, _ := VehicleFor("TEST0000000010001")
+	a, b := cars(t, db)
 	src := rawPair()
 	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, assumed(t), src, tripName)
 	if err != nil {

@@ -17,24 +17,21 @@ func openSession(t *testing.T, db *Store, account string, end time.Time) string 
 }
 
 // wrongSessions returns tokens that must not write for first. second is another account with the same VIN.
-func wrongSessions(t *testing.T, db *Store, first, second history, vin Vehicle) map[string]string {
+func wrongSessions(t *testing.T, db *Store, first, second history) map[string]string {
 	t.Helper()
 	now := time.Now()
 	closed := openSession(t, db, first.v.Owner, now.Add(time.Hour))
 	if err := db.SignOut(t.Context(), closed); err != nil {
 		t.Fatal(err)
 	}
-	withoutOwner := first.v
-	withoutOwner.Owner = ""
 	return map[string]string{"signed out": closed, "past its end": openSession(t, db, first.v.Owner, now),
-		"of another account": session(t, db, second.v), "of the VIN": session(t, db, vin),
-		"of the vehicle without its owner": session(t, db, withoutOwner), "that nobody has": "x", "without a token": ""}
+		"of another account": session(t, db, second.v), "that nobody has": "x", "without a token": ""}
 }
 
 // accountVehicleWrites has every method that writes for a web request of an account on its vehicles.
 func accountVehicleWrites(t *testing.T, db *Store, h history, now time.Time) map[string]func(token string) error {
 	t.Helper()
-	out := webWrites(t, db, h.v, now, h.report, h.entry, "")
+	out := webWrites(t, db, h.v, now, h.report, h.entry)
 	out["NameVehicle"] = func(token string) error { return db.NameVehicle(t.Context(), token, h.v, now, familyCar) }
 	out["RemoveReport"] = func(token string) error { return db.RemoveReport(t.Context(), token, h.v, now, h.report) }
 	out["RemoveVehicle"] = func(token string) error { return db.RemoveVehicle(t.Context(), token, h.v, now) }
@@ -50,8 +47,8 @@ func TestEveryWebWriteOfAnAccountNeedsItsSession(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	vin, _ := vehicles(t)
 	first, second := accountHistory(t, db, "first", vin), accountHistory(t, db, "second", vin)
-	wrong := wrongSessions(t, db, first, second, vin)
-	taken, own := second.v, session(t, db, first.v)
+	wrong := wrongSessions(t, db, first, second)
+	taken, own, old := second.v, session(t, db, first.v), vinHistory(t, db, vin)
 	taken.Owner = first.v.Owner
 	before, now := state(t, db.db.pool), time.Now()
 	for how, token := range wrong {
@@ -61,9 +58,16 @@ func TestEveryWebWriteOfAnAccountNeedsItsSession(t *testing.T) {
 			}
 		}
 	}
-	for name, write := range webWrites(t, db, taken, now, second.report, second.entry, "") {
+	for name, write := range webWrites(t, db, taken, now, second.report, second.entry) {
 		if err := write(own); !errors.Is(err, ErrDenied) {
 			t.Errorf("%s with the vehicle of another account: %v", name, err)
+		}
+	}
+	for name, write := range webWrites(t, db, old.v, now, old.report, old.entry) {
+		for _, token := range []string{own, ""} {
+			if err := write(token); !errors.Is(err, ErrDenied) {
+				t.Errorf("%s in a VIN history: %v", name, err)
+			}
 		}
 	}
 	wantState(t, db.db.pool, before)

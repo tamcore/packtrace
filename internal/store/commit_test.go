@@ -29,7 +29,8 @@ func EndBeforeCommit(t *testing.T, end func()) {
 
 func TestEndBeforeTheCommitKeepsItsReason(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	v, _ := VehicleFor("TEST0000000000001")
+	v, _ := cars(t, db)
+	token := session(t, db, v)
 	for name, c := range map[string]struct {
 		end   func(context.CancelFunc) func()
 		class string
@@ -40,12 +41,12 @@ func TestEndBeforeTheCommitKeepsItsReason(t *testing.T) {
 	} {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		EndBeforeCommit(t, c.end(cancel))
-		token, err := db.Unlock(ctx, v, "", time.Now())
+		_, err := db.AddTest(ctx, token, v, time.Now(), workshop("2026-05-01"))
 		if !errors.Is(err, c.want) || ErrorClass(err) != c.class || IsBusy(err) {
 			t.Errorf("%s: %v is %q", name, err, ErrorClass(err))
 		}
-		if _, err = db.Lookup(t.Context(), token, time.Now()); !errors.Is(err, sql.ErrNoRows) {
-			t.Errorf("%s: the session exists: %v", name, err)
+		if n := rowCount(t, db, testTable); n != 0 {
+			t.Errorf("%s: saved %d tests", name, n)
 		}
 		cancel()
 	}

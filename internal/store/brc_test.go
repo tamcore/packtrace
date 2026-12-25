@@ -51,9 +51,12 @@ func TestNativeStoredWithoutMetadata(t *testing.T) {
 	}
 }
 
-func keptExactly(t *testing.T, db *Store, id string, raw []string) {
+// scratch is the place of a report that only gives its files.
+var scratch = Vehicle{Key: "scratch"}
+
+func keptExactly(t *testing.T, db *Store, a Vehicle, id string, raw []string) {
 	t.Helper()
-	a, b := vehicles(t)
+	_, b := vehicles(t)
 	if e, got, err := db.Get(t.Context(), a, id, true); err != nil || !slices.Equal(got, raw) || !e.Native.Cut {
 		t.Fatal("report or original bytes changed", err)
 	}
@@ -67,7 +70,7 @@ func TestNativeBackupAndRestore(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	a, _ := vehicles(t)
 	id, raw := nativeReport(t, db, a)
-	keptExactly(t, db, id, raw)
+	keptExactly(t, db, a, id, raw)
 	file := filepath.Join(t.TempDir(), "backup.db")
 	if sum, err := db.Backup(t.Context(), file); err != nil || sum.Recalculated != 1 || sum.Changed != 0 {
 		t.Fatal(sum, err)
@@ -76,7 +79,7 @@ func TestNativeBackupAndRestore(t *testing.T) {
 	if sum, err := other.Restore(t.Context(), file); err != nil || sum.Recalculated != 1 {
 		t.Fatal(sum, err)
 	}
-	keptExactly(t, other, id, raw)
+	keptExactly(t, other, a, id, raw)
 }
 
 func TestNativeRetentionAndDeletion(t *testing.T) {
@@ -103,20 +106,11 @@ func TestNativeRetentionAndDeletion(t *testing.T) {
 func TestImportNeedsLiveSession(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	now := time.Now()
 	r, raw := snapshot(t)
-	tokens := map[string]string{"unknown": "x", "none": ""}
-	for name, open := range map[string]struct {
-		v  Vehicle
-		at time.Time
-	}{"other vehicle": {b, now}, "expired": {a, now.Add(-2 * TTL)}, "valid": {a, now}} {
-		token, err := db.Unlock(ctx, open.v, "", open.at)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tokens[name] = token
-	}
+	tokens := map[string]string{"unknown": "x", "none": "", "other vehicle": session(t, db, b),
+		"expired": openSession(t, db, a.Owner, now.Add(-time.Minute)), "valid": session(t, db, a)}
 	for name, token := range tokens {
 		_, err := importOne(ctx, db, token, a, now, r, assumed(t), raw, "")
 		if valid := name == "valid"; valid != (err == nil) || !valid && !errors.Is(err, ErrDenied) {
@@ -132,10 +126,7 @@ func TestImportNeedsLiveSession(t *testing.T) {
 func importer(t *testing.T, db *Store, v Vehicle, raw []string) func(name string) string {
 	t.Helper()
 	now := time.Now()
-	token, err := db.Unlock(t.Context(), v, "", now)
-	if err != nil {
-		t.Fatal(err)
-	}
+	token := session(t, db, v)
 	r, err := battery.Analyze(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -166,8 +157,8 @@ func liveSources(t *testing.T, db *Store) int {
 func TestNativeImportSavesOnce(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	db := openDB(t, dir)
-	a, _ := vehicles(t)
-	_, raw := nativeReport(t, openDB(t, t.TempDir()), a)
+	a, _ := cars(t, db)
+	_, raw := nativeReport(t, openDB(t, t.TempDir()), scratch)
 	save := importer(t, db, a, raw)
 	first := save("")
 	if save("") != first {
@@ -206,7 +197,7 @@ func TestNativeImportSavesOnce(t *testing.T) {
 
 func TestNativeImportNames(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	// Save knows nothing of repeated imports, like the reports of an older release.
 	older, raw := nativeReport(t, db, a)
 	save := importer(t, db, a, raw)
@@ -227,8 +218,8 @@ func TestNativeImportNames(t *testing.T) {
 
 func TestSimultaneousNativeImports(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
-	_, raw := nativeReport(t, openDB(t, t.TempDir()), a)
+	a, _ := cars(t, db)
+	_, raw := nativeReport(t, openDB(t, t.TempDir()), scratch)
 	save := importer(t, db, a, raw)
 	ids := make([]string, 8)
 	var wait sync.WaitGroup
@@ -243,13 +234,13 @@ func TestSimultaneousNativeImports(t *testing.T) {
 
 func TestImportNeverReturnsReportOfAnotherVehicle(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	foreign, raw := nativeReport(t, db, b)
 	id := importer(t, db, a, raw)("")
 	if id == foreign {
 		t.Fatal("returned a report of another vehicle")
 	}
-	keptExactly(t, db, id, raw)
+	keptExactly(t, db, a, id, raw)
 	if _, got, err := db.Get(t.Context(), b, foreign, true); err != nil || !slices.Equal(got, raw) {
 		t.Fatal("changed the other report", err)
 	}

@@ -20,8 +20,7 @@ func wantDashboard(t *testing.T, db *Store, v Vehicle, id string, b Bounds, want
 func TestDashboardReadings(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, _ := VehicleFor("TEST0000000000001")
-	b, _ := VehicleFor("TEST0000000010001")
+	a, b := cars(t, db)
 	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, assumed(t),
 		[]string{"raw"}, "")
 	if err != nil {
@@ -60,7 +59,7 @@ func dashboardRows(t *testing.T, db *Store, id string) int {
 func TestRemoveHandlesDashboards(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	idA, idB := seed(t, db, a, time.Now().Add(-100*day)), seed(t, db, b, time.Now().Add(-100*day))
 	reading := battery.Dashboard{Start: 90, End: 20}
 	for v, id := range map[Vehicle]string{a: idA, b: idB} {

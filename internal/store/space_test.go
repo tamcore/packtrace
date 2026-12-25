@@ -59,7 +59,7 @@ func fullVolume(t *testing.T) (db *Store, token string, free func() int64, ids [
 	dir := t.TempDir()
 	db = openDB(t, dir)
 	free = volume(t, dir, reserve+20*mib)
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	token = session(t, db, a)
 	for {
 		saved, err := db.Import(t.Context(), token, a, time.Now(), inputs(t, 2*mib))
@@ -81,7 +81,7 @@ func TestImportsKeepTheReserve(t *testing.T) {
 	if left := free(); left < reserve {
 		t.Errorf("only %d MiB are left", left/mib)
 	}
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	before := content(t, db)
 	for name, uploads := range map[string][]Upload{"single": inputs(t, 2*mib), "batch": inputs(t, 1, 1, 2*mib)} {
 		if got, err := db.Import(t.Context(), token, a, time.Now(), uploads); !errors.Is(err, ErrNoSpace) || got != nil {
@@ -99,7 +99,7 @@ func TestImportsKeepTheReserve(t *testing.T) {
 
 func TestImportsUseFreedPages(t *testing.T) {
 	db, token, _, ids := fullVolume(t)
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	for _, id := range ids[:4] {
 		if _, err := db.Remove(t.Context(), a, id, ScopeReport, true); err != nil {
 			t.Fatal(err)
@@ -179,7 +179,7 @@ func TestSimultaneousImportsKeepTheReserve(t *testing.T) {
 			for i := range all {
 				all[i] = openDB(t, dir)
 			}
-			a, _ := vehicles(t)
+			a, _ := cars(t, all[0])
 			n := allOrNothing(t, all[0], a, attempts(t, batches, a, all...))
 			if n == 0 || n == batches {
 				t.Error("want some batches", n)
@@ -201,7 +201,7 @@ func TestLogOfAnImportIsNoUsedSpace(t *testing.T) {
 	sqliteOnly(t)
 	dir := t.TempDir()
 	db := openDB(t, dir)
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	token := session(t, db, a)
 	volume(t, dir, reserve+40*mib)
 	for i := range 2 {
@@ -216,7 +216,7 @@ func TestImportsLeaveSpaceForTheLogOfAReader(t *testing.T) {
 	sqliteOnly(t)
 	dir := t.TempDir()
 	db := openDB(t, dir)
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	token := session(t, db, a)
 	free := volume(t, dir, 200*mib)
 	reader, _ := longReader(t, filepath.Join(dir, databaseFile+"-wal"))
@@ -287,7 +287,7 @@ func TestSpaceHoldsAnImport(t *testing.T) {
 func TestUnreadableSpaceBlocksNoImport(t *testing.T) {
 	sqliteOnly(t)
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	token := session(t, db, a)
 	measure(t, func(string) (int64, error) { return 0, fs.ErrPermission })
 	var log bytes.Buffer
@@ -318,7 +318,7 @@ func TestKnownRecordingNeedsNoSpace(t *testing.T) {
 	sqliteOnly(t)
 	dir := t.TempDir()
 	db := openDB(t, dir)
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	token, uploads := session(t, db, a), trips(t, 1)
 	first, err := db.Import(t.Context(), token, a, time.Now(), uploads)
 	if err != nil {

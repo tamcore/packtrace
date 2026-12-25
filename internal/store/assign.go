@@ -118,11 +118,10 @@ WHERE id=?3 AND vehicle=?4 AND owner IS NOT DISTINCT FROM ?5`, to.Owner, to.Key,
 
 // endSessions ends the access of the earlier owner.
 func endSessions(ctx context.Context, tx *sql.Tx, from Vehicle) error {
-	query, key := "DELETE FROM sessions WHERE vehicle=?", from.Key
-	if from.Owner != "" {
-		query, key = "DELETE FROM account_sessions WHERE account=?", from.Owner
+	if from.Owner == "" {
+		return nil
 	}
-	_, err := tx.ExecContext(ctx, query, key)
+	_, err := tx.ExecContext(ctx, "DELETE FROM account_sessions WHERE account=?", from.Owner)
 	return err
 }
 

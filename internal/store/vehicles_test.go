@@ -196,7 +196,7 @@ func TestOnlyTheOwnerFindsItsVehicle(t *testing.T) {
 	h, other := accountHistory(t, db, "first", car), accountHistory(t, db, "second", car)
 	formerly := accountHistory(t, db, "former", car)
 	leave(t, db, formerly.v.Owner)
-	foreign := map[string]history{"another account": other, "a former account": formerly, "a VIN": vinHistory(t, db, car)}
+	foreign := map[string]history{fromAccount: other, "a former account": formerly, "a VIN": vinHistory(t, db, car)}
 	want := h.v
 	want.Number = 1
 	for name, find := range map[string]func(account string, h history) (Vehicle, error){
@@ -252,7 +252,7 @@ func TestNameOfAVehicle(t *testing.T) {
 	if got := p.list(t); !slices.Equal(got, []Vehicle{first, second}) {
 		t.Errorf("only the first name must be cleared: %+v", got)
 	}
-	if err := db.NameVehicle(ctx, session(t, db, car), car, now, familyCar); !errors.Is(err, sql.ErrNoRows) {
+	if err := db.NameVehicle(ctx, session(t, db, car), car, now, familyCar); !errors.Is(err, ErrDenied) {
 		t.Error("a VIN history has a name", err)
 	}
 }
@@ -263,6 +263,21 @@ type filled struct {
 	report string
 	ref    battery.Ref
 	test   battery.IndependentTest
+}
+
+// fillOld is fill for a VIN history of an earlier version.
+func fillOld(t *testing.T, db *Store, v Vehicle, number int, recording Upload) filled {
+	t.Helper()
+	f := filled{v, "", battery.Ref{ID: fmt.Sprint("synthetic-", number), Version: 1},
+		workshop(fmt.Sprintf("2026-05-0%d", number))}
+	var err error
+	f.report, err = db.Save(t.Context(), v, time.Now(), recording.Report, recording.Profile, recording.Raw, f.ref.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enter(t, db, v, f.test)
+	rememberOld(t, db, v, f.ref)
+	return f
 }
 
 func fill(t *testing.T, db *Store, token string, v Vehicle, number int, recording Upload) filled {
@@ -309,7 +324,7 @@ func TestTwoAccountsWithOneVINStaySeparate(t *testing.T) {
 	one, two := signedIn(t, db, ownLogin), signedIn(t, db, otherLogin)
 	recording := trips(t, 0)[0]
 	all := []filled{fill(t, db, one.token, one.add(t, vin), 1, recording),
-		fill(t, db, two.token, two.add(t, vin), 2, recording), fill(t, db, session(t, db, vin), vin, 3, recording)}
+		fill(t, db, two.token, two.add(t, vin), 2, recording), fillOld(t, db, vin, 3, recording)}
 	for _, f := range all {
 		f.wantOnly(t, db, recording, all)
 	}

@@ -31,7 +31,7 @@ func TestDeletedDataLeavesTheFiles(t *testing.T) {
 	sqliteOnly(t)
 	const input, provider = "synthetic coordinates", "Synthetic Workshop"
 	ctx, now := t.Context(), time.Now()
-	a, _ := vehicles(t)
+	var a Vehicle
 	for name, c := range map[string]struct {
 		text   string
 		remove func(db *Store, token, report, entry string) error
@@ -55,6 +55,7 @@ func TestDeletedDataLeavesTheFiles(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			db := openDB(t, dir)
+			a, _ = cars(t, db)
 			r, raw := snapshot(t)
 			report, err := db.Save(ctx, a, now, r, assumed(t), []string{raw[0] + "\n" + input}, "")
 			if err != nil {

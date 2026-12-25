@@ -93,8 +93,6 @@ func TestSignInDeletesOnlyEndedSessions(t *testing.T) {
 	for i, who := range []Account{a, b, a, b} {
 		put(t, db.db.pool, "INSERT INTO account_sessions VALUES(?,?,?)", string(rune('a'+i)), who.ID, now.Unix()-int64(i))
 	}
-	v, _ := vehicles(t)
-	vin := session(t, db, v)
 	live[signIn(t, db, a, hash, false, now)] = a
 	if n := rowCount(t, db, "account_sessions"); n != len(live) {
 		t.Error(n, "sessions, want", len(live))
@@ -103,9 +101,6 @@ func TestSignInDeletesOnlyEndedSessions(t *testing.T) {
 		if got, err := db.SignedIn(t.Context(), token, now); err != nil || got != who {
 			t.Error(got, err)
 		}
-	}
-	if _, err := db.Lookup(t.Context(), vin, now); err != nil {
-		t.Error("the session of a vehicle ended", err)
 	}
 }
 
@@ -258,31 +253,6 @@ func TestSignOutEndsOneSession(t *testing.T) {
 	}
 }
 
-func TestSessionOfOneKindIsNoneOfTheOther(t *testing.T) {
-	db := openDB(t, t.TempDir())
-	now := time.Now()
-	a, hash := account(t, db, ownLogin, "hash")
-	v, _ := vehicles(t)
-	person, vin := signIn(t, db, a, hash, false, now), session(t, db, v)
-	if _, err := db.Lookup(t.Context(), person, now); !errors.Is(err, sql.ErrNoRows) {
-		t.Error("an account session opens a vehicle", err)
-	}
-	if _, err := db.SignedIn(t.Context(), vin, now); !errors.Is(err, sql.ErrNoRows) {
-		t.Error("a vehicle session opens an account", err)
-	}
-	if _, err := db.AddTest(t.Context(), person, v, now, workshop("2026-05-01")); !errors.Is(err, ErrDenied) {
-		t.Error("an account session writes to a VIN history", err)
-	}
-	if err := errors.Join(db.SignOut(t.Context(), vin), db.Lock(t.Context(), person)); err != nil {
-		t.Error(err)
-	}
-	_, err := db.Lookup(t.Context(), vin, now)
-	_, other := db.SignedIn(t.Context(), person, now)
-	if err = errors.Join(err, other); err != nil {
-		t.Error("the end of one kind ended the other", err)
-	}
-}
-
 func TestSignInUsesTheTimeAfterItsWait(t *testing.T) {
 	one, two := servers(t)
 	a, hash := account(t, one, ownLogin, "hash")
@@ -318,8 +288,7 @@ func TestSimultaneousSignInsWithManyEndedSessions(t *testing.T) {
 	for i := range accounts {
 		accounts[i], _ = account(t, db, otherLogin+string(rune('a'+i)), passB)
 	}
-	v, _ := vehicles(t)
-	vin, now := session(t, db, v), time.Now()
+	now := time.Now()
 	kept := signIn(t, db, accounts[0], passB, true, now)
 	for range rounds {
 		tasks := make([]func(), 0, 2*len(accounts))
@@ -347,9 +316,6 @@ func TestSimultaneousSignInsWithManyEndedSessions(t *testing.T) {
 	}
 	if n := rowCount(t, db, "account_sessions"); n != len(live) {
 		t.Error(n, "sessions, want", len(live))
-	}
-	if _, err := db.Lookup(t.Context(), vin, now); err != nil || rowCount(t, db, "sessions") != 1 {
-		t.Error("the session of a vehicle changed:", err)
 	}
 }
 

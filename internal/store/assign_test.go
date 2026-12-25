@@ -18,8 +18,9 @@ type place struct {
 }
 
 const (
-	fromVIN  = "VIN history"
-	carTable = "vehicles"
+	fromVIN     = "VIN history"
+	fromAccount = "another account"
+	carTable    = "vehicles"
 )
 
 // places are the three kinds of a source. Each one has two reports and one test.
@@ -39,7 +40,7 @@ func places(t *testing.T) map[string]func(*testing.T) place {
 		fromVIN: func(t *testing.T) place {
 			return start(t, func(db *Store) history { return vinHistory(t, db, car) })
 		},
-		"another account": ofAccount,
+		fromAccount: ofAccount,
 		"deleted account": func(t *testing.T) place {
 			p := ofAccount(t)
 			if err := p.db.DeleteAccount(t.Context(), p.admin.token, p.from.v.Owner, time.Now()); err != nil {
@@ -219,7 +220,7 @@ func TestAssignmentEndsTheAccessOfTheEarlierOwner(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := prepare(t)
 			ctx, now := t.Context(), time.Now()
-			_, sibling := vehicles(t)
+			_, sibling := cars(t, p.db)
 			neighbour, earlier := session(t, p.db, sibling), session(t, p.db, p.from.v)
 			if _, err := p.assign(t, p.both()); err != nil {
 				t.Fatal(err)
@@ -227,7 +228,8 @@ func TestAssignmentEndsTheAccessOfTheEarlierOwner(t *testing.T) {
 			if _, err := p.db.SessionEnd(ctx, earlier, now); !errors.Is(err, sql.ErrNoRows) {
 				t.Error("the earlier owner still has a session", err)
 			}
-			for who, token := range map[string]string{"target": p.target.token, "admin": p.admin.token, "VIN": neighbour} {
+			for who, token := range map[string]string{"target": p.target.token, "admin": p.admin.token,
+				"neighbour": neighbour} {
 				if _, err := p.db.SessionEnd(ctx, token, now); err != nil {
 					t.Error("ended the session of", who, err)
 				}
@@ -241,10 +243,15 @@ func TestInterruptedAssignmentChangesNothing(t *testing.T) {
 	for _, table := range append([]string{reportTable, testTable}, entryTables...) {
 		events[table] = "AFTER UPDATE"
 	}
-	events[grantTables[0]] = "AFTER DELETE" // the sessions of the VIN history, which is the last step
+	const grants = "account_sessions"
+	events[grants] = "AFTER DELETE" // the sessions of the earlier owner, which is the last step
 	for table, event := range events {
+		source := fromVIN
+		if table == grants {
+			source = fromAccount
+		}
 		t.Run(table, func(t *testing.T) {
-			p := places(t)[fromVIN](t)
+			p := places(t)[source](t)
 			session(t, p.db, p.from.v)
 			before := state(t, p.db.db.pool)
 			release := trap(t, p.db, event, table)

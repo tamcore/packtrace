@@ -17,8 +17,7 @@ func rawPair() []string { return []string{"start", "end"} }
 func TestConfirm(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, _ := VehicleFor("TEST0000000000001")
-	b, _ := VehicleFor("TEST0000000010001")
+	a, b := cars(t, db)
 	id, err := db.Save(ctx, a, time.Unix(42, 0), battery.Report{Kind: kindRecording}, assumed(t),
 		[]string{"raw"}, "")
 	if err != nil {

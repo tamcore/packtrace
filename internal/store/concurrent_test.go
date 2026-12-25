@@ -32,23 +32,10 @@ func together(tasks ...func()) {
 	wg.Wait()
 }
 
-func protect(t *testing.T, db *Store, v Vehicle, hash string) string {
-	t.Helper()
-	code, err := db.IssueSetupCode(t.Context(), v, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	token, err := db.Enroll(t.Context(), v, code, hash, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
-}
-
 func TestServersImportARecordingOnce(t *testing.T) {
 	one, two := servers(t)
-	a, _ := vehicles(t)
-	_, raw := nativeReport(t, openDB(t, t.TempDir()), a)
+	a, _ := cars(t, one)
+	_, raw := nativeReport(t, openDB(t, t.TempDir()), scratch)
 	saves := []func(string) string{importer(t, one, a, raw), importer(t, two, a, raw)}
 	ids := make([]string, 8)
 	tasks := make([]func(), len(ids))
@@ -61,18 +48,20 @@ func TestServersImportARecordingOnce(t *testing.T) {
 	}
 }
 
-func TestPasswordChangeEndsSimultaneousOpenings(t *testing.T) {
+func TestPasswordChangeEndsSimultaneousSignIns(t *testing.T) {
 	ctx := t.Context()
 	one, two := servers(t)
-	a, _ := vehicles(t)
-	token := protect(t, one, a, "hash 0")
+	a := join(t, one, ownLogin, RoleUser)
+	put(t, one.db.pool, "UPDATE accounts SET hash='hash 0'")
 	for i := range rounds {
 		old, next := fmt.Sprint("hash ", i), fmt.Sprint("hash ", i+1)
 		opened := make([]string, 4)
 		var err error
-		open := func(j int) func() { return func() { opened[j], _ = two.Unlock(ctx, a, old, time.Now()) } }
+		open := func(j int) func() {
+			return func() { opened[j], _ = two.SignIn(ctx, a.Account, old, false, time.Now()) }
+		}
 		together(open(0), open(1), open(2), open(3),
-			func() { token, err = one.SetPassword(ctx, token, a, time.Now(), old, next) })
+			func() { a.token, err = one.SetAccountPassword(ctx, a.token, a.Account, old, next, time.Now()) })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,7 +69,7 @@ func TestPasswordChangeEndsSimultaneousOpenings(t *testing.T) {
 			if o == "" {
 				continue
 			}
-			if _, err := one.Lookup(ctx, o, time.Now()); err == nil {
+			if _, err := one.SignedIn(ctx, o, time.Now()); err == nil {
 				t.Fatal("a session with the old password survived the change, round", i)
 			}
 		}
@@ -122,24 +111,28 @@ func TestPatientlyHasALimit(t *testing.T) {
 // A write that a request started earlier must not land after the end of the session was confirmed.
 func TestNoWriteAfterTheEndOfTheSession(t *testing.T) {
 	ctx := t.Context()
-	for name, end := range map[string]func(*Store, string, Vehicle) error{
-		"closed": func(db *Store, token string, _ Vehicle) error { return db.Lock(ctx, token) },
-		"password": func(db *Store, token string, v Vehicle) error {
-			_, err := db.SetPassword(ctx, token, v, time.Now(), "old", "new")
+	for name, end := range map[string]func(*Store, person) error{
+		"signed out": func(db *Store, p person) error { return db.SignOut(ctx, p.token) },
+		"password": func(db *Store, p person) error {
+			_, err := db.SetAccountPassword(ctx, p.token, p.Account, oldHash, newHash, time.Now())
 			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			one, two := servers(t)
-			a, _ := vehicles(t)
-			token := protect(t, one, a, "old")
+			p := join(t, one, ownLogin, RoleUser)
+			car, _ := vehicles(t)
+			a, err := one.AddVehicle(ctx, p.token, p.ID, car, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
 			var added atomic.Int64
 			var stop atomic.Bool // set on every way out, so that a failure cannot hang
 			write := func() {
 				defer stop.Store(true)
 				for last := false; !last; added.Add(1) {
 					last = stop.Load() // one more write must fail after the end
-					if _, err := two.AddTest(ctx, token, a, time.Now(), workshop("2026-05-01")); err != nil {
+					if _, err := two.AddTest(ctx, p.token, a, time.Now(), workshop("2026-05-01")); err != nil {
 						if !errors.Is(err, ErrDenied) {
 							t.Error(err)
 						}
@@ -156,7 +149,7 @@ func TestNoWriteAfterTheEndOfTheSession(t *testing.T) {
 				if added.Load() < 5 {
 					t.Error("the writers stopped before the end of the session")
 				}
-				if err := patiently(func() error { return end(one, token, a) }); err != nil {
+				if err := patiently(func() error { return end(one, p) }); err != nil {
 					t.Error(err)
 					return
 				}
@@ -172,7 +165,7 @@ func TestNoWriteAfterTheEndOfTheSession(t *testing.T) {
 func TestOneOfSeveralChangesWins(t *testing.T) {
 	ctx := t.Context()
 	one, two := servers(t)
-	a, _ := vehicles(t)
+	a, _ := cars(t, one)
 	id, token := enter(t, one, a, workshop("2026-05-01")), session(t, one, a)
 	var won, stale atomic.Int64
 	tasks := make([]func(), 8)
@@ -196,32 +189,6 @@ func TestOneOfSeveralChangesWins(t *testing.T) {
 	}
 }
 
-func TestSetupCodeWorksOnceOnSeveralServers(t *testing.T) {
-	ctx := t.Context()
-	one, two := servers(t)
-	a, _ := vehicles(t)
-	for i := range rounds {
-		code, err := one.IssueSetupCode(ctx, a, time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		var won atomic.Int64
-		enroll := func(db *Store) func() {
-			return func() {
-				if _, err := db.Enroll(ctx, a, code, "hash", time.Now()); err == nil {
-					won.Add(1)
-				} else if !errors.Is(err, ErrDenied) {
-					t.Error(err)
-				}
-			}
-		}
-		together(enroll(one), enroll(two), enroll(one), enroll(two))
-		if won.Load() != 1 {
-			t.Fatal("round", i, "enrolled", won.Load())
-		}
-	}
-}
-
 func rowCount(t *testing.T, db *Store, table string) int {
 	t.Helper()
 	var n int
@@ -234,7 +201,7 @@ func rowCount(t *testing.T, db *Store, table string) int {
 func TestDeletionLeavesNoSimultaneousEntry(t *testing.T) {
 	ctx := t.Context()
 	one, two := servers(t)
-	a, _ := vehicles(t)
+	a, _ := cars(t, one)
 	token, b := session(t, one, a), Bounds{"x", 1, 2}
 	for range rounds {
 		id := seed(t, one, a, time.Now())
@@ -267,7 +234,7 @@ func TestDeletionLeavesNoSimultaneousEntry(t *testing.T) {
 func TestSimultaneousDeletionsForgetTheProfile(t *testing.T) {
 	ctx := t.Context()
 	one, two := servers(t)
-	a, _ := vehicles(t)
+	a, _ := cars(t, one)
 	token := session(t, one, a)
 	for i := range rounds {
 		first, second := seed(t, one, a, time.Now()), seed(t, one, a, time.Now())
@@ -330,22 +297,23 @@ func TestSimultaneousCheckpointsAreNoReader(t *testing.T) {
 	}
 }
 
-// One slow request must not block the other vehicles on PostgreSQL. SQLite has a single writer.
-func TestVehiclesDoNotBlockEachOther(t *testing.T) {
+// One slow request must not block the other accounts on PostgreSQL. SQLite has a single writer.
+func TestAccountsDoNotBlockEachOther(t *testing.T) {
 	dir := t.TempDir()
 	postgresOnly(t, dir)
 	db := openDB(t, dir)
-	a, b := vehicles(t)
+	a, b := cars(t, db)
+	first, second := session(t, db, a), session(t, db, b)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	err := db.exclusive(ctx, a.Key, func(*sql.Tx) error {
-		if _, err := db.Unlock(ctx, b, "", time.Now()); err != nil {
+	err := db.exclusive(ctx, a.Owner, func(*sql.Tx) error {
+		if _, err := db.AddTest(ctx, second, b, time.Now(), workshop("2026-05-01")); err != nil {
 			return err
 		}
 		start := time.Now()
-		_, err := db.Unlock(ctx, a, "", time.Now())
+		_, err := db.AddTest(ctx, first, a, time.Now(), workshop("2026-05-01"))
 		if err == nil || !strings.Contains(err.Error(), "holds the lock") || time.Since(start) < 4*time.Second {
-			t.Error("a second write for the vehicle must wait, but not forever", time.Since(start), err)
+			t.Error("a second write for the account must wait, but not forever", time.Since(start), err)
 		}
 		return nil
 	})

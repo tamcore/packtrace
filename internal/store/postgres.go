@@ -32,8 +32,10 @@ var (
 	pgSchema11 string
 	//go:embed pg012.sql
 	pgSchema12 string
+	//go:embed pg013.sql
+	pgSchema13 string
 	// pgMigrations continues with one script for every later SQLite migration.
-	pgMigrations = []string{pgSchema10, pgSchema11, pgSchema12}
+	pgMigrations = []string{pgSchema10, pgSchema11, pgSchema12, pgSchema13}
 )
 
 type postgresBackend struct{}
