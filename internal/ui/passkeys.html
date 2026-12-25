@@ -1,0 +1,33 @@
+{{define "passkey-sign-in"}}{{if .HasPasskeys}}
+<form action="/sign-in/passkey" method="post" data-passkey="/sign-in/passkey/options" hidden>
+<input type="hidden" name="response"><input type="hidden" name="remember">
+<button class="secondary">Sign in with a passkey</button>
+<p class="hint" data-status role="status"></p>
+</form>{{end}}{{end}}
+{{define "passkeys"}}
+<section class="card" id="passkeys">
+<h2>Passkeys <em>{{len .Passkeys}}</em></h2>
+<p>A passkey on your phone, computer or security key signs you in without a username and a password. Your password still works.</p>
+{{range .Passkeys}}<details><summary>{{.Name}}</summary>
+<p>Added {{.Created.Format "02 Jan 2006"}} · {{if .Used.IsZero}}Not used yet{{else}}Last used {{.Used.Format "02 Jan 2006 15:04"}} UTC{{end}}</p>
+<form action="/account/passkeys/{{.ID}}/revoke" method="post">
+<input type="hidden" name="binding" value="{{$.Binding}}">
+<p class="hint" id="revoke-{{.ID}}">After this, the passkey cannot sign in any more. Sessions that it opened stay. If you lost the device, also use <b>Sign out everywhere</b>.</p>
+<label for="current-{{.ID}}">Present password</label>
+<input id="current-{{.ID}}" name="current" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="revoke-{{.ID}}">
+<button class="secondary">Revoke this passkey</button>
+</form></details>
+{{else}}<p>You have no passkey yet.</p>
+{{end}}<p class="hint" data-no-passkey>This browser cannot add a passkey here. It needs JavaScript and support for passkeys.</p>
+<form action="/account/passkeys" method="post" data-passkey="/account/passkeys/options" hidden>
+<h3>Add a passkey</h3>
+<input type="hidden" name="binding" value="{{.Binding}}"><input type="hidden" name="response">
+<label for="passkey-name">Name <em>up to 80 characters, for example the device</em></label>
+<input id="passkey-name" name="name" required maxlength="80" autocomplete="off">
+<label for="passkey-current">Present password</label>
+<input id="passkey-current" name="current" type="password" required maxlength="128" autocomplete="current-password">
+<button>Add passkey <span>→</span></button>
+<p class="hint" data-status role="status"></p>
+</form>
+</section>
+{{end}}

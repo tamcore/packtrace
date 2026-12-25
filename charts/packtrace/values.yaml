@@ -68,6 +68,10 @@ admin:
 # Set the Secure attribute on session cookies. Enable behind a TLS-terminating ingress or gateway.
 secureCookies: false
 
+# Public address of the app for passkeys, for example https://packtrace.example.test. Empty turns passkeys off. They
+# work only for this host name, so read docs/accounts.md before you change it.
+passkeyOrigin: ""
+
 # SQLite temporary files. The root filesystem is read-only.
 tmp:
   sizeLimit: 64Mi

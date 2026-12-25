@@ -38,6 +38,9 @@ func openRaw(t *testing.T, dir string) *sql.DB {
 // grantOld gives a the access of an older schema: a session and, since version 2, a password and an unused code.
 func grantOld(t *testing.T, db *sql.DB, version int, a Vehicle) {
 	t.Helper()
+	if version >= onlyAccountsSchema {
+		return
+	}
 	soon := time.Now().Add(time.Hour).Unix()
 	put(t, db, "INSERT INTO sessions(digest,vehicle,suffix,expires) VALUES(?,?,?,?)", digest(oldToken), a.Key, a.Suffix,
 		soon)
@@ -178,6 +181,10 @@ func TestUpgradeEndsTheFormerAccess(t *testing.T) {
 	}
 }
 
+func without(list []string, name string) []string {
+	return slices.DeleteFunc(list, func(s string) bool { return s == name })
+}
+
 // Reports, entries and accounts stay as they are, and only the former access goes.
 func TestUpgradeDropsOnlyTheFormerAccess(t *testing.T) {
 	dir := t.TempDir()
@@ -193,7 +200,12 @@ inputs_expired,profile FROM reports WHERE id=?`, old, a.Key, o.report)
 	rows := func() (out []string) {
 		for _, table := range kept {
 			if table != "schema_version" {
-				out = append(out, dump(t, raw, table)...)
+				for _, row := range dump(t, raw, table) {
+					if table == accountTable { // the upgrade adds an empty handle
+						row = strings.Replace(row, " <nil>]", "]", 1)
+					}
+					out = append(out, row)
+				}
 			}
 		}
 		return out
@@ -201,7 +213,7 @@ inputs_expired,profile FROM reports WHERE id=?`, old, a.Key, o.report)
 	want := rows()
 	db := openDB(t, dir)
 	wantNoOldAccess(t, db)
-	if got := rows(); !slices.Equal(got, want) || !slices.Equal(tablesOf(t, raw), kept) {
+	if got := rows(); !slices.Equal(got, want) || !slices.Equal(without(tablesOf(t, raw), passkeyTable), kept) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	for v, id := range map[Vehicle]string{a: old, {Key: o.vehicle, Owner: o.account, Suffix: a.Suffix}: o.report} {

@@ -174,7 +174,7 @@ func TestLineBreakAfterThePasswordDoesNotCount(t *testing.T) {
 }
 
 // served returns the exit code and the log of a server that cannot listen on its address.
-func served(t *testing.T) (int, string) {
+func served(t *testing.T, more ...string) (int, string) {
 	t.Helper()
 	out, err := os.Create(filepath.Join(t.TempDir(), "log"))
 	if err != nil {
@@ -182,7 +182,7 @@ func served(t *testing.T) (int, string) {
 	}
 	defer func(original *os.File) { os.Stdout = original }(os.Stdout)
 	os.Stdout = out
-	code := runServer([]string{dataFlag, t.TempDir(), "--listen", "127.0.0.1:-1"})
+	code := runServer(append([]string{dataFlag, t.TempDir(), "--listen", "127.0.0.1:-1"}, more...))
 	log, err := os.ReadFile(out.Name())
 	if err != nil {
 		t.Fatal(err)
@@ -199,5 +199,18 @@ func TestServeChecksTheVariablesBeforeItListens(t *testing.T) {
 	setAdmin(t, adminName, adminPass)
 	if code, log := served(t); code != 1 || !strings.Contains(log, listens) {
 		t.Error("must accept the variables", code, log)
+	}
+}
+
+func TestServeChecksThePasskeyOrigin(t *testing.T) {
+	const flag = "--passkey-origin"
+	code, log := served(t, flag, "https://packtrace.example.test")
+	if code != 1 || !strings.Contains(log, "cannot listen") {
+		t.Error("refused a valid origin", code, log)
+	}
+	for _, origin := range []string{"http://packtrace.example.test", "https://192.0.2.1", "https://a.example.test/x"} {
+		if code, log := served(t, flag, origin); code != 2 || log != "" {
+			t.Error("accepted", origin, code, log)
+		}
 	}
 }

@@ -13,7 +13,7 @@
 {{define "sign-in"}}
 <section class="heading"><div><h1>Sign in</h1><p>Your account shows only your own reports.</p></div></section>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
-<section class="card">{{template "sign-in-form"}}</section>
+<section class="card">{{template "sign-in-form" .}}</section>
 {{end}}
 {{define "sign-in-form"}}
 <form action="/sign-in" method="post">
@@ -26,6 +26,7 @@
 <p class="hint" id="remember-hint">Keeps you signed in on this device for 30 days, also after you close the browser. Do not use it on a shared device. Without it, you are signed out after 12 hours at the latest.</p>
 <button>Sign in <span>→</span></button>
 </form>
+{{template "passkey-sign-in" .}}
 <p class="hint">An admin of this server creates the accounts. You have a one-time code? <a href="/code">Set your password</a>.</p>
 {{end}}
 {{define "mine"}}
@@ -88,6 +89,7 @@
 <input id="login-current" name="current" type="password" required maxlength="128" autocomplete="current-password">
 <button>Change username <span>→</span></button>
 </form></section>
+{{if .HasPasskeys}}{{template "passkeys" .}}{{end}}
 <section class="card" id="sessions-card">
 <h2>Sessions</h2>
 <form action="/account/sign-out" method="post">
@@ -101,7 +103,7 @@
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 <section class="card">
 <form action="/code" method="post">
-<p class="hint" id="code-hint">The code works once and for 24 hours. The new password replaces an old one, ends all sessions of the account and signs you in for 12 hours at most.</p>
+<p class="hint" id="code-hint">The code works once and for 24 hours. The new password replaces an old one, ends all sessions of the account, revokes its passkeys and signs you in for 12 hours at most.</p>
 <label for="login">Username</label>
 <input id="login" name="login" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32">
 <label for="code">One-time code <em>upper or lower case, hyphens optional</em></label>

@@ -14,11 +14,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/tamcore/packtrace/internal/server"
 	"github.com/tamcore/packtrace/internal/version"
 )
 
-const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies] | version\n" +
+const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies]" +
+	" [--passkey-origin ORIGIN] | version\n" +
 	"operator: stats | retention --older-than AGE [--yes] | backup --out FILE | restore --from FILE [--yes]" +
 	" | copy-to-postgres [--yes] | admin-code [--login NAME]" +
 	" | delete --vin VIN [--report ID [--scope report|sources] [--yes] | --scope preference|tests [--yes]]"
@@ -41,8 +43,14 @@ func runServer(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("listen", "127.0.0.1:8080", "HTTP address")
 	dir := fs.String("data", "data", "private report directory")
+	origin := fs.String("passkey-origin", "", "public address for passkeys, for example https://packtrace.example.test")
 	secure := fs.Bool("secure-cookies", false, "mark session cookies Secure behind a TLS terminator")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return 2
+	}
+	keys, err := passkeys(*origin)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "--passkey-origin:", err)
 		return 2
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -57,7 +65,7 @@ func runServer(args []string) int {
 		log.Error(err.Error())
 		return 1
 	}
-	srv := &http.Server{Handler: server.AccessLog(log, server.New(db, *secure)),
+	srv := &http.Server{Handler: server.AccessLog(log, server.NewWithPasskeys(db, *secure, keys)),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second,
 		WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -73,6 +81,14 @@ func runServer(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// passkeys returns nothing without an origin.
+func passkeys(origin string) (*webauthn.WebAuthn, error) {
+	if origin == "" {
+		return nil, nil
+	}
+	return server.Passkeys(origin)
 }
 
 // shutdownWait is for running uploads. It ends before the 30 seconds that Kubernetes waits by default.

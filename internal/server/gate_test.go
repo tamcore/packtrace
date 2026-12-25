@@ -150,6 +150,7 @@ var vehicleAnswers = map[string]vehicleAnswer{
 
 const (
 	staticScript = "static script"
+	newSession   = "answers with the form or opens a new session"
 	ownUpload    = "only about the file that this browser sent"
 	byLink       = "a public report needs no session"
 )
@@ -161,13 +162,14 @@ var withoutVehicleData = map[string]string{
 	"GET /static/drop.js":     staticScript,
 	"GET /static/password.js": staticScript,
 	"GET /static/paste.js":    staticScript,
+	"GET /static/passkey.js":  staticScript,
 	"GET /healthz":            "health of the server",
 	"GET /readyz":             "health of the server",
 	"GET /sign-in":            "form without data",
-	"POST /sign-in":           "answers with the form or opens a new session",
+	"POST /sign-in":           newSession,
 	"POST /sign-out":          "answers with a redirect",
 	"GET /code":               "form without data",
-	"POST /code":              "answers with the form or opens a new session",
+	"POST /code":              newSession,
 	"GET /account":            ownAccount,
 	"GET /admin/accounts":     adminOnly,
 
@@ -187,6 +189,11 @@ var withoutVehicleData = map[string]string{
 	"POST /admin/accounts/{id}/role":     adminOnly,
 	"POST /admin/accounts/{id}/delete":   adminOnly,
 	"POST /account/username":             ownAccount,
+	"POST /account/passkeys/options":     ownAccount,
+	"POST /account/passkeys":             ownAccount,
+	"POST /account/passkeys/{id}/revoke": ownAccount,
+	"POST /sign-in/passkey/options":      "a challenge without data",
+	"POST /sign-in/passkey":              newSession,
 	"POST /account/password":             ownAccount,
 	"POST /account/sign-out":             ownAccount,
 }

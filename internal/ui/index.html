@@ -10,7 +10,8 @@
 <script src="/static/drop.js"></script>
 <script src="/static/password.js"></script>
 <script src="/static/paste.js"></script>
-</head>
+{{if .HasPasskeys}}<script src="/static/passkey.js"></script>
+{{end}}</head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header><nav>

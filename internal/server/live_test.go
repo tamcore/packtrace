@@ -95,6 +95,8 @@ const ownAccount = "needs the session of an account, see TestEndedSessionChanges
 // adminOnly is the reason for the routes in adminRequests.
 const adminOnly = "needs the session of an admin, see TestAdminRoutesNeedAnAdmin"
 
+const passkeyOnly = "see TestStaleEnrollment and TestOnlyTheOwnerRevokesAPasskey"
+
 // withoutSession lists the routes that need no session of a user, with the check that they have instead.
 var withoutSession = map[string]string{
 	"POST /sign-in":  "opens a session with the username and the password",
@@ -104,6 +106,12 @@ var withoutSession = map[string]string{
 	"POST /account/username": ownAccount,
 	"POST /account/password": ownAccount,
 	"POST /account/sign-out": ownAccount,
+
+	"POST /account/passkeys/options":     passkeyOnly,
+	"POST /account/passkeys":             passkeyOnly,
+	"POST /account/passkeys/{id}/revoke": passkeyOnly,
+	"POST /sign-in/passkey/options":      "writes nothing",
+	"POST /sign-in/passkey":              "opens a session with a passkey",
 
 	"POST /admin/accounts":               adminOnly,
 	"POST /admin/accounts/{id}/code":     adminOnly,
