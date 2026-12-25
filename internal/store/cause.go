@@ -50,6 +50,8 @@ func ErrorClass(err error) string {
 		return "canceled"
 	case errors.Is(err, driver.ErrBadConn), errors.Is(err, sql.ErrConnDone):
 		return "connection lost"
+	case errors.Is(err, ErrNoSpace):
+		return "volume full"
 	}
 	if e, ok := errors.AsType[serverError](err); ok {
 		return cmp.Or(e.state, "no connection")

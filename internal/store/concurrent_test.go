@@ -319,7 +319,7 @@ func TestSimultaneousCheckpointsAreNoReader(t *testing.T) {
 	a, _ := vehicles(t)
 	flush := func(db *Store) func() {
 		return func() {
-			if err := db.flush(t.Context(), db.db.pool); err != nil {
+			if err := db.flush(t.Context(), db.db.pool, busyTimeout); err != nil {
 				t.Error(err)
 			}
 		}

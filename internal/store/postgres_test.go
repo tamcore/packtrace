@@ -55,7 +55,7 @@ func trap(t *testing.T, db *Store, event, table string) func() {
 			t.Fatal(err)
 		}
 	}
-	if db.backend == (sqliteBackend{}) {
+	if _, ok := db.backend.(sqliteBackend); ok {
 		exec("CREATE TRIGGER trap " + event + " ON " + table + " BEGIN SELECT RAISE(ABORT,'interrupted'); END")
 		return func() { exec("DROP TRIGGER trap") }
 	}
