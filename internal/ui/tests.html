@@ -6,11 +6,11 @@
 <div><b>{{.Provider}}</b><p>Test of {{.Day}}{{with .Odometer}} · {{.}} km{{end}} · {{entered}}</p></div>
 <b>{{with .Health}}{{.}}% entered{{else}}View{{end}} →</b></a>
 {{end}}
-<p class="actions"><a href="/tests/new">Enter a battery test</a></p>
+<p class="actions"><a href="{{.To "/tests/new"}}">Enter a battery test</a></p>
 {{end}}
 
 {{define "test"}}
-<a href="/">← Vehicle history</a>
+{{template "back" .}}
 <section class="review">
 {{if eq .Test.Mode "form"}}{{template "test-form" .}}
 {{else if eq .Test.Mode "delete"}}
@@ -48,7 +48,7 @@
 <p>Copy the values from the certificate of a workshop or test provider. <b>Only the test date and the provider are required.</b> Leave everything else empty if the certificate does not state it. The values stay marked: {{entered}}.</p>
 {{with .Test.Problems}}<aside class="problems" role="alert" tabindex="-1" autofocus><b>Not saved. Correct {{if eq (len .) 1}}this value{{else}}these {{len .}} values{{end}}:</b>
 <ul>{{range .}}<li><a href="#{{.Field}}">{{.Reason}}.</a></li>{{end}}</ul></aside>{{end}}
-<form class="card" action="/tests{{with .Test.ID}}/{{.}}{{end}}" method="post">
+<form class="card" action="{{if .Test.ID}}/tests/{{.Test.ID}}{{else}}{{.To "/tests"}}{{end}}" method="post">
 <input type="hidden" name="binding" value="{{.Binding}}">
 {{if .Test.ID}}<input type="hidden" name="revision" value="{{.Test.Revision}}">{{end}}
 {{with .Test.Input "date" "date-hint"}}<label for="date">Test date <em>required</em></label>
@@ -90,7 +90,7 @@
 </div>{{end}}
 </fieldset>
 <button>Save entry <span>→</span></button>
-<a href="{{if .Test.ID}}/tests/{{.Test.ID}}{{else}}/{{end}}">Cancel without saving</a>
+<a href="{{if .Test.ID}}/tests/{{.Test.ID}}{{else}}{{.To "/"}}{{end}}">Cancel without saving</a>
 </form>
 {{end}}
 

@@ -24,12 +24,14 @@ func (a appServer) testRoutes(m *http.ServeMux) {
 }
 
 func (a appServer) testPage(w http.ResponseWriter, r *http.Request, v store.Vehicle, p ui.TestPage, status int) {
-	a.render(w, r, ui.View{Suffix: v.Suffix, Binding: binding(r), Test: &p}, status)
+	page := pageOf(r, v)
+	page.Test = &p
+	a.render(w, r, page, status)
 }
 
 func (a appServer) newTest(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.vehicle(r)
-	if !ok {
+	v, status := a.subject(r)
+	if status != 0 {
 		http.NotFound(w, r)
 		return
 	}
@@ -38,8 +40,8 @@ func (a appServer) newTest(w http.ResponseWriter, r *http.Request) {
 
 // showTest answers the entry, its edit form and the confirmation step of a deletion.
 func (a appServer) showTest(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.vehicle(r)
-	if !ok {
+	v, status := a.subject(r)
+	if status != 0 {
 		http.NotFound(w, r)
 		return
 	}
@@ -138,7 +140,7 @@ func (a appServer) deleteTest(w http.ResponseWriter, r *http.Request) {
 	if testFailed(w, r, storeTestWrite, err) {
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, home(v), http.StatusSeeOther)
 }
 
 // session returns the token, so that a write can check it again in its own transaction.

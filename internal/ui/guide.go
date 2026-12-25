@@ -11,7 +11,13 @@ import (
 // maxSteps limits the links to single reports for each figure. The table lists all reports.
 const maxSteps = 3
 
-const importPage = "/"
+// Pages of the vehicle. Reports and tests have their own addresses.
+const (
+	importPage   = "/"
+	timePage     = "/trend"
+	odometerPage = "/trend?axis=odometer"
+	newTestPage  = "/tests/new"
+)
 
 // Guide says why series are missing on the selected axis, and what the user can do.
 type Guide struct {
@@ -24,6 +30,23 @@ type Step struct{ Text, Href string }
 func (g *Guide) step(text, href string) {
 	if s := (Step{text, href}); !slices.Contains(g.Steps, s) {
 		g.Steps = append(g.Steps, s)
+	}
+}
+
+// Move puts the links to pages of the vehicle under base.
+func (p *TrendPage) Move(base string) {
+	p.TestGuide.move(base)
+	for i := range p.Groups {
+		p.Groups[i].Guide.move(base)
+	}
+}
+
+func (g *Guide) move(base string) {
+	for i, s := range g.Steps {
+		switch s.Href {
+		case importPage, timePage, odometerPage, newTestPage:
+			g.Steps[i].Href = under(base, s.Href)
+		}
 	}
 }
 
@@ -115,9 +138,9 @@ func (g *Guide) unplaced(charts []Chart) {
 	}
 	if slices.ContainsFunc(charts, Chart.fitsOtherAxis) {
 		if charts[0].Distance {
-			g.step("Show the capture time axis", "/trend")
+			g.step("Show the capture time axis", timePage)
 		} else {
-			g.step("Show the odometer axis", "/trend?axis=odometer")
+			g.step("Show the odometer axis", odometerPage)
 		}
 	}
 }
@@ -237,7 +260,7 @@ func (p *TrendPage) guideTests(sparse []Chart) {
 	text += excluded(reasons, times, "test")
 	g.Gaps = append(g.Gaps, battery.Line{Label: battery.Entered.String(), Text: text})
 	if complete > 0 || len(p.Tests) == 1 {
-		g.step("Enter another battery test with the same provider, method, charge window and kind of value", "/tests/new")
+		g.step("Enter another battery test with the same provider, method, charge window and kind of value", newTestPage)
 	}
 }
 

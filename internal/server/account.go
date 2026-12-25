@@ -46,6 +46,7 @@ func (a appServer) accountRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /sign-out", a.close)
 	a.ownRoutes(m)
 	a.adminRoutes(m)
+	a.vehicleRoutes(m)
 }
 
 func (a appServer) signInPage(w http.ResponseWriter, r *http.Request) {

@@ -39,8 +39,10 @@ func selection(e store.Entry) store.Bounds {
 
 func (a appServer) view(r *http.Request, v store.Vehicle, e store.Entry, latest bool) ui.View {
 	_, err := a.profiles.Reusable(e.Profile)
-	return ui.View{Suffix: v.Suffix, Binding: binding(r), Entry: &e, Latest: latest,
-		Fixed: err != nil, Batch: a.notices.of(r), Vehicle: a.profiles.Describe(e.Profile), Shown: shown(e)}
+	page := pageOf(r, v)
+	page.Entry, page.Latest, page.Fixed, page.Shown = &e, latest, err != nil, shown(e)
+	page.Batch, page.Vehicle = a.notices.of(r), a.profiles.Describe(e.Profile)
+	return page
 }
 
 func readings(form url.Values) (battery.Dashboard, error) {

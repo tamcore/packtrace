@@ -159,6 +159,11 @@ func TestEveryChangingRouteIsKnown(t *testing.T) {
 		route, _, _ := strings.Cut(name, "#")
 		known[route] = true
 	}
+	for name := range accountWrites() {
+		route, _, _ := strings.Cut(name, "#")
+		known[route] = true
+	}
+	addVehicleRoutes(known)
 	for route := range withoutSession {
 		known[route] = true
 	}

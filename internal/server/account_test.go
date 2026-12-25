@@ -71,7 +71,7 @@ func TestEndedAccountSessionGetsNoData(t *testing.T) {
 	}
 }
 
-// Rows 10 to 14 of the plan add own routes for the vehicles of an account. The routes of a VIN stay closed for it.
+// An account has own routes for its vehicles. The routes of a VIN stay closed for it, and a report of a VIN is unknown.
 func TestAccountSessionOpensNoVINHistory(t *testing.T) {
 	s := accountSite(t)
 	person := signIn(t, s.h, ownLogin)
@@ -86,7 +86,7 @@ func TestAccountSessionOpensNoVINHistory(t *testing.T) {
 		}
 		req := swap(prepare(t, s.h, s.db))
 		before := contents(t, s.dir)
-		if w := httptest.NewRecorder(); serveTo(s.h, w, req) != http.StatusUnauthorized {
+		if w := httptest.NewRecorder(); serveTo(s.h, w, req) != http.StatusNotFound {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body)
 		}
 		if !reflect.DeepEqual(contents(t, s.dir), before) {

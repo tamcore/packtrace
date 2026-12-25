@@ -1,12 +1,12 @@
 {{define "trend"}}
-<a href="/">← Vehicle history</a>
+{{template "back" .}}
 {{with .Trend}}
 <section class="heading"><div><h1>Battery over time</h1>
 <p>A series holds comparable reports only. The dots are not joined. Packtrace states no trend, no percentage and no verdict. Reports are shown as they were saved or confirmed and are never recalculated here.</p></div></section>
 {{if gt .Total .Shown}}<aside><b>Not all reports are shown</b><p>This page covers the {{.Shown}} newest imports of {{.Total}}. The older reports stay in the vehicle history.</p></aside>{{end}}
-{{if not .Groups}}<p>No reports yet. <a href="/">Import the first one</a>.</p>{{end}}
+{{if not .Groups}}<p>No reports yet. <a href="{{$.To "/"}}">Import the first one</a>.</p>{{end}}
 {{if or .Groups .Tests}}
-<p class="axis">Horizontal axis: <a href="/trend"{{if not .Distance}} aria-current="true"{{end}}>Capture time</a> <a href="/trend?axis=odometer"{{if .Distance}} aria-current="true"{{end}}>Odometer</a></p>
+<p class="axis">Horizontal axis: <a href="{{$.To "/trend"}}"{{if not .Distance}} aria-current="true"{{end}}>Capture time</a> <a href="{{$.To "/trend"}}?axis=odometer"{{if .Distance}} aria-current="true"{{end}}>Odometer</a></p>
 <p class="hint">{{.Help}}</p>
 {{end}}
 {{with .Selected}}<section class="card limits" id="selected"><h2>{{.Label}}</h2>

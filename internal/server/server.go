@@ -95,7 +95,7 @@ func (a appServer) routes() http.Handler {
 
 func (a appServer) home(w http.ResponseWriter, r *http.Request) {
 	if who, ok := a.account(r); ok {
-		a.render(w, r, ui.View{User: who}, http.StatusOK)
+		a.mine(w, r, who)
 		return
 	}
 	v, ok := a.vehicle(r)
@@ -112,10 +112,12 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 		fail(w, r, storeReports, "History unavailable", err)
 		return
 	}
-	hash, err := a.db.Credential(r.Context(), v)
-	if err != nil {
-		fail(w, r, storeCredential, "History unavailable", err)
-		return
+	hash := ""
+	if v.Owner == "" { // the password of the VIN says nothing about the vehicle of an account
+		if hash, err = a.db.Credential(r.Context(), v); err != nil {
+			fail(w, r, storeCredential, "History unavailable", err)
+			return
+		}
 	}
 	next, err := a.choice(r.Context(), v)
 	if err != nil {
@@ -129,9 +131,11 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 	}
 	slices.Reverse(tests)
 	_, waits := a.waiting.get(binding(r))
-	a.render(w, r, ui.View{Suffix: v.Suffix, Binding: binding(r), History: list, Error: msg,
-		Protected: hash != "", Next: next, Waits: waits, Variants: a.profiles.Current().Variants,
-		Tests: tests, Batch: a.notices.of(r)}, status)
+	page := pageOf(r, v)
+	page.History, page.Tests, page.Error = list, tests, msg
+	page.Protected, page.Next, page.Waits = hash != "", next, waits
+	page.Variants, page.Batch = a.profiles.Current().Variants, a.notices.of(r)
+	a.render(w, r, page, status)
 }
 
 const limit = 16 << 20
@@ -216,9 +220,13 @@ func parseUpload(w http.ResponseWriter, r *http.Request) (string, int) {
 }
 
 func (a appServer) create(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.vehicle(r)
-	if !ok {
-		a.intro(w, r, "Open the vehicle again, then repeat the upload. Nothing was saved.", http.StatusUnauthorized)
+	v, status := a.subject(r)
+	switch status {
+	case http.StatusUnauthorized:
+		a.intro(w, r, "Open the vehicle again, then repeat the upload. Nothing was saved.", status)
+		return
+	case http.StatusNotFound:
+		http.NotFound(w, r)
 		return
 	}
 	if !a.enter(w, r, member, func() { a.history(w, r, v, tooManyUploads, http.StatusServiceUnavailable) }) {
@@ -248,8 +256,8 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a appServer) show(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.vehicle(r)
-	if !ok {
+	v, status := a.subject(r)
+	if status != 0 {
 		http.NotFound(w, r)
 		return
 	}

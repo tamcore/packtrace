@@ -1,6 +1,6 @@
 {{define "review"}}
 {{$suggested := .Review.Suggestion}}
-<a href="/">← Vehicle history</a>
+{{template "back" .}}
 <section class="review">
 <h1>{{if .Review.Mappings}}Choose the vehicle profile{{else}}Check the archive{{end}}</h1>
 <p>This import needs your decision. Nothing is saved yet. The server keeps the upload in memory for at most {{.Review.Minutes}} minutes and removes it when you save, cancel or close the vehicle.</p>
