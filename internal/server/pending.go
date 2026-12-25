@@ -48,6 +48,8 @@ func (p pending) size() int {
 // minutes returns the time that is left for an answer, rounded up.
 func (p pending) minutes() int { return max(1, int(math.Ceil(time.Until(p.end).Minutes()))) }
 
+func (p pending) expired() bool { return !time.Now().Before(p.end) }
+
 // waiting holds at most one upload per session, under the session-bound form value.
 // ponytail: in-memory state fits the documented single replica, like throttle.
 type waiting struct {
@@ -74,7 +76,7 @@ func (w *waiting) hold(key string, p pending, sessionEnd time.Time) bool {
 		return false
 	}
 	id := p.id
-	p.timer = time.AfterFunc(life, func() { w.take(key, id) })
+	p.timer = time.AfterFunc(life, func() { w.expire(key, id) })
 	w.items[key] = p
 	return true
 }
@@ -94,18 +96,27 @@ func (w *waiting) get(key string) (pending, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p, ok := w.items[key]
-	return p, ok
+	return p, ok && !p.expired()
 }
 
 // take removes the upload, so that only one request can save it.
 func (w *waiting) take(key, id string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if p, ok := w.items[key]; !ok || p.id != id {
+	if p, ok := w.items[key]; !ok || p.id != id || p.expired() {
 		return false
 	}
 	w.remove(key)
 	return true
+}
+
+// expire frees the memory of an upload. Its timer can be late, so get and take also check the time.
+func (w *waiting) expire(key, id string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.items[key].id == id {
+		w.remove(key)
+	}
 }
 
 // drop ends the wait of one session.
