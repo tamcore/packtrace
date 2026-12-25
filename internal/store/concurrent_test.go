@@ -313,6 +313,23 @@ func TestSimultaneousRetentionCountsOnce(t *testing.T) {
 	}
 }
 
+func TestSimultaneousCheckpointsAreNoReader(t *testing.T) {
+	sqliteOnly(t)
+	one, two := servers(t)
+	a, _ := vehicles(t)
+	flush := func(db *Store) func() {
+		return func() {
+			if err := db.flush(t.Context(), db.db.pool); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	for range 10 * rounds {
+		seed(t, one, a, time.Now())
+		together(flush(one), flush(two))
+	}
+}
+
 // One slow request must not block the other vehicles on PostgreSQL. SQLite has a single writer.
 func TestVehiclesDoNotBlockEachOther(t *testing.T) {
 	dir := t.TempDir()

@@ -178,9 +178,12 @@ FROM schema_version`, len(migrations)).Scan(&writable, &current); err != nil {
 }
 
 // expire uses one statement, because all other writes wait for the schema lock during each round trip.
-func (postgresBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64) error {
-	_, err := tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+expirable, []byte{}, now, before)
-	return err
+func (postgresBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64) (n int, size int64, err error) {
+	if err = tx.QueryRowContext(ctx, countExpirable, before).Scan(&n, &size); err != nil || n == 0 {
+		return 0, 0, err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+expirable, []byte{}, now, before)
+	return n, size, err
 }
 
 // flush has nothing to do. PostgreSQL frees deleted rows with its own vacuum.

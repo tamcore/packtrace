@@ -17,8 +17,9 @@ type backend interface {
 	skipLocked() string
 	// ready reports whether a save can succeed now.
 	ready(ctx context.Context, db *sql.DB) error
-	// expire clears the inputs of all expirable reports from before the cutoff.
-	expire(ctx context.Context, tx *sql.Tx, before, now int64) error
+	// expire clears the inputs of expirable reports from before the cutoff and returns their number and size. One call
+	// can leave some for the next one. It returns 0 reports at the end.
+	expire(ctx context.Context, tx *sql.Tx, before, now int64) (int, int64, error)
 	// flush completes a deletion as far as the application can do that.
 	flush(ctx context.Context, db *sql.DB) error
 }
@@ -87,34 +88,55 @@ func (sqliteBackend) lock(context.Context, *sql.Tx, string) error { return nil }
 // skipLocked is empty, because no other write can hold a row.
 func (sqliteBackend) skipLocked() string { return "" }
 
+// expireStep bounds the bytes that one step of the retention clears. SQLite writes the cleared pages as zeros into the
+// WAL first, so a step needs about as much free space.
+const expireStep = 16 << 20
+
 // expire clears one report after the other. One statement for all makes SQLite keep every changed page until its end.
-func (sqliteBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64) error {
-	rows, err := tx.QueryContext(ctx, "SELECT id FROM reports"+expirable, before)
+func (sqliteBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64) (int, int64, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT id,"+inputSize+",length(result) FROM reports"+expirable, before)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
-	defer func() { _ = rows.Close() }()
 	var ids []string
-	for rows.Next() {
+	var size, written int64 // an update also writes the result again
+	for err == nil && written < expireStep && rows.Next() {
 		var id string
-		if err = rows.Scan(&id); err != nil {
-			return err
-		}
-		ids = append(ids, id)
+		var input, result int64
+		err = rows.Scan(&id, &input, &result)
+		ids, size, written = append(ids, id), size+input, written+input+result
 	}
-	if err = rows.Err(); err != nil {
-		return err
+	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+		return 0, 0, err
 	}
 	for _, id := range ids {
 		if _, err = tx.ExecContext(ctx, "UPDATE reports SET "+clearInputs+" WHERE id=?", []byte{}, now, id); err != nil {
-			return err
+			return 0, 0, err
 		}
 	}
-	return nil
+	return len(ids), size, nil
 }
 
-// flush moves zeroed pages into the main file and truncates the WAL when no reader blocks it.
+// ErrLogInUse says that a reader blocked the end of a write-ahead log for the whole busy timeout.
+var ErrLogInUse = errors.New("another process still reads the database, so its log cannot be emptied. Try again later")
+
+// flush moves zeroed pages into the main file and truncates the WAL. SQLite waits for a reader, but not for another
+// checkpoint, so flush repeats a refused one.
 func (sqliteBackend) flush(ctx context.Context, db *sql.DB) error {
-	var busy, frames, done int
-	return db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done)
+	const pause = 20 * time.Millisecond
+	for start := time.Now(); ; {
+		var busy, frames, done int
+		err := db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done)
+		if err != nil || busy == 0 {
+			return err
+		}
+		if time.Since(start) >= busyTimeout*time.Millisecond/2 {
+			return ErrLogInUse
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pause):
+		}
+	}
 }

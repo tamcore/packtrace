@@ -135,6 +135,10 @@ func retention(args []string, out, errw io.Writer) int {
 	cutoff := time.Now().Add(-d)
 	return withStore(dir, errw, func(ctx context.Context, db *store.Store) int {
 		n, size, err := db.Expire(ctx, cutoff, yes)
+		if err != nil && n > 0 {
+			_, _ = fmt.Fprintf(errw, "Removed the original inputs of %d reports (%d bytes) before the error. "+
+				"Repeat the command to continue.\n", n, size)
+		}
 		if err != nil {
 			return fail(errw, "retention failed", err)
 		}
