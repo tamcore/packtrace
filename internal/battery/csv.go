@@ -56,7 +56,7 @@ type mark struct {
 type recorder struct {
 	cur, prev readings
 	stamps    map[Signal]float64
-	cellAt    []float64 // the latest sample of each cell group, NaN without one
+	cells     ages
 	names     map[Signal]string
 	keyAt     [len(keySignals)]float64
 	origin    [len(keySignals)]float64

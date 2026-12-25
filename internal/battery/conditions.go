@@ -230,13 +230,17 @@ func (c Current) directed(opposed bool) string {
 
 // apart lists the cell limits of the vehicle with more than holdLimit to the latest sample of any cell group.
 func (r *recorder) apart() []Signal {
+	oldest, newest, ok := r.cells.ends()
+	if !ok {
+		return nil
+	}
 	var out []Signal
 	for _, limit := range []Signal{CellHigh, CellLow} {
 		at, ok := r.stamps[limit]
 		if !ok {
 			continue
 		}
-		if slices.ContainsFunc(r.cellAt, func(t float64) bool { return math.Abs(t-at) > holdLimit }) {
+		if max(math.Abs(r.stamps[oldest]-at), math.Abs(r.stamps[newest]-at)) > holdLimit {
 			out = append(out, limit)
 		}
 	}

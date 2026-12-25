@@ -1,6 +1,6 @@
 package battery
 
-import "math"
+import "container/list"
 
 // A recording needs the readings at each change of the direction. An unknown vehicle can have 1998 numbered channels,
 // so copies share them in pages, and a write copies only its own page.
@@ -83,18 +83,39 @@ func (s *readings) set(key Signal, v float64) {
 
 func (s readings) empty() bool { return len(s.values) == 0 && s.channels.pages == nil }
 
+// ages has the cell groups in the order of their latest samples. The time of a recording never goes back, so a new
+// sample is always the last one.
+type ages struct {
+	order list.List
+	at    map[Signal]*list.Element
+}
+
+func (a *ages) renew(key Signal) {
+	if e, ok := a.at[key]; ok {
+		a.order.MoveToBack(e)
+		return
+	}
+	if a.at == nil {
+		a.at = map[Signal]*list.Element{}
+	}
+	a.at[key] = a.order.PushBack(key)
+}
+
+// ends returns the groups with the oldest and the newest latest sample.
+func (a *ages) ends() (oldest, newest Signal, ok bool) {
+	if a.order.Len() == 0 {
+		return 0, 0, false
+	}
+	return a.order.Front().Value.(Signal), a.order.Back().Value.(Signal), true
+}
+
 // keep stores the latest sample of a signal and its time.
 func (r *recorder) keep(key Signal, when, v float64) {
 	r.stamps[key] = when
 	r.cur.set(key, v)
-	n := int(key - CellVoltage)
-	if n < 1 || n > maxChannels {
-		return
+	if key > CellVoltage && key <= CellVoltage+maxChannels {
+		r.cells.renew(key)
 	}
-	for n > len(r.cellAt) {
-		r.cellAt = append(r.cellAt, math.NaN())
-	}
-	r.cellAt[n-1] = when
 }
 
 // highest returns the largest number of a channel with a value, or 0.

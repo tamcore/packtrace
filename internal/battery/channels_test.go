@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -116,6 +117,29 @@ func BenchmarkUnknownVehicleWithAllChannels(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_, _ = Shipped.Analyze([]string{src}, p)
+	}
+}
+
+// The time for one set must not depend on the number of cell groups without a new sample.
+func BenchmarkSetsWithoutANewCell(b *testing.B) {
+	for _, cells := range []int{8, maxChannels} {
+		b.Run(strconv.Itoa(cells), func(b *testing.B) {
+			r := &recorder{cur: fresh(&profile{}), prev: fresh(&profile{}), stamps: map[Signal]float64{}}
+			for n := range cells {
+				r.store(CellVoltage+Signal(n+1), 0, 3.7)
+			}
+			r.store(CellHigh, 0, 3.7)
+			r.store(CellLow, 0, 3.7)
+			for b.Loop() {
+				r.group++
+				for _, key := range keySignals {
+					r.store(key, r.group, 1)
+				}
+				if err := r.flush(); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 
