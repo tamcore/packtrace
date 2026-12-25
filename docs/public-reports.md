@@ -20,4 +20,4 @@ With [`--access accounts`](accounts.md#access-setting), a visitor can upload one
 - Public reports are under **Admin**, **Reports without an account**, as **Public link** with the start of the digest. An admin can open and delete them. An assignment to an account is not possible, because the server does not know the VIN.
 - To delete a report for a visitor, ask for the report ID. The page of the report shows it.
 - [`packtrace retention`](operations.md) removes the original files of public reports like all others. The reports stay, without recalculation.
-- Visitors use at most one of the two [upload slots](deployment.md), so that accounts can always upload. There is no limit for the number of public reports. Packtrace refuses new ones when the storage has no space left except its reserve.
+- Visitors use at most one of the two [upload slots](deployment.md), for uploads and for recalculated previews and PDFs together, so that accounts can always upload. If it is busy, they get 503. The saved report and its PDFs still open. There is no limit for the number of public reports. Packtrace refuses new ones when the storage has no space left except its reserve.

@@ -186,16 +186,29 @@ func TestVisitorAnswersTheProfileQuestion(t *testing.T) {
 	}
 }
 
-func TestPublicUploadsLeaveASlotForAccounts(t *testing.T) {
+func TestVisitorsLeaveASlotForAccounts(t *testing.T) {
 	_, db := app(t)
 	a := newApp(db, false, battery.Shipped)
 	a.accounts, a.onlyAccounts = true, true
+	h := a.routes()
+	to := published(t, h, native(t).BRC())
 	if !a.uploads.join(visitor) {
 		t.Fatal("no slot")
 	}
-	refusedUpload(t, a.routes(), public(t, native(t).BRC()), "other uploads")
+	refusedUpload(t, h, public(t, native(t).BRC()), "other uploads")
+	pages := reportPages(to) // two of the saved report, then two of the new analysis
+	for _, path := range pages[:2] {
+		check(t, h, anyone(path), http.StatusOK)
+	}
+	for _, path := range pages[2:] {
+		refusedUpload(t, h, anyone(path), "saved report still opens")
+	}
 	owner := newcomer(t, db, loginA)
-	check(t, a.routes(), dropped(t, native(t).BRC(), owner.cookie), http.StatusSeeOther)
+	check(t, h, dropped(t, native(t).BRC(), owner.cookie), http.StatusSeeOther)
 	a.uploads.leave(visitor)
+	for _, path := range pages {
+		check(t, h, anyone(path), http.StatusOK)
+	}
+	check(t, h, anyone(linkPath+"unknown/latest"), http.StatusNotFound)
 	noUploads(t, a, "at the end")
 }

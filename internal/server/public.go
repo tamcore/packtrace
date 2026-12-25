@@ -18,7 +18,9 @@ const (
 
 	oneRecording = "a public report needs exactly one recording, and this archive has %d. Nothing was saved. Upload one " +
 		"of them, or sign in to import all"
-	oneFile      = "Select one Car Scanner file. Nothing was saved."
+	oneFile         = "Select one Car Scanner file. Nothing was saved."
+	savedStillOpens = "The server works on other files now and cannot recalculate the report. The saved report still " +
+		"opens. Try again in a moment."
 	tooManyAsked = "Packtrace must ask you for the vehicle profile, but too many uploads wait for an answer now. " +
 		"Nothing was saved. Try again in a few minutes."
 )
@@ -162,6 +164,16 @@ func (a appServer) saveLink(w http.ResponseWriter, r *http.Request, p pending) {
 		to += "?" + url.Values{"batch": {a.notices.put(to, ui.Batch{New: []string{p.link}, Extras: p.extras})}}.Encode()
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+// recalculated shows a public report with a new analysis. It takes the slot of the visitors before it loads the
+// original file, so that accounts can always upload.
+func (a appServer) recalculated(w http.ResponseWriter, r *http.Request) {
+	if !a.enter(w, r, visitor, func() { a.start(w, r, savedStillOpens, http.StatusServiceUnavailable) }) {
+		return
+	}
+	defer a.uploads.leave(visitor)
+	a.linked(w, r)
 }
 
 // linked shows a public report. It uses no session.

@@ -40,8 +40,8 @@ func (a appServer) publicRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /upload/answer", a.answerPublic)
 	m.HandleFunc("GET /r/{link}", a.linked)
 	m.HandleFunc("GET /r/{link}/pdf", a.linked)
-	m.HandleFunc("GET /r/{link}/latest", a.linked)
-	m.HandleFunc("GET /r/{link}/latest/pdf", a.linked)
+	m.HandleFunc("GET /r/{link}/latest", a.recalculated)
+	m.HandleFunc("GET /r/{link}/latest/pdf", a.recalculated)
 }
 
 // vinRoutes open a VIN history or need the open vehicle of a session. They do not exist if only accounts have access.
