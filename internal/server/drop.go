@@ -171,8 +171,19 @@ func (a appServer) admit(w http.ResponseWriter, r *http.Request, v store.Vehicle
 	if !a.startSession(w, r, token, vehicleLifetime) {
 		return
 	}
-	p.anonymous = false
 	a.finish(w, withSession(r, token), v, p)
+}
+
+// without returns the request as if the browser had not sent the cookie.
+func without(r *http.Request, name string) *http.Request {
+	out := r.Clone(r.Context())
+	out.Header.Del("Cookie")
+	for _, c := range r.Cookies() {
+		if c.Name != name {
+			out.AddCookie(c)
+		}
+	}
+	return out
 }
 
 // withSession returns the request as if the browser had sent it with the new session.
@@ -338,10 +349,10 @@ func (a appServer) unlock(w http.ResponseWriter, r *http.Request, key string, p 
 		a.intro(w, r, nothingWaits, http.StatusGone)
 		return
 	}
+	defer a.conclude(r, key, p.id)
 	if isOpen {
-		a.unpark(w, r)
 		a.join(w, r, open, p, "")
 		return
 	}
-	a.admit(w, r, owner, hash, p)
+	a.admit(w, without(r, dropCookie), owner, hash, p) // a new session would remove the upload before conclude
 }

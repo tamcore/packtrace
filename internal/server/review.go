@@ -77,7 +77,15 @@ func (a appServer) pick(m battery.Match, want string) (battery.Profile, error) {
 // hold keeps the upload in memory and sends the user to the review page. Without a key of the vehicle, this page asks
 // for the vehicle first.
 func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending) {
-	p.id, p.vehicle = rand.Text(), v.Key
+	p.from, p.id, p.vehicle = p.id, rand.Text(), v.Key
+	if p.anonymous = false; v.Owner == "" {
+		hash, err := a.db.Credential(r.Context(), v)
+		if err != nil {
+			fail(w, r, storeCredential, notSaved, err)
+			return
+		}
+		p.anonymous = hash == ""
+	}
 	for i := range p.parts {
 		p.parts[i].result = battery.Report{} // the limits do not count it, and the answer needs a new analysis
 	}
@@ -97,7 +105,7 @@ func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 		_, err = a.sessionEnd(r)
 	}
 	if err != nil {
-		a.waiting.drop(key)
+		a.waiting.end(key, p.id, false)
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, http.ErrNoCookie) {
 			err = store.ErrDenied
 		}
@@ -169,7 +177,7 @@ func (a appServer) decide(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.PostForm.Get("action") {
 	case cancelAction:
-		a.waiting.take(binding(r), p.id)
+		a.waiting.end(binding(r), p.id, false)
 		http.Redirect(w, r, home(v), http.StatusSeeOther)
 	case "save":
 		a.accept(w, r, v, p, r.PostForm.Get("profile"))
@@ -200,5 +208,6 @@ func (a appServer) accept(w http.ResponseWriter, r *http.Request, v store.Vehicl
 		a.history(w, r, v, nothingWaits, http.StatusGone)
 		return
 	}
+	defer a.conclude(r, binding(r), p.id)
 	a.save(w, r, v, done)
 }

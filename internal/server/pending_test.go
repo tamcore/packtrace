@@ -153,6 +153,33 @@ func TestVisitorsCannotFillWaitingRoom(t *testing.T) {
 	saved(t, a.routes(), dropped(t, native(t).BRC()))
 }
 
+// Everybody can open a vehicle without a password, so these sessions share the places of the visitors.
+func TestOpenVehiclesLeavePlacesForOwners(t *testing.T) {
+	_, db := app(t)
+	a := newApp(db, false, twoPacks())
+	a.accounts = true
+	h, src := a.routes(), fixture(t, startFile)
+	owner := enroll(t, h, siblingVIN, setupCode(t, db, siblingVIN), password, 303)
+	user := newcomer(t, db, loginA)
+	car := user.add(t, db, testVIN)
+	for range anonymousCount {
+		asked(t, h, login(t, h, testVIN), src)
+	}
+	stranger := login(t, h, testVIN)
+	contains(t, check(t, h, upload(t, stranger, src), 503).Body.String(), "select the profile in the form")
+	check(t, h, uploadAs(t, stranger, otherProfile, src), 303)
+	check(t, h, dropped(t, nativeFor(t, "").BRC()), 503)
+	asked(t, h, owner, src)
+	r := uploadAs(t, user.cookie, askFirst, src)
+	r.URL.Path = home(car) + "/reports"
+	if to := check(t, h, r, 303).Header().Get("Location"); to != reviewPath {
+		t.Error("the upload of an account does not wait", to)
+	}
+	if n := len(a.waiting.items); n != anonymousCount+2 {
+		t.Error(n, "uploads wait")
+	}
+}
+
 // The password changes after the check and before the save.
 func TestDropRechecksAuthorization(t *testing.T) {
 	h, db := app(t)

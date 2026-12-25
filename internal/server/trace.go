@@ -86,9 +86,9 @@ const statusClientClosed = 499
 
 // trace holds what the log needs to explain a request.
 type trace struct {
-	id                string
-	causes            []string
-	canceled, crashed bool
+	id                        string
+	causes                    []string
+	canceled, crashed, failed bool
 }
 
 func traceOf(ctx context.Context) *trace {
@@ -156,6 +156,7 @@ func clientLeft(ctx context.Context, err error) bool {
 
 // fail answers an unexpected error. Only the log gets the cause. The page has the ID to find it there.
 func fail(w http.ResponseWriter, r *http.Request, op cause, msg string, err error) {
+	traceOf(r.Context()).failed = true
 	if clientLeft(r.Context(), err) {
 		traceOf(r.Context()).canceled = true
 	} else {

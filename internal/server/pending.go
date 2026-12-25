@@ -1,7 +1,10 @@
 package server
 
 import (
+	"cmp"
 	"math"
+	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -14,7 +17,7 @@ const (
 	waitingCount = 16
 	// waitingBytes keeps all pending uploads well inside the chart's memory limit.
 	waitingBytes = 2 * limit
-	// Uploads without an open vehicle use at most half of the places and bytes, so that visitors cannot block owners.
+	// Anonymous uploads use at most half of the places and bytes, so that visitors cannot block owners.
 	anonymousCount = waitingCount / 2
 	anonymousBytes = waitingBytes / 2
 )
@@ -28,7 +31,9 @@ type pending struct {
 	chosen            string         // the last answer to the profile question
 	timer             *time.Timer
 	end               time.Time     // the first question sets it, and all further ones share it
-	anonymous         bool          // waits for a vehicle, not for a profile
+	taken             bool          // a request works on it
+	from              string        // the ID that it had while it waited for its vehicle
+	anonymous         bool          // nobody proved a right to the vehicle with a password or an account
 	owner             store.Vehicle // the vehicle that a recording names, before anybody opened it
 	nameless          bool          // a recording without a valid VIN
 	confirmed         bool          // the user named the vehicle of a nameless recording
@@ -48,6 +53,7 @@ func (p pending) size() int {
 // minutes returns the time that is left for an answer, rounded up.
 func (p pending) minutes() int { return max(1, int(math.Ceil(time.Until(p.end).Minutes()))) }
 
+// expired is also true before the timer frees the memory.
 func (p pending) expired() bool { return !time.Now().Before(p.end) }
 
 // waiting holds at most one upload per session, under the session-bound form value.
@@ -75,17 +81,22 @@ func (w *waiting) hold(key string, p pending, sessionEnd time.Time) bool {
 		p.anonymous && !w.fits(p, anonymousCount, anonymousBytes, func(o pending) bool { return o.anonymous }) {
 		return false
 	}
+	p.parts = slices.Clone(p.parts)
+	for i := range p.parts {
+		p.parts[i].attempt = cmp.Or(p.parts[i].attempt, store.NewAttempt())
+	}
 	id := p.id
-	p.timer = time.AfterFunc(life, func() { w.expire(key, id) })
+	p.timer = time.AfterFunc(life, func() { w.end(key, id, false) })
 	w.items[key] = p
 	return true
 }
 
-// fits reports whether p stays within the limits together with the counted uploads.
+// fits reports whether p stays within the limits together with the counted uploads. An upload that p replaces does not
+// count twice.
 func (w *waiting) fits(p pending, count, size int, counted func(pending) bool) bool {
 	n, total := 0, p.size()
 	for _, other := range w.items {
-		if counted(other) {
+		if counted(other) && (!other.taken || other.id != p.from) {
 			n, total = n+1, total+other.size()
 		}
 	}
@@ -96,27 +107,41 @@ func (w *waiting) get(key string) (pending, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p, ok := w.items[key]
-	return p, ok && !p.expired()
+	return p, ok && !p.taken && !p.expired()
 }
 
-// take removes the upload, so that only one request can save it.
+// take gives the upload to one request, so that only this one can save it. It keeps its place until end, so that a new
+// password, the end of the session or the time limit can still remove it.
 func (w *waiting) take(key, id string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if p, ok := w.items[key]; !ok || p.id != id || p.expired() {
+	p, ok := w.items[key]
+	if !ok || p.taken || p.id != id || p.expired() {
 		return false
 	}
-	w.remove(key)
+	p.taken = true
+	w.items[key] = p
 	return true
 }
 
-// expire frees the memory of an upload. Its timer can be late, so get and take also check the time.
-func (w *waiting) expire(key, id string) {
+// end removes the upload, or lets it wait again for its remaining time.
+func (w *waiting) end(key, id string, again bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.items[key].id == id {
+	p, ok := w.items[key]
+	switch {
+	case !ok || p.id != id:
+	case again:
+		p.taken = false
+		w.items[key] = p
+	default:
 		w.remove(key)
 	}
+}
+
+// conclude ends the work of a request on an upload. After a failure of the server, the user can repeat the step.
+func (a appServer) conclude(r *http.Request, key, id string) {
+	a.waiting.end(key, id, traceOf(r.Context()).failed)
 }
 
 // drop ends the wait of one session.

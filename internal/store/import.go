@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"time"
+	"uuid"
 
 	"github.com/tamcore/packtrace/internal/battery"
 )
@@ -15,6 +17,9 @@ type Upload struct {
 	Profile battery.Profile
 	Raw     []string
 	Name    string
+	// Attempt is empty, or the same ID in each attempt to save this upload. A commit can succeed although its answer is
+	// lost.
+	Attempt string
 	// Once also finds an equal CSV in the history, not only an equal native recording.
 	Once bool
 }
@@ -27,7 +32,8 @@ type Saved struct {
 
 // Import saves all uploads or none, and only while token is a live session of v, checked in the same transaction. A
 // password change ends all sessions, so an upload authorized before it is refused with ErrDenied. An equal import of
-// a native recording, or of any recording with Once, returns the report that already exists.
+// a native recording, or of any recording with Once, returns the report that already exists, and so does an upload with
+// the ID of an earlier attempt in v.
 func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Time, uploads []Upload) ([]Saved, error) {
 	out := make([]Saved, len(uploads))
 	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
@@ -47,13 +53,47 @@ func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Ti
 }
 
 func saveOnce(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, u Upload) (Saved, error) {
+	id, saved, err := attempted(ctx, tx, v, u.Attempt)
+	if err != nil || saved {
+		return Saved{id, true}, err
+	}
 	if u.Report.Native != nil || u.Once {
 		if id, err := imported(ctx, tx, v, u.Profile, u.Raw, u.Name); !errors.Is(err, sql.ErrNoRows) {
 			return Saved{id, true}, err
 		}
 	}
-	id := newReportID()
 	return Saved{ID: id}, insert(ctx, tx, id, v, now, u.Report, u.Profile, u.Raw, u.Name)
+}
+
+// attempted returns the ID for the report of u in v, and whether an earlier attempt has saved it.
+func attempted(ctx context.Context, tx *sql.Tx, v Vehicle, attempt string) (string, bool, error) {
+	if attempt == "" {
+		return newReportID(), false, nil
+	}
+	id, err := attemptID(attempt, v)
+	if err != nil {
+		return "", false, err
+	}
+	const query = "SELECT id FROM reports WHERE vehicle=?1 AND owner IS NOT DISTINCT FROM ?2 AND id=?3"
+	err = tx.QueryRowContext(ctx, query, rowsOf(v, id)...).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return id, false, nil
+	}
+	return id, err == nil, err
+}
+
+// attemptID returns the same ID for each attempt to save an upload in v, and another one for every other vehicle,
+// because the user can select another vehicle after a failure. It keeps the time of the attempt.
+func attemptID(attempt string, v Vehicle) (string, error) {
+	id, err := uuid.Parse(attempt)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(attempt + " " + v.Owner + " " + v.Key))
+	const version, variant = 6, 8 // these bytes begin with fixed bits
+	copy(id[version+1:variant], sum[:])
+	copy(id[variant+1:], sum[1:])
+	return id.String(), nil
 }
 
 // imported finds the report of v that holds the same recording with the same profile, or returns

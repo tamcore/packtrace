@@ -48,7 +48,7 @@ func (a appServer) settle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.PostForm.Get("action") == cancelAction {
-		a.waiting.take(binding(r), p.id)
+		a.waiting.end(binding(r), p.id, false)
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
@@ -69,6 +69,7 @@ func (a appServer) settle(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, r, nothingWaits, http.StatusGone)
 		return
 	}
+	defer a.conclude(r, binding(r), p.id)
 	p.confirmed = true
 	if v.Owner == "" {
 		a.place(w, r, who, v, p)
