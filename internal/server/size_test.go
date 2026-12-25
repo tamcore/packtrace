@@ -85,8 +85,8 @@ func TestArchiveWithHundredRecordingsIsImported(t *testing.T) {
 	listed(t, h, dropped(t, zigzags(100, 11), c))
 	list := reports(t, db, testVIN)
 	for _, e := range list {
-		if len(e.Intervals) != 10 {
-			t.Error(len(e.Intervals), "intervals")
+		if saved, _ := entry(t, db, "/reports/"+e.ID); len(saved.Intervals) != 10 {
+			t.Error(len(saved.Intervals), "intervals")
 		}
 	}
 	if len(list) != 100 {

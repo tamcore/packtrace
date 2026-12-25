@@ -41,6 +41,7 @@ func accountWithReport(t *testing.T, db *sql.DB, login string, v Vehicle) owned 
 	put(t, db, "INSERT INTO vehicles VALUES(?,?,?,?,1,NULL,1)", o.vehicle, o.account, v.Key, v.Suffix)
 	put(t, db, "INSERT INTO reports VALUES(?,?,?,1,?,'test',?,NULL,NULL,NULL,?)", o.report, o.account, o.vehicle, result,
 		[]byte("a"), profile)
+	put(t, db, "INSERT INTO summaries VALUES(?,'test',?,?,?)", o.report, profile, result, []byte("null"))
 	put(t, db, "INSERT INTO confirmations VALUES(?,'x',1,2,?,1)", o.report, o.account)
 	put(t, db, "INSERT INTO dashboards VALUES(?,'x',1,2,?,90,10,1)", o.report, o.account)
 	put(t, db, "INSERT INTO captures VALUES(?,?,'2025-01-01',1)", o.report, o.account)

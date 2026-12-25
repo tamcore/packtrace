@@ -207,6 +207,7 @@ func TestBackupNeedsReadableReportIDs(t *testing.T) {
 	for name, statement := range unreadable {
 		db, file := openDB(t, t.TempDir()), filepath.Join(t.TempDir(), "backup.db")
 		seed(t, db, a, time.Now())
+		put(t, db.db.pool, "DELETE FROM summaries") // they refer to the ID
 		put(t, db.db.pool, statement)
 		if _, err := db.Backup(t.Context(), file); !errors.Is(err, errReportID) {
 			t.Errorf("%s: made a backup that cannot be restored: %v", name, err)

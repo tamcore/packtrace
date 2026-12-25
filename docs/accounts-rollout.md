@@ -39,7 +39,7 @@ Without them the chart sets no variable, and the default `admin:admin` applies. 
 | 3 | Set the variables for the [first admin](accounts-design.md#first-admin), or close the server to the network. Start with `--access both`, sign in and change a default password. Only then open the server to the network | `--access vin` | No data is lost. Reports of accounts are hidden until accounts are active again. They never appear under the VIN |
 | 4 | Assign or delete the reports without an owner. `packtrace stats` shows how many are left | Assign the report to the correct account | An assigned report cannot go back to the VIN, because everyone who knows the VIN could then read it. A deleted one is only in the backup |
 | 5 | `--access accounts` | `--access both` | None |
-| 6 | Later release with schema 12: delete `credentials`, `setup_codes` and `sessions`, and remove the VIN routes (D8) | Older release and a new backup | All changes since that backup are lost |
+| 6 | Later release with another schema version: delete `credentials`, `setup_codes` and `sessions`, and remove the VIN routes (D8) | Older release and a new backup | All changes since that backup are lost |
 
 The new database in step 2 is an action of the operator. The app never deletes old data. Steps 2 to 5 delete no vehicle password.
 

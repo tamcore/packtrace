@@ -25,8 +25,9 @@ type copied struct {
 
 // copiedTables is in the order of the references. Sessions and codes stay behind on purpose: they give access
 // and end with the move.
-var copiedTables = []copied{{"accounts", 1}, {"vehicles", 1}, {reportTable, 1}, {"credentials", 1},
-	{"confirmations", 4}, {"dashboards", 4}, {"profile_preferences", 1}, {"independent_tests", 1}, {"captures", 1}}
+var copiedTables = []copied{{"accounts", 1}, {"vehicles", 1}, {reportTable, 1}, {summaryTable, 1},
+	{"credentials", 1}, {"confirmations", 4}, {"dashboards", 4}, {"profile_preferences", 1}, {"independent_tests", 1},
+	{"captures", 1}}
 
 // grantTables give access to a vehicle or an account. A row that the target has from before the copy would open the
 // copied history without its password, so the target must not have any.

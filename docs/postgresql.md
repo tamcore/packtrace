@@ -51,7 +51,7 @@ Packtrace uses [pgx](https://github.com/jackc/pgx) through `database/sql`. It is
 
 ## Schema and upgrades
 
-The app creates and upgrades the schema at startup, in one transaction. If several instances start together, one does the work and the others wait. The app refuses a schema from a newer release. `/readyz` returns 503 in an old process after a newer one has upgraded the schema. Stop all old processes before you start a new release, and make a dump first. An older release cannot use an upgraded schema.
+The app creates and upgrades the schema at startup, in one transaction. If several instances start together, one does the work and the others wait. The app refuses a schema from a newer release. `/readyz` returns 503 in an old process after a newer one has upgraded the schema. Stop all old processes before you start a new release, and make a dump first. An older release cannot use an upgraded schema. Schema 12 writes a summary for each saved report, see [Upgrade to schema 12](operations.md#upgrade-to-schema-12).
 
 **Schema 11 needs a new database or schema** if the old one has reports or entries. The app then stops with a message and changes nothing. Follow [Start with a new database](operations.md#start-with-a-new-database): make a dump, keep the old schema for the old release, create another schema and select it with `&search_path=NAME`.
 
@@ -125,10 +125,11 @@ Table                Source  Copied  Present  Payload bytes  SHA-256
 accounts             0       0       0        0              e3b0…
 vehicles             0       0       0        0              e3b0…
 reports              4       4       0        69600          5d1c…
+summaries            4       4       0        6700           77ab…
 credentials          1       1       0        0              9a0f…
 ```
 
-`Present` counts rows that the target already had. `SHA-256` covers the keys and the binary columns of the rows as read back from the target: the analysis and the exact uploaded bytes.
+`Present` counts rows that the target already had. `SHA-256` covers the keys and the binary columns of the rows as read back from the target: the analysis, its summary and the exact uploaded bytes.
 
 - **The source stays unchanged.** The command opens it read-only. It works on a temporary copy in a directory `restore-*` beside the database, checks it like a [restore](operations.md#restore), and upgrades only this copy. The volume needs free space for it. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
 - **Everything is compared.** The command reads each row back and compares every column with the source.

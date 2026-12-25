@@ -101,7 +101,7 @@ func TestOperatorCommands(t *testing.T) {
 		{"delete --vin {a} --report other --yes", 1, "for this vehicle"},
 		{"delete --vin {a} --report {ida} --scope sources", 0, "Dry run"},
 		{"retention --older-than 1d", 0, "Dry run: 2 reports"},
-		{"backup --out {file}", 0, "verified: schema 11, 2 reports, 1 entered battery tests"},
+		{"backup --out {file}", 0, "verified: schema 12, 2 reports, 1 entered battery tests"},
 		{"backup --out {file}", 1, "failed"},
 		{"restore --from {file}", 0, "Dry run"},
 		{"delete --vin {a} --report {ida} --scope sources --yes", 0, "Removed"},

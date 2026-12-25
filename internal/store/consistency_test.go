@@ -96,33 +96,42 @@ func twoAccounts(t *testing.T, dir string) *Store {
 	return db
 }
 
+// refusedFile changes a backup of source and the file of source itself, and gives check the errors of all commands. No
+// command may change its target.
+func refusedFile(t *testing.T, source *Store, dir, statement string, check func(error) bool) {
+	t.Helper()
+	ctx, file := t.Context(), filepath.Join(t.TempDir(), "backup.db")
+	if _, err := source.Backup(ctx, file); err != nil {
+		t.Fatal(err)
+	}
+	edit(t, file, statement)
+	target, intact := live(t)
+	before := state(t, target.db.pool)
+	_, restore := target.Restore(ctx, file)
+	_, verify := Verify(ctx, file, t.TempDir())
+	edit(t, filepath.Join(dir, databaseFile), statement)
+	again := filepath.Join(t.TempDir(), "again.db")
+	_, backup := source.Backup(ctx, again)
+	for how, err := range map[string]error{"restore": restore, "dry run": verify, "backup": backup} {
+		if wantNoCanary(t, err); !check(err) {
+			t.Errorf("%s: %v", how, err)
+		}
+	}
+	if _, err := os.Stat(again); !os.IsNotExist(err) {
+		t.Error("kept the refused backup", err)
+	}
+	wantState(t, target.db.pool, before)
+	intact()
+}
+
 func TestInconsistentBackupIsRefused(t *testing.T) {
 	sqliteOnly(t)
 	for name, c := range inconsistent {
 		t.Run(name, func(t *testing.T) {
-			ctx, dir, file := t.Context(), t.TempDir(), filepath.Join(t.TempDir(), "backup.db")
-			source := twoAccounts(t, dir)
-			if _, err := source.Backup(ctx, file); err != nil {
-				t.Fatal(err)
-			}
-			edit(t, file, c.statement)
-			target, intact := live(t)
-			before := state(t, target.db.pool)
-			_, restore := target.Restore(ctx, file)
-			_, verify := Verify(ctx, file, t.TempDir())
-			edit(t, filepath.Join(dir, databaseFile), c.statement)
-			again := filepath.Join(t.TempDir(), "again.db")
-			_, backup := source.Backup(ctx, again)
-			for how, err := range map[string]error{"restore": restore, "dry run": verify, "backup": backup} {
-				if wantNoCanary(t, err); !strings.Contains(err.Error(), c.word) {
-					t.Errorf("%s: %v", how, err)
-				}
-			}
-			if _, err := os.Stat(again); !os.IsNotExist(err) {
-				t.Error("kept the refused backup", err)
-			}
-			wantState(t, target.db.pool, before)
-			intact()
+			dir := t.TempDir()
+			refusedFile(t, twoAccounts(t, dir), dir, c.statement, func(err error) bool {
+				return strings.Contains(err.Error(), c.word)
+			})
 		})
 	}
 }
@@ -177,4 +186,121 @@ func TestRestoreEndsAccountSessions(t *testing.T) {
 		t.Error("the restore ended a session of a VIN history", err)
 	}
 	wantState(t, openRaw(t, copied), want)
+}
+
+// wrongSummaries has changes of a file that keep the values readable, and values that are not.
+var wrongSummaries = map[string]string{
+	"no summary": "DELETE FROM summaries",
+	"summary of another report": "UPDATE summaries SET (data,intervals)=(SELECT data,intervals FROM summaries o " +
+		"WHERE o.report<>summaries.report)",
+	"data of another report": "UPDATE summaries SET data=(SELECT data FROM summaries o WHERE o.report<>summaries.report)",
+	"intervals of another report": "UPDATE summaries SET intervals=(SELECT intervals FROM summaries o " +
+		"WHERE o.report<>summaries.report)",
+	"empty data":      "UPDATE summaries SET data=CAST('null' AS BLOB)",
+	"no intervals":    "UPDATE summaries SET intervals=CAST('null' AS BLOB)",
+	"malformed data":  "UPDATE summaries SET data=X'7B'",
+	"another profile": "UPDATE summaries SET profile=json_set(profile,'$.Variant.ID','canary')",
+	"another engine":  "UPDATE summaries SET engine='canary'",
+	// List decodes data without the column intervals.
+	"intervals in data":               intervalsInData,
+	"intervals in data of a snapshot": intervalsInData + ofSnapshots,
+	"intervals in data, lower case":   strings.Replace(intervalsInData, "$.Intervals", "$.intervals", 1),
+	"one interval less": `UPDATE summaries SET intervals=CAST(json_remove(CAST(intervals AS TEXT),'$[0]') AS BLOB)
+WHERE intervals<>CAST('null' AS BLOB)`,
+	"one interval more": `UPDATE summaries SET intervals=CAST(json_insert(CAST(intervals AS TEXT),'$[#]',json('{}'))
+AS BLOB) WHERE intervals<>CAST('null' AS BLOB)`,
+	"interval of a snapshot": "UPDATE summaries SET intervals=CAST('[{}]' AS BLOB)" + ofSnapshots,
+	// The decoder uses the last one of two equal keys.
+	"second kind": `UPDATE summaries SET data=CAST(substr(CAST(data AS TEXT),1,length(CAST(data AS TEXT))-1)||
+',"Kind":"canary"}' AS BLOB)`,
+}
+
+const (
+	intervalsInData = `UPDATE summaries SET data=CAST(json_set(CAST(data AS TEXT),'$.Intervals',
+json('[{"Status":"canary"}]')) AS BLOB)`
+	ofSnapshots = " WHERE intervals=CAST('null' AS BLOB)"
+)
+
+// unusedChanges are changes of a file that List, Past and the trend cannot notice.
+var unusedChanges = map[string]string{
+	"unknown field":      "UPDATE summaries SET data=CAST(json_set(CAST(data AS TEXT),'$.Canary',1) AS BLOB)",
+	"first of two kinds": `UPDATE summaries SET data=CAST('{"Kind":"canary",'||substr(CAST(data AS TEXT),2) AS BLOB)`,
+	"empty lists for null": `UPDATE summaries SET intervals=CAST('[]' AS BLOB),
+data=CAST(json_set(CAST(data AS TEXT),'$.Intervals',json('[]')) AS BLOB)` + ofSnapshots,
+}
+
+func TestSummaryWithTheUsedValuesIsAccepted(t *testing.T) {
+	sqliteOnly(t)
+	for name, statement := range unusedChanges {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			db := twoRecordings(t, dir)
+			a, _ := vehicles(t)
+			before, err := db.List(t.Context(), a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			edit(t, filepath.Join(dir, databaseFile), statement)
+			if _, err = db.Backup(t.Context(), filepath.Join(t.TempDir(), "backup.db")); err != nil {
+				t.Error(err)
+			}
+			after, err := db.List(t.Context(), a)
+			if err != nil || len(after) != 2 {
+				t.Fatal(len(after), err)
+			}
+			for i, e := range after {
+				if e.Kind != before[i].Kind || !slices.Equal(e.Headline(), before[i].Headline()) || len(e.Intervals) != 0 {
+					t.Errorf("%+v\nwant\n%+v", e, before[i])
+				}
+			}
+		})
+	}
+}
+
+// twoRecordings writes a SQLite database with different recordings of two vehicles with one ending, and a snapshot.
+func twoRecordings(t *testing.T, dir string) *Store {
+	t.Helper()
+	db := openLite(t, dir)
+	a, b := vehicles(t)
+	seed(t, db, a, time.Now())
+	for file, v := range map[string]Vehicle{"midtrip.csv": a, "duplicates.csv": b} {
+		r, raw := analyzed(t, file)
+		if _, err := db.Save(t.Context(), v, time.Now(), r, assumed(t), raw, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db
+}
+
+func TestWrongSummaryIsRefused(t *testing.T) {
+	sqliteOnly(t)
+	for name, statement := range wrongSummaries {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			refusedFile(t, twoRecordings(t, dir), dir, statement, func(err error) bool { return errors.Is(err, errSummary) })
+		})
+	}
+}
+
+func TestWrongSummaryIsNotCopied(t *testing.T) {
+	for name, statement := range wrongSummaries {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			dsn := postgresOnly(t, dir)
+			twoRecordings(t, dir)
+			edit(t, filepath.Join(dir, databaseFile), statement)
+			_, err := CopyToPostgres(t.Context(), dir, dsn, true)
+			if wantNoCanary(t, err); !errors.Is(err, errSummary) {
+				t.Error(err)
+			}
+			target, err := connectPostgres(t.Context(), dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = target.Close() }()
+			if left := state(t, target); len(left) != 0 {
+				t.Error("the refused copy wrote", left)
+			}
+		})
+	}
 }

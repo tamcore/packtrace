@@ -19,6 +19,15 @@ Every command takes `--data DIR` (default `data`). Commands that change data run
 - **To go back**, start the old release with the old directory. It does not see the reports from the new one.
 - A database without these entries is upgraded. Vehicle passwords, sessions and setup codes in it stay valid.
 
+## Upgrade to schema 12
+
+Schema 12 adds a summary of each report. The vehicle history, the page of a battery test and [Battery over time](trend.md#large-histories) read it instead of the complete results. At the first start, the release writes the summaries of all saved reports, in the same transaction as the change of the schema. Reports and original inputs stay as they are.
+
+- **Time:** 200 reports with 500 intervals each (331 MB) took 9 to 17 seconds in a test, about 0.1 seconds for each report. Reports with a few intervals take milliseconds. The server does not answer before the end. If a supervisor stops a slow start, for example the [startup probe](../charts/packtrace/README.md#backup-and-restore) of the chart, give it more time.
+- **Space:** the same database grew by 26 MB (8 %). During the upgrade, the file `packtrace.db-wal` needs the same space again.
+- **Failure:** if a stored result is not readable, the start stops with the ID of the report and changes nothing.
+- **No way back:** an older release refuses the database. Make a backup before the upgrade.
+
 ## Counts and size by age
 
 ```sh
@@ -94,7 +103,7 @@ Stop the server before you use `--yes`. The command never works on the live data
 
 1. It copies the backup into a private temporary directory `restore-*` inside the data directory.
 2. It checks the integrity of the copy and compares all tables, indexes and triggers with the schema of its version. A file with missing or additional parts is refused.
-3. It checks the ID and decodes the stored result and profile of every report, recalculates up to three recent reports and checks every entered battery test. It also refuses a row whose report is missing, or whose owner is not the one of its report or vehicle. Another tool can cause this in a file.
+3. It checks the ID and decodes the stored result and profile of every report, compares its summary with them, recalculates up to three recent reports and checks every entered battery test. It also refuses a row whose report is missing, or whose owner is not the one of its report or vehicle. Another tool can cause this in a file.
 4. It upgrades the copy to the current schema and repeats the checks.
 5. Only then it replaces the live database with that copy and checks it again.
 

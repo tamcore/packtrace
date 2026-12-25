@@ -188,17 +188,23 @@ FROM sqlite_master ORDER BY type,name`)
 var errReportID = errors.New("the database has a report with an unreadable ID")
 
 // readableResults counts the reports, checks every ID and decodes every stored result and profile, whichever version
-// saved it.
+// saved it. It compares the summaries only in the current schema, because an upgrade can write them again.
 func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
-	rows, err := db.QueryContext(ctx, "SELECT id,result,profile FROM reports")
+	query, current := "SELECT id,result,engine,profile,NULL,NULL,NULL,NULL FROM reports", sum.Version == len(migrations)
+	if current {
+		query = "SELECT r.id,r.result,r.engine,r.profile,s.engine,s.profile,s.data,s.intervals" + fromSummaries
+	}
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var id string
-		var data, profile []byte
-		if err = rows.Scan(&id, &data, &profile); err != nil {
+		var data, engine, profile []byte
+		var short summary
+		if err = rows.Scan(&id, &data, &engine, &profile, &short.engine, &short.profile, &short.data,
+			&short.intervals); err != nil {
 			return err
 		}
 		if checkUUID(id) != nil {
@@ -207,8 +213,14 @@ func readableResults(ctx context.Context, db *sql.DB, sum *Summary) error {
 		if _, err = decodeProfile(profile); err != nil {
 			return errors.New("a stored profile is malformed")
 		}
-		if err = json.Unmarshal(data, new(battery.Report)); err != nil {
+		var r battery.Report
+		if err = json.Unmarshal(data, &r); err != nil {
 			return errors.New("a stored result is malformed")
+		}
+		if current {
+			if err = short.matches(r, engine, profile); err != nil {
+				return err
+			}
 		}
 		sum.Reports++
 	}
