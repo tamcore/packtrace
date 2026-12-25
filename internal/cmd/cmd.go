@@ -134,7 +134,11 @@ func serve(ctx context.Context, srv *http.Server, ln net.Listener) error {
 	case <-ctx.Done():
 		deadline, cancel := context.WithTimeout(context.Background(), shutdownWait)
 		defer cancel()
-		return srv.Shutdown(deadline)
+		err := srv.Shutdown(deadline)
+		if err != nil {
+			err = errors.Join(err, srv.Close()) // Shutdown leaves the running requests open
+		}
+		return err
 	case err := <-result:
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -85,31 +86,62 @@ func (l oneConn) Close() error {
 	return nil
 }
 
-// Kubernetes kills the process 30 seconds after the stop.
+// upload is a request that needs some time to send its file or to save it. It returns the error of the request on the
+// server and the one in the browser.
+func upload(t *testing.T, sending, saving time.Duration) (server, browser error) {
+	t.Helper()
+	client, conn := net.Pipe()
+	ln := oneConn{conns: make(chan net.Conn, 1)}
+	ln.conns <- conn
+	handled, answered, stopped := make(chan error, 1), make(chan error, 1), make(chan error, 1)
+	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(
+		func(_ http.ResponseWriter, r *http.Request) {
+			_, err := io.ReadAll(r.Body)
+			select {
+			case <-r.Context().Done():
+				err = errors.Join(err, r.Context().Err())
+			case <-time.After(saving):
+			}
+			handled <- err
+		})}
+	ctx, stop := context.WithCancel(t.Context())
+	go func() { stopped <- serve(ctx, srv, ln) }()
+	if _, err := io.WriteString(client, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 1\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(sending)
+		_, _ = io.WriteString(client, "x")
+	}()
+	go func() {
+		_, err := http.ReadResponse(bufio.NewReader(client), nil)
+		answered <- err
+	}()
+	synctest.Wait()
+	begin := time.Now()
+	stop()
+	server, browser = <-handled, <-answered
+	if err := <-stopped; (err == nil) != (server == nil) || time.Since(begin) >= grace {
+		t.Error("the server ended after", time.Since(begin), err)
+	}
+	_ = client.Close()
+	time.Sleep(sending)
+	return server, browser
+}
+
+// grace is the time that Kubernetes waits after the stop, before it kills the process.
+const grace = 30 * time.Second
+
 func TestAStopWaitsForARunningUpload(t *testing.T) {
-	const grace = 30 * time.Second
-	for upload, finished := range map[time.Duration]bool{24 * time.Second: true, time.Minute: false} {
+	for _, c := range []struct {
+		sending, saving time.Duration
+		finished        bool
+	}{{24 * time.Second, 0, true}, {0, 24 * time.Second, true}, {time.Minute, 0, false}, {0, time.Minute, false}} {
 		synctest.Test(t, func(t *testing.T) {
-			browser, conn := net.Pipe()
-			ln := oneConn{conns: make(chan net.Conn, 1)}
-			ln.conns <- conn
-			srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(
-				func(http.ResponseWriter, *http.Request) { time.Sleep(upload) })}
-			ctx, stop := context.WithCancel(t.Context())
-			result := make(chan error, 1)
-			go func() { result <- serve(ctx, srv, ln) }()
-			if _, err := io.WriteString(browser, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n"); err != nil {
-				t.Fatal(err)
+			server, browser := upload(t, c.sending, c.saving)
+			if (server == nil) != c.finished || (browser == nil) != c.finished {
+				t.Error("sending", c.sending, "saving", c.saving, "server:", server, "browser:", browser)
 			}
-			synctest.Wait()
-			begin := time.Now()
-			stop()
-			go func() { _, _ = http.ReadResponse(bufio.NewReader(browser), nil) }()
-			if err := <-result; (err == nil) != finished || time.Since(begin) >= grace {
-				t.Error("upload of", upload, "ended after", time.Since(begin), err)
-			}
-			time.Sleep(upload)
-			_ = browser.Close()
 		})
 	}
 }
