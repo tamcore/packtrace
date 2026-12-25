@@ -1,8 +1,10 @@
 package server
 
 import (
+	"cmp"
 	"math"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -78,6 +80,10 @@ func (w *waiting) hold(key string, p pending, sessionEnd time.Time) bool {
 	if life <= 0 || !w.fits(p, waitingCount, waitingBytes, func(pending) bool { return true }) ||
 		p.anonymous && !w.fits(p, anonymousCount, anonymousBytes, func(o pending) bool { return o.anonymous }) {
 		return false
+	}
+	p.parts = slices.Clone(p.parts)
+	for i := range p.parts {
+		p.parts[i].report = cmp.Or(p.parts[i].report, store.NewReportID())
 	}
 	id := p.id
 	p.timer = time.AfterFunc(life, func() { w.end(key, id, false) })

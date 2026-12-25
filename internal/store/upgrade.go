@@ -45,6 +45,9 @@ func refuseOldData(ctx context.Context, tx *sql.Tx, version int) error {
 	return nil
 }
 
+// NewReportID is for an upload whose save can be repeated.
+func NewReportID() string { return newReportID() }
+
 func newReportID() string { return uuid.NewV7().String() }
 
 // checkUUID checks the ID of a report or an account. It returns sql.ErrNoRows, as for an unknown one, if id is not a

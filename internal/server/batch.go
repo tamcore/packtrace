@@ -46,6 +46,7 @@ type part struct {
 	profile battery.Profile // without a provenance while the selection is missing
 	fault   string          // why there can be no report
 	result  battery.Report
+	report  string // the ID for its report, the same in each attempt to save it
 }
 
 // load turns the files of a request into parts. It fails if no part can give a report.
@@ -279,7 +280,7 @@ func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	for _, t := range p.parts {
 		if t.fault == "" {
 			uploads = append(uploads, store.Upload{Report: t.result, Profile: t.profile, Raw: t.files, Name: p.name,
-				Once: p.total > 0})
+				ID: t.report, Once: p.total > 0})
 		}
 	}
 	slices.SortStableFunc(uploads, func(a, b store.Upload) int {

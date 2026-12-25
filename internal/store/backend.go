@@ -42,6 +42,9 @@ const everything = ""
 // beforeCommit lets a test end a request between its last statement and the commit.
 var beforeCommit = func(*sql.Tx) {}
 
+// AfterCommit lets a test lose the answer of a successful commit. Only tests replace it.
+var AfterCommit = func() error { return nil }
+
 // exclusive runs write in a transaction that no other write for the vehicle overlaps.
 func (s *Store) exclusive(ctx context.Context, vehicle string, write func(*sql.Tx) error) error {
 	tx, err := s.db.pool.BeginTx(ctx, nil)
@@ -54,7 +57,9 @@ func (s *Store) exclusive(ctx context.Context, vehicle string, write func(*sql.T
 	}
 	if err == nil {
 		beforeCommit(tx)
-		err = tx.Commit()
+		if err = tx.Commit(); err == nil {
+			err = AfterCommit()
+		}
 	}
 	// The end of ctx rolls tx back in the background. A statement or a commit after that only says ErrTxDone.
 	if errors.Is(err, sql.ErrTxDone) && ctx.Err() != nil {

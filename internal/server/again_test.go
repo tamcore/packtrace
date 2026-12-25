@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,6 +129,40 @@ func TestUploadWaitsAgainAfterAFailure(t *testing.T) {
 				t.Error(len(list), "reports,", len(f.a.waiting.items), "uploads wait")
 			}
 			check(t, h, f.step(), http.StatusGone)
+		})
+	}
+}
+
+// A server of PostgreSQL can commit and then lose the connection.
+func TestLostAnswerOfACommitSavesOneReport(t *testing.T) {
+	for name, prepare := range map[string]func(*testing.T) failing{
+		"snapshot after the review": reviewed, "recording after the unlock": protected, "file without a VIN": nameless} {
+		t.Run(name, func(t *testing.T) {
+			f, lost := prepare(t), false
+			t.Cleanup(func() { store.AfterCommit = func() error { return nil } })
+			store.AfterCommit = func() error {
+				if lost || len(reports(t, f.db, testVIN)) == 0 {
+					return nil
+				}
+				lost = true
+				return errors.New("connection lost")
+			}
+			h := f.a.routes()
+			w := check(t, h, f.step(), http.StatusInternalServerError)
+			saved := reports(t, f.db, testVIN)
+			if f.one(t); !lost || len(saved) != 1 {
+				t.Fatal("the commit must succeed", lost, len(saved))
+			}
+			again := f.step()
+			for _, k := range given(w) {
+				if k.Name == cookieName && k.MaxAge > 0 {
+					again.AddCookie(k)
+				}
+			}
+			to := check(t, h, again, http.StatusSeeOther).Header().Get("Location")
+			if n := len(reports(t, f.db, testVIN)); n != 1 || !strings.Contains(to, saved[0].ID) {
+				t.Error(n, "reports, and the answer leads to", to)
+			}
 		})
 	}
 }
