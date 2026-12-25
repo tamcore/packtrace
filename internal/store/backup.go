@@ -300,14 +300,19 @@ func OpenToRestore(ctx context.Context, dir, backup string) (*Store, string, err
 	return s, aside, err
 }
 
+// setAside moves the database and its log into a new directory, so that it replaces none from an earlier restore.
 func setAside(dir string) (string, error) {
-	name := filepath.Join(dir, databaseFile)
-	aside := name + ".unreadable-" + time.Now().UTC().Format("20060102T150405Z")
-	if err := os.Rename(name, aside); err != nil {
+	kept, err := os.MkdirTemp(dir, "unreadable-"+time.Now().UTC().Format("20060102T150405Z")+"-*")
+	if err != nil {
 		return "", err
 	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if err := os.Rename(name+suffix, aside+suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err = os.Rename(filepath.Join(dir, databaseFile), filepath.Join(kept, databaseFile)); err != nil {
+		return "", errors.Join(err, os.Remove(kept))
+	}
+	aside := filepath.Join(kept, databaseFile)
+	for _, name := range []string{databaseFile + "-wal", databaseFile + "-shm"} {
+		err = os.Rename(filepath.Join(dir, name), filepath.Join(kept, name))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return aside, err
 		}
 	}

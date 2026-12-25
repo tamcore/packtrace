@@ -254,7 +254,7 @@ func TestRestoreReplacesADatabaseThatCannotBeOpened(t *testing.T) {
 			if code != 0 || !strings.Contains(out, "Restored and verified") || !inputsKept(t, dir, vinA, id) {
 				t.Fatal(code, out)
 			}
-			kept, err := filepath.Glob(file + ".unreadable-*Z")
+			kept, err := filepath.Glob(filepath.Join(dir, "unreadable-*", "packtrace.db"))
 			if err != nil || len(kept) != 1 || !strings.Contains(out, kept[0]) {
 				t.Fatal("the message must name the former database", kept, out, err)
 			}
@@ -288,7 +288,7 @@ func TestRestoreMovesNoReadableDatabase(t *testing.T) {
 		t.Error(code, out)
 	}
 	for _, dir := range []string{good, old} {
-		if moved, _ := filepath.Glob(filepath.Join(dir, "*unreadable*")); len(moved) != 0 {
+		if moved, _ := filepath.Glob(filepath.Join(dir, "unreadable-*")); len(moved) != 0 {
 			t.Error("moved", moved)
 		}
 	}
