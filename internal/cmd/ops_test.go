@@ -90,7 +90,8 @@ func TestOperatorCommands(t *testing.T) {
 		"{upper}", strings.ToUpper(idA), "{file}", backupFile)
 	var log bytes.Buffer
 	steps := []step{
-		{"stats", 0, "VIN histories       2        2\nDeleted accounts    0        0\n\nAccounts: 0\n"},
+		{"stats", 0, "Public reports      0        0\n" +
+			"VIN histories       2        2\nDeleted accounts    0        0\n\nAccounts: 0\n"},
 		{"delete --vin {b} --scope preference", 0, "Dry run: would forget the remembered profile skoda-enyaq-77@3"},
 		{"delete --vin {b} --scope preference --yes", 0, "Forgot"},
 		{"delete --vin {b} --scope preference --yes", 1, "no remembered profile"},

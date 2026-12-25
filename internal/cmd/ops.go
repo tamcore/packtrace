@@ -88,8 +88,8 @@ func stats(args []string, out, errw io.Writer) int {
 			_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\n", b.Label, b.Reports, b.WithInputs, b.InputBytes,
 				b.ResultBytes)
 		}
-		_, _ = fmt.Fprintf(tw, "\nWithout an account\tReports\tBattery tests\nVIN histories\t%d\t%d\n",
-			owned.VINReports, owned.VINTests)
+		_, _ = fmt.Fprintf(tw, "\nWithout an account\tReports\tBattery tests\nPublic reports\t%d\t0\n"+
+			"VIN histories\t%d\t%d\n", owned.PublicReports, owned.VINReports, owned.VINTests)
 		_, _ = fmt.Fprintf(tw, "Deleted accounts\t%d\t%d\n\nAccounts: %d\n", owned.FormerReports, owned.FormerTests,
 			owned.Accounts)
 		if err = tw.Flush(); err != nil {

@@ -22,9 +22,11 @@ type Filed struct {
 func (f Filed) Place() string { return f.Vehicle.Place(f.Login) }
 
 // Place names the vehicle and its owner, who has this login. A VIN history has no number and stores no VIN, so it shows
-// the start of its key.
+// the start of its key. A public report shows the start of the digest of its link.
 func (v Vehicle) Place(login string) string {
 	switch {
+	case v.Public():
+		return "Public link " + v.Key[len(linkKey):][:8]
 	case v.Number == 0:
 		return "VIN history " + v.Key[:min(8, len(v.Key))]
 	case v.Owner == "":
@@ -171,9 +173,11 @@ func (s *Store) one(ctx context.Context, table, id string) (Filed, error) {
 	return list[0], nil
 }
 
-// Ownership counts the accounts and the entries without an owner: those of VIN histories and of deleted accounts.
+// Ownership counts the accounts and the entries without an owner: public reports, and those of VIN histories
+// and of deleted accounts.
 type Ownership struct {
 	Accounts                   int
+	PublicReports              int
 	VINReports, VINTests       int
 	FormerReports, FormerTests int
 }
@@ -183,13 +187,15 @@ func (s *Store) Ownership(ctx context.Context) (Ownership, error) {
 		count   = "(SELECT count(*) FROM "
 		unowned = " x WHERE owner IS NULL"
 		former  = unowned + " AND EXISTS(SELECT 1 FROM vehicles v WHERE v.id=x.vehicle))"
+		public  = unowned + " AND vehicle LIKE '" + linkKey + "%')"
 	)
 	var o Ownership
 	err := s.db.QueryRowContext(ctx, "SELECT "+count+"accounts),"+
 		count+reportTable+unowned+"),"+count+testTable+unowned+"),"+
-		count+reportTable+former+","+count+testTable+former).
-		Scan(&o.Accounts, &o.VINReports, &o.VINTests, &o.FormerReports, &o.FormerTests)
-	o.VINReports -= o.FormerReports
+		count+reportTable+former+","+count+testTable+former+","+
+		count+reportTable+public).
+		Scan(&o.Accounts, &o.VINReports, &o.VINTests, &o.FormerReports, &o.FormerTests, &o.PublicReports)
+	o.VINReports -= o.FormerReports + o.PublicReports
 	o.VINTests -= o.FormerTests
 	return o, err
 }

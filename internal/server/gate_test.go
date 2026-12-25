@@ -167,7 +167,11 @@ var vehicleAnswers = map[string]vehicleAnswer{
 	}},
 }
 
-const staticScript = "static script"
+const (
+	staticScript = "static script"
+	ownUpload    = "only about the file that this browser sent"
+	byLink       = "a public report needs no session"
+)
 
 // withoutVehicleData lists the routes whose answers say nothing about an open vehicle.
 var withoutVehicleData = map[string]string{
@@ -190,6 +194,14 @@ var withoutVehicleData = map[string]string{
 	"GET /account":            ownAccount,
 	"GET /admin/accounts":     adminOnly,
 
+	"POST /upload":         ownUpload,
+	"GET /upload":          ownUpload,
+	"POST /upload/answer":  ownUpload,
+	"GET /r/{link}":        byLink,
+	"GET /r/{link}/pdf":    byLink,
+	"GET /r/{link}/latest": byLink,
+
+	"GET /r/{link}/latest/pdf":           byLink,
 	"GET /admin/accounts/{id}":           adminOnly,
 	"GET /admin/accounts/{id}/delete":    adminOnly,
 	"POST /admin/accounts":               adminOnly,

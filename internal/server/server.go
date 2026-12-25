@@ -71,7 +71,9 @@ func (a appServer) pages() *http.ServeMux {
 	m.HandleFunc("POST /reports/{id}/dashboard", a.dashboard)
 	a.testRoutes(m)
 	a.trendRoutes(m)
-	if !a.onlyAccounts {
+	if a.onlyAccounts {
+		a.publicRoutes(m)
+	} else {
 		a.vinRoutes(m)
 	}
 	if a.accounts {

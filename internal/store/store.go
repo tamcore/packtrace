@@ -361,7 +361,9 @@ func scan(row scanner, v Vehicle, more ...any) (saved, error) {
 	}
 	e.Name, e.Corrected = name.String, corrected.String
 	e.Created = time.Unix(0, created).UTC()
-	e.Alias = "VIN ending " + v.Suffix
+	if e.Alias = "VIN ending " + v.Suffix; v.Public() {
+		e.Alias = "Public report"
+	}
 	return e, nil
 }
 

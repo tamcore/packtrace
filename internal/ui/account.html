@@ -1,5 +1,7 @@
 {{define "account-page"}}
 {{if eq .Page "sign-in"}}{{template "sign-in" .}}
+{{else if eq .Page "start"}}{{template "start" .}}
+{{else if eq .Page "public"}}{{template "review" .}}
 {{else if eq .Page "account"}}{{template "account" .}}
 {{else if eq .Page "code"}}{{template "code" .}}
 {{else if eq .Page "accounts"}}{{template "accounts" .}}
@@ -11,7 +13,9 @@
 {{define "sign-in"}}
 <section class="heading"><div><h1>Sign in</h1><p>Your account shows only your own reports.</p></div></section>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
-<section class="card">
+<section class="card">{{template "sign-in-form"}}</section>
+{{end}}
+{{define "sign-in-form"}}
 <form action="/sign-in" method="post">
 <label for="login">Username</label>
 <input id="login" name="login" required autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32">
@@ -23,7 +27,6 @@
 <button>Sign in <span>→</span></button>
 </form>
 <p class="hint">An admin of this server creates the accounts. You have a one-time code? <a href="/code">Set your password</a>.</p>
-</section>
 {{end}}
 {{define "mine"}}
 <section class="heading"><div><h1>My reports</h1><p>You are signed in as {{.User.Login}}.</p></div></section>

@@ -1,0 +1,29 @@
+{{define "start"}}
+<section class="intro">
+<h1>See the readings of your battery.</h1>
+<p>Upload one Car Scanner file. Packtrace shows cell voltages and the energy of a drive, and gives you a permanent link to the report. You need no account.</p>
+</section>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+<div class="split even">
+<form class="card drop" id="drop" action="/upload" method="post" enctype="multipart/form-data" data-once data-limit="16777216" data-stopped="The upload stopped. Without its link, nobody but an admin of this server can find the report. Reload this page, then send the file again.">
+<h2>Upload without an account</h2>
+<p><span data-drop hidden><b>A file that you drop on this page uploads immediately.</b> </span>A file that you select waits for <b>Create report</b>.</p>
+<label for="recording">One Car Scanner file: .brc, .csv, .txt, or a .zip with one recording <em>up to 16 MiB</em></label>
+<input id="recording" type="file" name="start" accept=".brc,.csv,.txt,.zip,application/octet-stream,application/zip" required aria-describedby="drop-hint">
+<p class="hint" id="drop-hint"><b>Everyone with the link can open the report</b>, and nobody can change it. The report shows no VIN. Packtrace keeps the original file, also for a later recalculation, until the operator removes it. This file can contain the VIN, the address of the adapter, fault codes and the location. The link does not give access to it.</p>
+<button>Create report <span>→</span></button>
+<p class="hint" data-status role="status"></p>
+<progress aria-label="Upload" hidden></progress>
+<p class="release" hidden>Release the file to upload it now. Packtrace saves the report without another step.</p>
+</form>
+<section class="card" id="sign-in">
+<h2>Sign in</h2>
+<p>With an account you see your history, battery over time and all your vehicles.</p>
+{{template "sign-in-form"}}
+</section>
+</div>
+{{end}}
+{{define "link"}}
+<aside id="link"><b>Save the address of this page</b>
+<p><a href="/r/{{.Link}}">This link</a> opens the report permanently, for you and for everyone who has it. Packtrace cannot show it again. To delete the report, ask an admin of this server and give the report ID {{.Entry.ID}}.</p></aside>
+{{end}}

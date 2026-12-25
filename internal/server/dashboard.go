@@ -42,6 +42,7 @@ func (a appServer) view(r *http.Request, v store.Vehicle, e store.Entry, latest 
 	page := pageOf(r, v)
 	page.Entry, page.Latest, page.Fixed, page.Shown = &e, latest, err != nil, shown(e)
 	page.Batch, page.Vehicle = a.notices.of(r), a.profiles.Describe(e.Profile)
+	page.Link, page.Public = r.PathValue("link"), v.Public()
 	return page
 }
 

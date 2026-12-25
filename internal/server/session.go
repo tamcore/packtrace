@@ -48,7 +48,7 @@ func (a appServer) intro(w http.ResponseWriter, r *http.Request, msg string, sta
 		return
 	}
 	if a.onlyAccounts {
-		a.signInForm(w, r, msg, status)
+		a.render(w, r, ui.View{Page: ui.PageStart, Error: msg}, status)
 		return
 	}
 	a.render(w, r, ui.View{Error: msg}, status)

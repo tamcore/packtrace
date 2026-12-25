@@ -36,6 +36,9 @@ var chooser string
 //go:embed drop.html
 var drop string
 
+//go:embed public.html
+var public string
+
 //go:embed password.html
 var password string
 
@@ -185,6 +188,9 @@ type View struct {
 	// Base starts the addresses of a vehicle of an account, whose Label and Name the page shows. All are empty in a
 	// vehicle session.
 	Base, Label, Name string
+	// Public marks a public report. Link is the secret part of its address if the reader came with it.
+	Public bool
+	Link   string
 	// Move is the selection or the confirmation of an admin who moves entries.
 	Move *Move
 	// Admin marks a page that shows an admin the entry of another owner. It cannot change the entry.
@@ -232,11 +238,17 @@ func (v View) To(page string) string { return under(v.Base, page) }
 
 // Report returns the address of a report for this reader.
 func (v View) Report(id string) string {
-	if v.Admin {
+	switch {
+	case v.Link != "":
+		return "/r/" + v.Link
+	case v.Admin:
 		return "/admin/reports/" + id
 	}
 	return "/reports/" + id
 }
+
+// ReadOnly reports that this reader cannot change the report.
+func (v View) ReadOnly() bool { return v.Admin || v.Link != "" }
 
 func under(base, page string) string {
 	if base == "" {
@@ -265,7 +277,7 @@ func New() *template.Template {
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password +
-		account + admin + listing + filed + move + removal + chooser))
+		account + admin + listing + filed + move + removal + chooser + public))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

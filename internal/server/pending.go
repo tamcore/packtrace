@@ -38,6 +38,7 @@ type pending struct {
 	nameless          bool          // a recording without a valid VIN
 	confirmed         bool          // the user named the vehicle of a nameless recording
 	landed            bool          // from the start page, which shows no open vehicle
+	link              string        // of a public report, the same one in each attempt to save it
 }
 
 func (p pending) size() int {

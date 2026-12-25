@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
 	"time"
 )
 
@@ -33,6 +34,11 @@ func (r *recorder) Write(b []byte) (int, error) {
 
 func (r *recorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
+var linkInPath = regexp.MustCompile(linkPath + `+[^/?]+`)
+
+// loggable hides the secret of a public report in an address, because it is the only key to the report.
+func loggable(address string) string { return linkInPath.ReplaceAllString(address, linkPath+"…") }
+
 // AccessLog logs the path without its query.
 func AccessLog(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +62,7 @@ func AccessLog(log *slog.Logger, next http.Handler) http.Handler {
 		all := make([]slog.Attr, 0, 14+len(*attrs))
 		all = append(all,
 			slog.String("method", r.Method),
-			slog.String("path", r.URL.Path),
+			slog.String("path", loggable(r.URL.Path)),
 			slog.Int("status", status),
 			slog.Int("bytes", rec.bytes),
 			slog.Int64("duration_ms", time.Since(start).Milliseconds()),
@@ -85,7 +91,7 @@ func appendClient(attrs []slog.Attr, r *http.Request) []slog.Attr {
 		{"x_real_ip", r.Header.Get("X-Real-IP")},
 		{"host", r.Host},
 		{"user_agent", r.UserAgent()},
-		{"referer", r.Referer()},
+		{"referer", loggable(r.Referer())},
 	} {
 		if kv[1] != "" {
 			attrs = append(attrs, slog.String(kv[0], kv[1]))

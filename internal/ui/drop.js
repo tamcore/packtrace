@@ -32,9 +32,9 @@ addEventListener("DOMContentLoaded", () => {
   }
   globalThis.navigation?.addEventListener("navigateerror", () => {
     for (const form of sent) {
-      tell(form, "The upload stopped. Packtrace possibly saved the report before that. You can send the same .brc or " +
-        ".zip file again, because Packtrace does not save a recording twice. Before you send a .csv or .txt file " +
-        "again, reload this page and check the saved reports.", false);
+      tell(form, form.dataset.stopped ?? "The upload stopped. Packtrace possibly saved the report before that. You " +
+        "can send the same .brc or .zip file again, because Packtrace does not save a recording twice. Before you " +
+        "send a .csv or .txt file again, reload this page and check the saved reports.", false);
     }
     sent.clear();
   });

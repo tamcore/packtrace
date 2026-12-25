@@ -3,12 +3,12 @@
 {{template "back" .}}
 <section class="review">
 <h1>{{if .Review.Mappings}}Choose the vehicle profile{{else}}Check the archive{{end}}</h1>
-<p>This import needs your decision. Nothing is saved yet. The server keeps the upload in memory for at most {{.Review.Minutes}} minute{{if ne .Review.Minutes 1}}s{{end}} and removes it when you save, cancel or {{if .Base}}sign out{{else}}close the vehicle{{end}}.</p>
+<p>This import needs your decision. Nothing is saved yet. The server keeps the upload in memory for at most {{.Review.Minutes}} minute{{if ne .Review.Minutes 1}}s{{end}} and removes it when you save{{if eq .Page "public"}} or cancel{{else}}, cancel or {{if .Base}}sign out{{else}}close the vehicle{{end}}{{end}}.</p>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 {{with .Review.Doubts}}<aside><b>Check the two snapshots</b><ul>{{range .}}<li>{{.}}</li>{{end}}</ul><p>Save them only if both come from the same vehicle.</p></aside>{{end}}
 {{if .Review.Nameless}}<aside><b>Check the vehicle</b><p>{{if .Review.Export}}A CSV export contains no VIN.{{else}}The recording has no valid VIN.{{end}} Save it only if it comes from {{if .Base}}{{.Label}}{{else}}the vehicle that is open{{end}}.</p></aside>{{end}}
 {{if .Lost}}<aside><b>Profile conflict</b><p>The remembered profile {{.Next.Ref}} cannot read this export.</p></aside>{{end}}
-<form class="card" action="/import" method="post">
+<form class="card" action="{{if eq .Page "public"}}/upload/answer{{else}}/import{{end}}" method="post">
 <input type="hidden" name="binding" value="{{.Binding}}">
 <input type="hidden" name="id" value="{{.Review.ID}}">
 {{if .Review.Mappings}}<fieldset>

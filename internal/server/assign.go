@@ -67,7 +67,7 @@ func (a appServer) selection(w http.ResponseWriter, r *http.Request, f store.Fil
 // moveOf reads the entries at the place of f and the accounts. It answers a failure itself.
 func (a appServer) moveOf(w http.ResponseWriter, r *http.Request, f store.Filed, sel store.Selection) (ui.Move, bool) {
 	m := ui.Move{Entry: strings.TrimSuffix(r.URL.Path, "/assign"), Place: f.Place(), PlaceKey: placeKey(f.Vehicle),
-		AsksVIN: f.Vehicle.Number == 0,
+		AsksVIN: f.Vehicle.Number == 0, Public: f.Vehicle.Public(),
 		Unowned: f.Vehicle.Owner == "", VIN: r.PostForm.Get("vin")}
 	reports, tests, total, err := a.db.Neighbours(r.Context(), f, moveLimit)
 	accounts, failed := a.db.Accounts(r.Context(), time.Now())
@@ -114,7 +114,7 @@ func (a appServer) move(w http.ResponseWriter, r *http.Request, f store.Filed) {
 		return
 	}
 	action := r.PostForm.Get("action")
-	if action != ui.MoveAssign && (action != ui.MoveDelete || !m.Unowned) {
+	if (action != ui.MoveAssign || m.Public) && (action != ui.MoveDelete || !m.Unowned) {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return
 	}

@@ -34,10 +34,19 @@ type Saved struct {
 // password change ends all sessions, so an upload authorized before it is refused with ErrDenied. An equal import of
 // a native recording, or of any recording with Once, returns the report that already exists, and so does an upload with
 // the ID of an earlier attempt in v. ErrNoSpace refuses uploads that need the reserved space.
-func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Time, uploads []Upload) (out []Saved,
-	err error) {
+func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Time, uploads []Upload) ([]Saved,
+	error) {
+	return s.save(ctx, v, now, uploads, func(write func(*sql.Tx) error) error {
+		return s.inSession(ctx, token, v, now, write)
+	})
+}
+
+// save runs one transaction for all uploads, and a second one if the first finds no space. The caller authorizes the
+// write in run.
+func (s *Store) save(ctx context.Context, v Vehicle, now time.Time, uploads []Upload,
+	run func(func(*sql.Tx) error) error) (out []Saved, err error) {
 	try := func() error {
-		return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+		return run(func(tx *sql.Tx) error {
 			free, err := s.space(ctx, tx)
 			if err == nil {
 				out, err = saveAll(ctx, tx, v, now, uploads, free)

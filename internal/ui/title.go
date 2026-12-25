@@ -12,6 +12,8 @@ func (v View) Title() string {
 
 // The pages of an account.
 const (
+	PageStart    = "start"
+	PagePublic   = "public"
 	PageSignIn   = "sign-in"
 	PageAccount  = "account"
 	PageCode     = "code"
@@ -25,7 +27,8 @@ const (
 	PageRemove   = "delete-entries"
 )
 
-var pageTitles = map[string]string{PageSignIn: "Sign in", PageAccount: "Account",
+var pageTitles = map[string]string{PageStart: "Upload a recording",
+	PagePublic: "Choose the vehicle profile", PageSignIn: "Sign in", PageAccount: "Account",
 	PageCode: "Set a password with a code", PageAccounts: "Accounts",
 	PageManage: "Manage an account", PageDelete: "Delete an account",
 	PageReports: "All reports", PageUnowned: "Reports without an account",

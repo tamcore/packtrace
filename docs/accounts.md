@@ -12,7 +12,7 @@ This page is for the operator. The [design](accounts-design.md) explains the rea
 | --- | --- | --- |
 | `vin`, the default | Open the history of the VIN, see [Vehicle passwords](passwords.md) | Off. No sign-in, and account sessions are ignored |
 | `both` | The same, for reports without an account | On |
-| `accounts` | Open nothing. The start page is the sign-in, and vehicle sessions are ignored | On |
+| `accounts` | Open nothing. The start page has the sign-in and the upload of a [public report](public-reports.md), and vehicle sessions are ignored | On |
 
 - A report belongs to an account or to a VIN history, never to both. In `both`, the VIN does not show the reports of an account, also not with the vehicle password, and an account does not show the history of the VIN.
 - You can change the value at each start. No change of the value deletes data. With `vin`, the reports of accounts stay hidden until accounts are on again.

@@ -23,9 +23,9 @@
 <a href="{{.Entry}}/assign">Cancel</a>
 </form>
 {{else}}
-<h1>{{if .Unowned}}Assign or delete entries{{else}}Assign entries{{end}}</h1>
+<h1>{{if .Public}}Delete a public report{{else if .Unowned}}Assign or delete entries{{else}}Assign entries{{end}}</h1>
 <p>Place: {{.Place}}</p>
-<p>Select each entry on its own. A history can have entries of an earlier and of the present owner of the car. Confirm the owner outside this app first. A VIN proves nothing.</p>
+<p>{{if .Public}}Everyone with its link can open this report. You cannot assign it, because the server does not know its VIN. After the deletion, the link opens nothing.</p>{{else}}Select each entry on its own. A history can have entries of an earlier and of the present owner of the car. Confirm the owner outside this app first. A VIN proves nothing.</p>{{end}}
 <form class="card" action="{{.Entry}}/assign" method="post">
 <input type="hidden" name="binding" value="{{$.Binding}}"><input type="hidden" name="place" value="{{.PlaceKey}}">
 <fieldset class="choice"><legend>Reports <em>{{len .Reports}}</em></legend>
@@ -39,7 +39,7 @@
 {{else}}<p>None</p>
 {{end}}</fieldset>
 {{with .Hidden}}<p>Older entries that are not in this list: {{.}}. Open one of them from <a href="/admin/reports">All reports</a> to select it.</p>
-{{end}}<label for="account">Account</label>
+{{end}}{{if not .Public}}<label for="account">Account</label>
 <select id="account" name="account"><option value="">Select an account</option>
 {{range .Accounts}}<option value="{{.ID}}"{{if eq .ID $.Move.Target.ID}} selected{{end}}>{{.Login}}</option>
 {{end}}</select>
@@ -47,7 +47,7 @@
 <input id="vin" name="vin" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" value="{{.VIN}}" aria-describedby="vin-hint">
 <p class="hint" id="vin-hint">This history stores no readable VIN. The server compares your entry with it.</p>
 {{end}}<button name="action" value="assign">Check the assignment <span>→</span></button>
-{{if .Unowned}}<button class="secondary" name="action" value="delete">Check the deletion</button>
+{{end}}{{if .Unowned}}<button class="secondary" name="action" value="delete">Check the deletion</button>
 {{end}}</form>
 {{end}}</section>
 {{end}}{{end}}

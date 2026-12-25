@@ -206,7 +206,7 @@ func logFailure(log *slog.Logger, r *http.Request, status int, t *trace) {
 	log.LogAttrs(r.Context(), level, "server error",
 		slog.String("session", t.id),
 		slog.String("method", r.Method),
-		slog.String("path", r.URL.Path),
+		slog.String("path", loggable(r.URL.Path)),
 		slog.Int("status", status),
 		slog.String("cause", cmp.Or(strings.Join(t.causes, "; "), string(notRecorded))),
 	)
