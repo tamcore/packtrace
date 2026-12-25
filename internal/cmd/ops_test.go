@@ -181,7 +181,7 @@ func TestCommandsNeedAnExistingDatabase(t *testing.T) {
 }
 
 func TestRestoreCreatesADatabase(t *testing.T) {
-	from, to := t.TempDir(), filepath.Join(t.TempDir(), "new")
+	from, to := t.TempDir(), filepath.Join(t.TempDir(), "new", "deeper")
 	id, _ := seedData(t, from)
 	if code, out := ran("restore --yes --from", backupOf(t, from), dataFlag, to); code != 0 {
 		t.Fatal(out)
@@ -193,11 +193,11 @@ func TestRestoreCreatesADatabase(t *testing.T) {
 
 func TestRejectedBackupCreatesNoDatabase(t *testing.T) {
 	parent := t.TempDir()
-	junk, empty, missing := filepath.Join(parent, "junk.db"), filepath.Join(parent, "empty"), filepath.Join(parent, "new")
+	junk, empty := filepath.Join(parent, "junk.db"), filepath.Join(parent, "empty")
 	if err := errors.Join(os.WriteFile(junk, []byte("no backup"), 0600), os.Mkdir(empty, 0700)); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{empty, missing} {
+	for _, dir := range []string{empty, filepath.Join(parent, "new"), filepath.Join(parent, "new", "deeper", "data")} {
 		if code, out := ran("restore --yes --from", junk, dataFlag, dir); code != 1 {
 			t.Error(dir, code, out)
 		}
@@ -205,11 +205,10 @@ func TestRejectedBackupCreatesNoDatabase(t *testing.T) {
 			t.Error("a rejected backup left a database", dir, code, out)
 		}
 	}
-	if left, err := os.ReadDir(empty); err != nil || len(left) != 0 {
-		t.Error("files in the empty directory", len(left), err)
-	}
-	if _, err := os.Stat(missing); !errors.Is(err, os.ErrNotExist) {
-		t.Error("the directory was created", err)
+	for dir, want := range map[string]int{parent: 2, empty: 0} {
+		if left, err := os.ReadDir(dir); err != nil || len(left) != want {
+			t.Error("a rejected backup left files or directories", dir, left, err)
+		}
 	}
 }
 

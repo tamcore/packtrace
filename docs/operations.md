@@ -116,7 +116,7 @@ packtrace restore --data ./data --from ./packtrace-backup.db --yes   # replace
 
 Stop the server before you use `--yes`. The command never works on the live database until the backup has passed every check:
 
-1. It copies the backup into a private temporary directory `restore-*` inside the data directory.
+1. It copies the backup into a private temporary directory `restore-*` inside the data directory. If this directory does not exist, it uses the nearest one above it that exists, and creates the data directory only in step 5.
 2. It checks the integrity of the copy and compares all tables, indexes and triggers with the schema of its version. A file with missing or additional parts is refused.
 3. It checks the ID and decodes the stored result and profile of every report, compares its summary with them, recalculates up to three recent reports and checks every entered battery test. It also refuses a row whose report is missing, or whose owner is not the one of its report or vehicle. Another tool can cause this in a file.
 4. It upgrades the copy to the current schema and repeats the checks.

@@ -11,16 +11,15 @@ import (
 )
 
 // RestoreInto replaces the database in dir with the backup. It opens or creates this database only after a private copy
-// of the backup has passed every check and the upgrade, so a rejected backup changes nothing. If this version cannot
-// read the former database, it moves the files aside and returns their new name.
+// of the backup has passed every check and the upgrade, so a rejected backup changes nothing. The copy is in dir, or in
+// the nearest directory above it that exists. If this version cannot read the former database, it moves the files aside
+// and returns their new name.
 func RestoreInto(ctx context.Context, dir, backup string) (sum Summary, aside string, err error) {
-	_, missing := os.Stat(dir)
-	if err = os.MkdirAll(dir, 0700); err != nil {
-		return sum, "", err
+	stage := dir
+	for !there(stage) {
+		stage = filepath.Dir(stage)
 	}
-	verified := false
-	sum, err = rehearse(ctx, backup, dir, func(copied string) error {
-		verified = true
+	sum, err = rehearse(ctx, backup, stage, func(copied string) error {
 		s, former, err := openToReplace(dir)
 		aside = former
 		if err != nil {
@@ -28,10 +27,12 @@ func RestoreInto(ctx context.Context, dir, backup string) (sum Summary, aside st
 		}
 		return errors.Join(s.swap(ctx, copied), s.Close())
 	})
-	if errors.Is(missing, os.ErrNotExist) && !verified {
-		err = errors.Join(err, os.Remove(dir))
-	}
 	return sum, aside, err
+}
+
+func there(dir string) bool {
+	_, err := os.Stat(dir)
+	return !errors.Is(err, os.ErrNotExist)
 }
 
 func openToReplace(dir string) (*Store, string, error) {
