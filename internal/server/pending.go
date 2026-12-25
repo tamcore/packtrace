@@ -83,7 +83,7 @@ func (w *waiting) hold(key string, p pending, sessionEnd time.Time) bool {
 	}
 	p.parts = slices.Clone(p.parts)
 	for i := range p.parts {
-		p.parts[i].report = cmp.Or(p.parts[i].report, store.NewReportID())
+		p.parts[i].attempt = cmp.Or(p.parts[i].attempt, store.NewAttempt())
 	}
 	id := p.id
 	p.timer = time.AfterFunc(life, func() { w.end(key, id, false) })

@@ -167,6 +167,33 @@ func TestLostAnswerOfACommitSavesOneReport(t *testing.T) {
 	}
 }
 
+// After the first failure, the user selects another vehicle, and this answer is lost too.
+func TestLostAnswersForTwoVehiclesSaveOneReportEach(t *testing.T) {
+	h, db, _ := openApp(t)
+	a := newcomer(t, db, loginA)
+	one, two := a.add(t, db, testVIN), a.add(t, db, siblingVIN)
+	id, _ := unplaced(t, h, a.cookie, fixture(t, startFile))
+	total := func() int { return count(t, db, one) + count(t, db, two) }
+	seen := 0
+	t.Cleanup(func() { store.AfterCommit = func() error { return nil } })
+	store.AfterCommit = func() error {
+		if n := total(); n > seen {
+			seen = n
+			return errors.New("connection lost")
+		}
+		return nil
+	}
+	for _, c := range []struct {
+		v      store.Vehicle
+		status int
+	}{{one, 500}, {two, 500}, {two, 303}} {
+		check(t, h, choose(a.cookie, id, c.v.Key, ""), c.status)
+	}
+	if count(t, db, one) != 1 || count(t, db, two) != 1 {
+		t.Error(count(t, db, one), count(t, db, two), "reports, want one for each vehicle")
+	}
+}
+
 func TestUploadWaitsAgainAfterACancelledRequest(t *testing.T) {
 	f := reviewed(t)
 	h, req := f.a.routes(), f.step()
