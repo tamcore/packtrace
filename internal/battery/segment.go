@@ -9,7 +9,7 @@ import (
 )
 
 // Algorithm versions the segmentation rules. Change it whenever boundaries or statuses can change.
-const Algorithm = "segments/5"
+const Algorithm = "segments/6"
 
 // unchecked marks the version of a recording with too many suspects. Its statuses can differ from those of the plain
 // version, so confirmations and dashboard readings do not carry over between the two.
@@ -76,8 +76,11 @@ func classify(d delta) mode {
 
 func stepFlags(d delta, reversed bool) flags {
 	var f flags
-	if d.recent && d.charge > 0 {
+	switch {
+	case d.charge > 0 && d.recent:
 		f |= flagRegen
+	case d.charge > 0:
+		f |= flagStill
 	}
 	if !d.hasOdo {
 		f |= flagNoOdometer
@@ -98,17 +101,17 @@ type run struct {
 	covered        float64
 	low, high      float64
 	rebound, slump float64
-	moved          bool
 	flags          flags
 	tally          tally // kWh of pack power
 	charge         tally // Ah of pack current
+	settled        bool  // the rules of settle were applied
+	first          int   // index of its first run before settleClosed
 }
 
 func (u *run) extend(m mark, d delta, f flags) {
 	u.to = m.at
 	u.covered += d.covered
 	u.flags |= f
-	u.moved = u.moved || d.moved
 	u.rebound = max(u.rebound, m.soc-u.low)
 	u.slump = max(u.slump, u.high-m.soc)
 	u.low, u.high = min(u.low, m.soc), max(u.high, m.soc)
@@ -122,52 +125,10 @@ func (u run) join(b run) run {
 	u.covered += b.covered
 	u.flags |= b.flags
 	u.tally, u.charge = u.tally.add(b.tally), u.charge.add(b.charge)
-	u.moved = u.moved || b.moved
 	return u
 }
 
 func (u run) change(key Signal) float64 { return u.end.values[key] - u.start.values[key] }
-
-func collapse(runs []run) []run {
-	out := make([]run, 0, len(runs))
-	for _, u := range runs {
-		if n := len(out); n > 0 && out[n-1].mode == u.mode && u.mode != modeReset {
-			out[n-1] = out[n-1].join(u)
-			continue
-		}
-		out = append(out, u)
-	}
-	return out
-}
-
-func mergeable(m mode) bool { return m == modeDrive || m == modeCharge }
-
-// settle applies hysteresis: brief input joins the drive and short stops join a neighbour.
-func settle(runs []run) []run {
-	for i, u := range runs {
-		if u.mode != modeCharge || u.change(SoCDisplay) >= hysteresis {
-			continue
-		}
-		runs[i].mode = modeDrive
-		if !u.moved && u.change(ChargedEnergy)+u.change(DischargedEnergy) >= briefInput {
-			runs[i].flags |= flagBrief
-		} else if u.flags&flagRegen == 0 {
-			runs[i].flags |= flagMinor
-		}
-	}
-	runs = collapse(runs)
-	for i, u := range runs {
-		if u.mode != modeIdle || u.to-u.from >= idleSplit {
-			continue
-		}
-		if i > 0 && mergeable(runs[i-1].mode) {
-			runs[i].mode = runs[i-1].mode
-		} else if i+1 < len(runs) && mergeable(runs[i+1].mode) {
-			runs[i].mode = runs[i+1].mode
-		}
-	}
-	return collapse(runs)
-}
 
 // Interval is one disclosed stretch of a recording. Counter deltas are measured, not estimated.
 type Interval struct {

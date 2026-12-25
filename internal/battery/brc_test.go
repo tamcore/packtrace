@@ -249,7 +249,7 @@ func TestNativeExcludesWrongBlock(t *testing.T) {
 	read := func(blocks []block) string { return brctest.FromLong(write(blocks), start).BRC() }
 	want, src := analyzeShape(t, read(charging())), read(misread(charging(), 7))
 	got := analyzeShape(t, src[:len(src)-1])
-	if got.Algorithm != "segments/5" || got.Energy != chargedEnergy || !got.Native.Cut {
+	if got.Algorithm != "segments/6" || got.Energy != chargedEnergy || !got.Native.Cut {
 		t.Fatalf("%+v", got)
 	}
 	if again, err := got.Select(0); err != nil || again.Native == nil || !slices.Equal(again.Misread, got.Misread) {

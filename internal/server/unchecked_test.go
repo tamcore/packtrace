@@ -81,7 +81,7 @@ func TestNormalReportKeepsItsVersionAndConfirmation(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	path := imported(t, h, c, fixture(t, "duplicates.csv"))
-	if e, _ := entry(t, db, path); e.Algorithm != "segments/5" {
+	if e, _ := entry(t, db, path); e.Algorithm != battery.Algorithm {
 		t.Error(e.Algorithm)
 	}
 	check(t, h, confirmForm(c, path+"/intervals", bounds(t, "false")), 303)

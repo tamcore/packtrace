@@ -39,6 +39,7 @@ const (
 	flagStale
 	flagRegen
 	flagBrief
+	flagStill      // input without recent motion
 	flagMinor      // brief input without motion, too small for flagBrief
 	flagNoOdometer // a step without odometer
 	flagUnproven   // input in such a step
@@ -329,12 +330,12 @@ func (r *recorder) step(m mark) error {
 	r.flags = 0
 	n := len(r.runs)
 	if n == 0 || r.runs[n-1].mode != mode || mode == modeReset {
-		if n == maxRuns {
-			return errors.New("too many direction changes. Split the recording")
-		}
 		snap := r.snapshot()
 		if n > 0 {
 			r.runs[n-1].end = snap
+		}
+		if n == maxRuns && !r.makeRoom() {
+			return errors.New("too many direction changes. Split the recording")
 		}
 		r.runs = append(r.runs, run{mode: mode, start: snap, from: r.last.at, low: r.last.soc, high: r.last.soc})
 	}

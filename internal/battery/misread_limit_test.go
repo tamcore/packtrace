@@ -119,9 +119,9 @@ func TestUncheckedRecordingHasItsOwnVersion(t *testing.T) {
 		if err != nil || len(r.Intervals) != 1 || len(r.Misread) != 1 {
 			t.Fatal(n, err, r.Misread)
 		}
-		want, status, listed := "segments/5", Accepted, "Wrong single charge readings."
+		want, status, listed := "segments/6", Accepted, "Wrong single charge readings."
 		if crowded {
-			want, status, listed = "segments/5/unchecked", Ambiguous, ""
+			want, status, listed = "segments/6/unchecked", Ambiguous, ""
 		}
 		if r.Algorithm != want || r.Intervals[0].Status != status || r.exclusions() != listed ||
 			strings.Contains(r.Misread[0], note) != crowded {
