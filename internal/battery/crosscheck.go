@@ -11,6 +11,7 @@ const (
 	stepLimit   = 60.0 // s between two power samples that may be joined
 	calibration = 0.02 // assumed current sensor allowance as a share of integrated energy
 	minCoverage = 50.0 // % of an interval covered by joined power samples
+	nearlyAll   = 95.0 // % of an interval, so that the rest is too short for another direction
 )
 
 const (
@@ -143,6 +144,7 @@ type steps struct{ charge, discharge float64 }
 type gauges struct {
 	energy, charge steps
 	peak           float64 // A, the largest current sampled
+	peakPower      float64 // kW
 	counts         bool
 }
 
@@ -150,7 +152,7 @@ func (r *recorder) gauges() gauges {
 	_, in := r.lsb[ChargedCharge]
 	_, out := r.lsb[DischargedCharge]
 	return gauges{energy: steps{r.lsb[ChargedEnergy], r.lsb[DischargedEnergy]},
-		charge: steps{r.lsb[ChargedCharge], r.lsb[DischargedCharge]}, peak: r.peak,
+		charge: steps{r.lsb[ChargedCharge], r.lsb[DischargedCharge]}, peak: r.peak, peakPower: r.peakPower,
 		counts: (in || out) && r.cur.reads(PackCurrent, ChargedCharge, DischargedCharge)}
 }
 
@@ -204,7 +206,8 @@ func (t tally) check(span, drawn, returned, skew float64, q steps, src source) *
 
 // crossChecks needs a verified mapping. An agreement by chance must not look like evidence.
 func (u run) crossChecks(r Report, g gauges) (energy, charge *CrossCheck) {
-	energy = u.tally.check(u.to-u.from, r.Drawn, r.Returned, 0, g.energy, powerSource)
+	skew := max(u.start.energyLag, u.end.energyLag) / 3600 * g.peakPower
+	energy = u.tally.check(u.to-u.from, r.Drawn, r.Returned, skew, g.energy, powerSource)
 	charge = u.chargeCheck(g)
 	if !u.start.unknown {
 		return energy, charge
@@ -244,9 +247,20 @@ func (u run) chargeCheck(g gauges) *CrossCheck {
 		g.charge, currentSource)
 }
 
-// opposed reports that the current flows against the counters.
+// contradicts reports another net direction than that of the counters. It can come from the sign of the current, or
+// from a part of the interval without samples.
+func (c *CrossCheck) contradicts() bool {
+	return (c.Output.Counter-c.Input.Counter)*(c.Output.Integrated-c.Input.Integrated) < 0 &&
+		(!c.Output.Agrees() || !c.Input.Agrees())
+}
+
+// exceeds reports more in the samples than the counter has for the whole interval. The bound contains the energy or
+// charge that the check adds for missing samples, so they cannot be the reason.
+func (c Comparison) exceeds() bool { return c.Integrated > c.Counter+c.Bound()+1e-9 }
+
+// opposed reports that the current flows against the counters, which only increase.
 func (c *CrossCheck) opposed() bool {
-	return c != nil && (c.Output.Counter-c.Input.Counter)*(c.Output.Integrated-c.Input.Integrated) < 0
+	return c != nil && c.contradicts() && (c.Output.exceeds() || c.Input.exceeds())
 }
 
 func (c CrossCheck) verdict(src source) (string, []string) {
@@ -256,6 +270,10 @@ func (c CrossCheck) verdict(src source) (string, []string) {
 	if c.opposed() {
 		return Withheld, []string{"The current sign is opposite to the counters. " +
 			"The channel may use the other sign convention. Packtrace does not flip it."}
+	}
+	if c.Coverage < nearlyAll && c.contradicts() {
+		return Withheld, []string{fmt.Sprintf("%s only %.0f%% of the interval, and the energy flows in the other direction "+
+			"there. So they do not represent the interval.", src.covers, c.Coverage)}
 	}
 	var why []string
 	if c.Coverage < 100 {

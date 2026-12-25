@@ -200,7 +200,7 @@ An energy counter moves in steps, for example of 0.01 kWh. At 11 kW, one step ta
 
 A recording can have at most 512 stretches of drive, charge, parked time, gap and reset. Short regeneration and short stops do not count, because they belong to the drive or charge beside them. Above the limit, Packtrace refuses the recording and asks you to split it.
 
-**Change in `segments/6`.** Up to `segments/5`, the rules used each part of such a charge alone. A charge could become a part of the drive beside it, and a long drive or charge could be refused with "too many direction changes". Recordings without such parts have the same intervals and figures as before. Saved reports stay unchanged until you select **Recalculate**. Confirmations and dashboard readings of a recording do not carry over.
+**Change in `segments/6`.** Up to `segments/5`, the rules used each part of such a charge alone. A charge could become a part of the drive beside it, and a long drive or charge could be refused with "too many direction changes". The [integrated cross-check](#integrated-cross-check) also allows for the age of the energy counters, and no longer takes missing samples for a wrong sign. Recordings without such parts have the same intervals and figures as before. Saved reports stay unchanged until you select **Recalculate**, with one exception: the direction of the current in the test conditions is not stored. A saved report can now show it where it said "direction unknown" because of missing samples. Confirmations and dashboard readings of a recording do not carry over.
 
 ## Size of a result
 
@@ -223,17 +223,17 @@ For a recording with `[8C.BMS] DC Battery voltage` and `[8C.BMS] DC Battery Curr
 Each comparison has a bound, the sum of:
 
 - **Quantization:** ½ × voltage step × |I| + ½ × current step × V for every sample, integrated over time, plus one step of the counter. Steps come from the decimals written in the export, for example 0.1 V or 0.01 kWh.
-- **Sampling:** ½ × |ΔP| × Δt per step. It is zero for constant power.
+- **Sampling:** ½ × |ΔP| × Δt per step. It is zero for constant power. A counter sample can be older than the interval boundary, because the signals of one set arrive one after the other. So the time from the older energy counter to the boundary counts too, multiplied by the largest sampled power of the recording. Example: 23 s at 80 kW add 23 ÷ 3600 × 80 = 0.511 kWh.
 - **Gaps:** time without joined samples is extrapolated at the mean power of the covered time. The extrapolated energy counts in full as uncertainty.
 - **Calibration:** 2 % of the integrated energy as an allowance for current sensor gain. This is an assumption, not a datasheet value.
 
-The result is `consistent` when the counter is within the bound, `inconsistent` otherwise. It is `withheld` when samples cover less than 50 % of the interval or when the current sign is opposite to the counters. Packtrace does not flip the sign. It is `unavailable` without voltage and current. Both measure at the pack terminals. Charger and wall losses stay outside every figure.
+The result is `consistent` when the counter is within the bound, `inconsistent` otherwise. It is `withheld` when samples cover less than 50 % of the interval or when the current sign is opposite to the counters. Packtrace says this only if the net direction is opposite and the samples alone contain more than a counter has for the whole interval. Missing samples cannot cause that. If samples are missing and the rest only has another direction, for example the way down after a climb, the result is also `withheld`, and the reason names the coverage. Packtrace does not flip the sign. It is `unavailable` without voltage and current. Both measure at the pack terminals. Charger and wall losses stay outside every figure.
 
 ## Charge cross-check
 
 If the [signal mapping](profiles.md) has pack current and both Ah counters, Packtrace also integrates the current I × t and compares it with the changes of these counters in Ah. Output and input are separate again. The splits at zero crossings and interval boundaries, the coverage rule, the four parts of the bound and the results are the same as for kWh. Only new current samples count, never a held value. Voltage is not necessary. Ah never converts to kWh or back, and neither check changes a figure of the report.
 
-- **Sampling** also includes the time from an Ah counter sample to the interval boundary, multiplied by the largest sampled current of the recording. Example: 25 s at 100 A add 25 ÷ 3600 × 100 = 0.694 Ah.
+- **Sampling** includes the time from the older Ah counter sample to the interval boundary, multiplied by the largest sampled current of the recording. Example: 25 s at 100 A add 25 ÷ 3600 × 100 = 0.694 Ah.
 - The result is `withheld` if an Ah counter resets or reverses, or if its last sample is more than 30 s older than an interval boundary. The interval itself stays usable, because its kWh counters are independent.
 - The result is `unavailable` if one Ah counter has no reading at an interval boundary, or if there is no current.
 
