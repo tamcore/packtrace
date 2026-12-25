@@ -79,6 +79,8 @@ const (
 const (
 	notOpened = "Could not open report"
 	notSaved  = "Could not save report. Nothing was saved."
+	noSpace   = "This server has no space left for new reports. Nothing was saved. Try the same step again after the " +
+		"operator made space."
 )
 
 // statusClientClosed is only in the log. The client ended the request, so nobody gets an answer.
@@ -163,8 +165,11 @@ func fail(w http.ResponseWriter, r *http.Request, op cause, msg string, err erro
 		note(r.Context(), op, errorClass(err))
 	}
 	status := http.StatusInternalServerError
-	if store.IsBusy(err) {
+	switch {
+	case store.IsBusy(err):
 		status = http.StatusServiceUnavailable
+	case errors.Is(err, store.ErrNoSpace):
+		msg, status = noSpace, http.StatusInsufficientStorage
 	}
 	refer(w, r, msg, status)
 }

@@ -81,7 +81,7 @@ func (s *Store) Expire(ctx context.Context, before time.Time, apply bool) (n int
 		}
 		// Also after an error, so that a full volume gets its space back. The log can still hold removed inputs, so
 		// the retention is complete only when the log is empty.
-		if err = errors.Join(err, s.flush(ctx, s.db.pool)); err != nil || reports == 0 {
+		if err = errors.Join(err, s.flush(ctx, s.db.pool, busyTimeout)); err != nil || reports == 0 {
 			return n, size, err
 		}
 	}
@@ -142,7 +142,7 @@ AND NOT EXISTS (SELECT 1 FROM reports WHERE vehicle=?1 AND owner IS NOT DISTINCT
 
 // checkpoint completes a deletion outside its transaction.
 func (s *Store) checkpoint(ctx context.Context) error {
-	err := s.flush(ctx, s.db.pool)
+	err := s.flush(ctx, s.db.pool, busyTimeout)
 	if errors.Is(err, ErrLogInUse) {
 		return nil // the next checkpoint does it
 	}

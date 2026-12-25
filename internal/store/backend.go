@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -20,8 +21,11 @@ type backend interface {
 	// expire clears the inputs of expirable reports from before the cutoff and returns their number and size. One call
 	// can leave some for the next one. It returns 0 reports at the end.
 	expire(ctx context.Context, tx *sql.Tx, before, now int64) (int, int64, error)
-	// flush completes a deletion as far as the application can do that.
-	flush(ctx context.Context, db *sql.DB) error
+	// space returns what an import in tx can use.
+	space(ctx context.Context, tx *sql.Tx) (space, error)
+	// flush completes a deletion as far as the application can do that. It waits at most the given milliseconds for the
+	// readers of other processes.
+	flush(ctx context.Context, db *sql.DB, wait int) error
 }
 
 // reader is the access of the store methods to the database without a transaction. It cannot write, so that every
@@ -83,7 +87,10 @@ func clock(now time.Time) func() time.Time {
 	return func() time.Time { return now.Add(time.Since(start)) }
 }
 
-type sqliteBackend struct{}
+type sqliteBackend struct {
+	file       string
+	unmeasured *sync.Once // logs that nobody can read the free space
+}
 
 func (sqliteBackend) Name() string { return "sqlite" }
 
@@ -122,26 +129,28 @@ func (sqliteBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64) 
 	return len(ids), size, nil
 }
 
-// ErrLogInUse says that a reader blocked the end of a write-ahead log for the whole busy timeout.
+// ErrLogInUse says that a reader blocked the end of a write-ahead log for the whole wait.
 var ErrLogInUse = errors.New("another process still reads the database, so its log cannot be emptied. Try again later")
 
 // flush moves zeroed pages into the main file and truncates the WAL. SQLite waits for a reader, but not for another
 // checkpoint, so flush repeats a refused one.
-func (sqliteBackend) flush(ctx context.Context, db *sql.DB) error {
-	const pause = 20 * time.Millisecond
-	for start := time.Now(); ; {
-		var busy, frames, done int
-		err := db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done)
-		if err != nil || busy == 0 {
-			return err
+func (sqliteBackend) flush(ctx context.Context, db *sql.DB, wait int) error {
+	return patient(ctx, db, wait, func(conn *sql.Conn) error {
+		const pause = 20 * time.Millisecond
+		for start := time.Now(); ; {
+			var busy, frames, done int
+			err := conn.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done)
+			if err != nil || busy == 0 {
+				return err
+			}
+			if time.Since(start) >= time.Duration(wait)*time.Millisecond/2 {
+				return ErrLogInUse
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(pause):
+			}
 		}
-		if time.Since(start) >= busyTimeout*time.Millisecond/2 {
-			return ErrLogInUse
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(pause):
-		}
-	}
+	})
 }

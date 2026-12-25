@@ -33,36 +33,78 @@ type Saved struct {
 // Import saves all uploads or none, and only while token is a live session of v, checked in the same transaction. A
 // password change ends all sessions, so an upload authorized before it is refused with ErrDenied. An equal import of
 // a native recording, or of any recording with Once, returns the report that already exists, and so does an upload with
-// the ID of an earlier attempt in v.
-func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Time, uploads []Upload) ([]Saved, error) {
-	out := make([]Saved, len(uploads))
-	err := s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
-		for i, u := range uploads {
-			var err error
-			// The history is sorted by time, so each report of a batch needs its own.
-			if out[i], err = saveOnce(ctx, tx, v, now.Add(time.Duration(i)), u); err != nil {
-				return err
+// the ID of an earlier attempt in v. ErrNoSpace refuses uploads that need the reserved space.
+func (s *Store) Import(ctx context.Context, token string, v Vehicle, now time.Time, uploads []Upload) (out []Saved,
+	err error) {
+	try := func() error {
+		return s.inSession(ctx, token, v, now, func(tx *sql.Tx) error {
+			free, err := s.space(ctx, tx)
+			if err == nil {
+				out, err = saveAll(ctx, tx, v, now, uploads, free)
 			}
+			return err
+		})
+	}
+	if err = try(); errors.Is(err, ErrNoSpace) {
+		// The log keeps the size of the largest write until it is emptied, which needs the end of the transaction.
+		if failed := s.flush(ctx, s.db.pool, readyTimeout); failed != nil && !errors.Is(failed, ErrLogInUse) {
+			return nil, errors.Join(err, failed)
 		}
-		return nil
-	})
+		err = try()
+	}
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func saveOnce(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, u Upload) (Saved, error) {
-	id, saved, err := attempted(ctx, tx, v, u.Attempt)
-	if err != nil || saved {
-		return Saved{id, true}, err
-	}
-	if u.Report.Native != nil || u.Once {
-		if id, err := imported(ctx, tx, v, u.Profile, u.Raw, u.Name); !errors.Is(err, sql.ErrNoRows) {
-			return Saved{id, true}, err
+func saveAll(ctx context.Context, tx *sql.Tx, v Vehicle, now time.Time, uploads []Upload, free space) ([]Saved, error) {
+	out := make([]Saved, len(uploads))
+	size := int64(0)
+	for i, u := range uploads {
+		var err error
+		if out[i].ID, out[i].Known, err = existing(ctx, tx, v, u); err != nil {
+			return nil, err
+		}
+		if out[i].Known {
+			continue
+		}
+		n, err := u.size()
+		if err != nil {
+			return nil, err
+		}
+		if size += n; !free.holds(size) {
+			return nil, ErrNoSpace
+		}
+		// The history is sorted by time, so each report of a batch needs its own.
+		at := now.Add(time.Duration(i))
+		if err = insert(ctx, tx, out[i].ID, v, at, u.Report, u.Profile, u.Raw, u.Name); err != nil {
+			return nil, err
 		}
 	}
-	return Saved{ID: id}, insert(ctx, tx, id, v, now, u.Report, u.Profile, u.Raw, u.Name)
+	return out, nil
+}
+
+// size returns about the bytes that the upload needs in the database.
+func (u Upload) size() (int64, error) {
+	n, err := u.Report.Size()
+	for _, raw := range u.Raw {
+		n += len(raw)
+	}
+	return int64(n), err
+}
+
+// existing returns the report that v already has of the upload, or the ID for a new one.
+func existing(ctx context.Context, tx *sql.Tx, v Vehicle, u Upload) (string, bool, error) {
+	id, saved, err := attempted(ctx, tx, v, u.Attempt)
+	if err != nil || saved || u.Report.Native == nil && !u.Once {
+		return id, saved, err
+	}
+	old, err := imported(ctx, tx, v, u.Profile, u.Raw, u.Name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return id, false, nil
+	}
+	return old, err == nil, err
 }
 
 // attempted returns the ID for the report of u in v, and whether an earlier attempt has saved it.

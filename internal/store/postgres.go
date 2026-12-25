@@ -187,4 +187,7 @@ func (postgresBackend) expire(ctx context.Context, tx *sql.Tx, before, now int64
 }
 
 // flush has nothing to do. PostgreSQL frees deleted rows with its own vacuum.
-func (postgresBackend) flush(context.Context, *sql.DB) error { return nil }
+func (postgresBackend) flush(context.Context, *sql.DB, int) error { return nil }
+
+// space has no limit. The operator watches the disk of the server.
+func (postgresBackend) space(context.Context, *sql.Tx) (space, error) { return unlimited, nil }

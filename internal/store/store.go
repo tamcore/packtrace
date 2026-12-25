@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
@@ -152,7 +153,7 @@ func Open(dir string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{reader{db}, sqliteBackend{}}, nil
+	return &Store{reader{db}, sqliteBackend{name, new(sync.Once)}}, nil
 }
 
 var errVersion = errors.New("unsupported schema version")

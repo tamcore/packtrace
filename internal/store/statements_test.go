@@ -214,7 +214,6 @@ func longReader(t *testing.T, log string) (*sql.Tx, int) {
 // The removed inputs stay in the log until the reader ends, also when no other report is left to do.
 func TestRetentionIsNotCompleteBeforeTheLogIsEmpty(t *testing.T) {
 	db, log := bulky(t)
-	put(t, db.db.pool, "PRAGMA busy_timeout=50")
 	reader, _ := longReader(t, log)
 	oldest := time.Unix(0, 1)
 	for _, want := range []int{1, 0} {
@@ -236,7 +235,6 @@ func TestRetentionIsNotCompleteBeforeTheLogIsEmpty(t *testing.T) {
 // The log only grows while a reader needs its old content.
 func TestRetentionStopsAtALongReader(t *testing.T) {
 	db, log := bulky(t)
-	put(t, db.db.pool, "PRAGMA busy_timeout=50")
 	reader, reports := longReader(t, log)
 	n, size, err := db.Expire(t.Context(), time.Unix(99, 0), true)
 	if !errors.Is(err, ErrLogInUse) || n != 1 || size != expireStep {
