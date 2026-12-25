@@ -236,11 +236,8 @@ func (r *recorder) apart() []Signal {
 		if !ok {
 			continue
 		}
-		for key, t := range r.stamps {
-			if key.kind() == CellVoltage && math.Abs(t-at) > holdLimit {
-				out = append(out, limit)
-				break
-			}
+		if slices.ContainsFunc(r.cellAt, func(t float64) bool { return math.Abs(t-at) > holdLimit }) {
+			out = append(out, limit)
 		}
 	}
 	return out

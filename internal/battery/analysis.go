@@ -28,15 +28,11 @@ func (s readings) grid(base Signal, declared *int) Grid {
 	if declared != nil {
 		size = *declared
 	} else {
-		for k := range s.values {
-			if k > base && k <= base+maxChannels {
-				size = max(size, int(k-base))
-			}
-		}
+		size = s.highest(base)
 	}
 	g := Grid{Values: make([]float64, size), Present: make([]bool, size), Open: declared == nil}
 	for i := range size {
-		v, ok := s.values[base+Signal(i+1)]
+		v, ok := s.at(base + Signal(i+1))
 		if !ok {
 			continue
 		}

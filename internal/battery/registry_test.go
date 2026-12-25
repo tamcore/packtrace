@@ -151,8 +151,14 @@ func TestUnitsNormalize(t *testing.T) {
 	}
 	want := map[Signal]float64{MaxEnergy: 73, DischargedCharge: -1200, CapacityCharge: 150, Temperature + 1: 0,
 		Temperature + 2: 20, CellVoltage + 3: 3.85}
-	if !maps.Equal(s.values, want) || !s.bad {
-		t.Fatalf("%v bad=%v", s.values, s.bad)
+	got := maps.Clone(s.values)
+	for key := CellVoltage + 1; key <= Temperature+maxChannels; key++ {
+		if v, ok := s.at(key); ok {
+			got[key] = v
+		}
+	}
+	if !maps.Equal(got, want) || !s.bad {
+		t.Fatalf("%v bad=%v", got, s.bad)
 	}
 	pt := s.point()
 	if pt.Discharge != "" || pt.Maximum != "73.00" || pt.Stored != "" {
