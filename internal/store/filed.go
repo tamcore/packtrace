@@ -22,9 +22,11 @@ type Filed struct {
 func (f Filed) Place() string { return f.Vehicle.Place(f.Login) }
 
 // Place names the vehicle and its owner, who has this login. A VIN history has no number and stores no VIN, so it shows
-// the start of its key.
+// the start of its key. A public report shows the start of the digest of its link.
 func (v Vehicle) Place(login string) string {
 	switch {
+	case v.Public():
+		return "Public link " + v.Key[len(linkKey):][:8]
 	case v.Number == 0:
 		return "VIN history " + v.Key[:min(8, len(v.Key))]
 	case v.Owner == "":

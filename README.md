@@ -38,6 +38,7 @@ The history shows UTC **import** times. Close the vehicle to end the session. Ea
 - [Measurement protocol](docs/protocol.md): repeatable capacity tests and energy terms
 - [Independent battery tests](docs/independent-tests.md): record a workshop test beside the reports
 - [Vehicle passwords](docs/passwords.md): enrollment, recovery, threat model and TLS boundary
+- [Public reports](docs/public-reports.md): upload without an account and a permanent link
 - [Accounts](docs/accounts.md): sign-in instead of the VIN, first admin, change to accounts and recovery
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
 - [PostgreSQL](docs/postgresql.md): optional storage, TLS, limits and the copy from SQLite

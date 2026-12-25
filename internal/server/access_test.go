@@ -123,6 +123,17 @@ GET /tests/new
 POST /tests
 `
 
+// publicOnly are the routes for a visitor of a server where only accounts have a history.
+const publicOnly = `
+POST /upload
+GET /upload
+POST /upload/answer
+GET /r/{link}
+GET /r/{link}/pdf
+GET /r/{link}/latest
+GET /r/{link}/latest/pdf
+`
+
 const everywhere = `
 GET /{$}
 GET /healthz
@@ -153,13 +164,13 @@ POST /tests/{id}/delete
 // A new route is one of the accounts, unless somebody adds it to a list above.
 func TestRoutesOfEachAccessMode(t *testing.T) {
 	found := routes(t)
-	for route := range strings.Lines(vinOnly[1:] + everywhere[1:]) {
+	for route := range strings.Lines(vinOnly[1:] + publicOnly[1:] + everywhere[1:]) {
 		route = strings.TrimSpace(route)
 		if _, ok := found[route]; !ok {
 			t.Error(route, "does not exist")
 		}
 	}
-	address := strings.NewReplacer("{$}", "", "{id}", "x", "{vehicle}", "x")
+	address := strings.NewReplacer("{$}", "", "{id}", "x", "{vehicle}", "x", "{link}", "x")
 	for access, mux := range map[Access]*http.ServeMux{
 		ByVIN: appFor(ByVIN, nil, false).pages(), ByBoth: appFor(ByBoth, nil, false).pages(),
 		ByAccount: appFor(ByAccount, nil, false).pages()} {
@@ -169,6 +180,9 @@ func TestRoutesOfEachAccessMode(t *testing.T) {
 			want := strings.Contains(everywhere, "\n"+route+"\n") || access != ByVIN
 			if strings.Contains(vinOnly, "\n"+route+"\n") {
 				want = access != ByAccount
+			}
+			if strings.Contains(publicOnly, "\n"+route+"\n") {
+				want = access == ByAccount
 			}
 			if (got == route) != want {
 				t.Errorf("%s with %s: %q", route, access, got)

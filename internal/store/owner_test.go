@@ -59,6 +59,8 @@ const (
 
 // withoutOwner has the methods that use no owner, each with a reason.
 var withoutOwner = map[string]string{
+	"Publish":    "saves a public report, which has no owner",
+	"Linked":     "finds only the public report of a link",
 	"Credential": vehiclePassword, "SetupCodeValid": vehiclePassword, "IssueSetupCode": vehiclePassword,
 	"Enroll": vehiclePassword, "SetPassword": vehiclePassword,
 	"Unlock": vehicleSession, "Lookup": vehicleSession, "Lock": vehicleSession,

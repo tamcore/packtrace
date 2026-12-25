@@ -16,7 +16,7 @@
 <header><nav>
 <a class="logo" href="/"><i></i>Packtrace</a>
 {{if .User.ID}}<form method="post" action="/sign-out">{{if eq .User.Role "admin"}}<a href="/admin/accounts">Admin</a> {{end}}<a href="/account">{{.User.Login}}</a> <button class="link">Sign out</button></form>
-{{else if .Suffix}}<form method="post" action="/close"><span>VIN ···· {{.Suffix}}</span> <button class="link">Close vehicle</button></form>
+{{else if and .Suffix (not .Link)}}<form method="post" action="/close"><span>VIN ···· {{.Suffix}}</span> <button class="link">Close vehicle</button></form>
 {{end}}
 <select id="theme" aria-label="Theme" hidden><option value="">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select>
 </nav></header>
@@ -68,6 +68,7 @@
 {{with .Entry}}
 {{template "back" $}}
 {{template "batch" $.Batch}}
+{{if $.Link}}{{template "link" $}}{{end}}
 <section class="heading">
 <div><small>{{if $.Latest}}Recalculated preview{{else}}Saved report{{end}}</small>
 <h1>{{.Label}}</h1><p>{{if .Name}}{{.Kind}} · {{end}}Imported {{.Date}} {{with .End.Distance}} · {{.}} km{{end}}</p>
@@ -79,7 +80,7 @@
 </section>
 {{if .Expired}}<p class="hint">The operator removed the original inputs of this report. Recalculation is disabled. The saved analysis remains.</p>
 {{else if $.Fixed}}<p class="hint">This version of Packtrace does not contain the profile of this report. Recalculation is disabled. The saved report stays unchanged.</p>
-{{else if $.Latest}}<p class="hint">Opening or downloading this new analysis changes nothing: the saved report and {{if $.Admin}}Battery over time{{else}}<a href="{{$.To "/trend"}}">Battery over time</a>{{end}} keep the saved analysis.</p>
+{{else if $.Latest}}<p class="hint">Opening or downloading this new analysis changes nothing: the saved report{{if $.Link}} keeps{{else}} and {{if $.Admin}}Battery over time{{else}}<a href="{{$.To "/trend"}}">Battery over time</a>{{end}} keep{{end}} the saved analysis.</p>
 {{else}}<p class="hint"><b>Recalculate</b> opens a preview by this version of Packtrace. It does not change the saved analysis.</p>{{end}}
 {{with $.Notice}}<aside><p><b>Another interval:</b> {{.}}</p></aside>{{end}}
 <div class="metrics">
@@ -92,12 +93,12 @@
 <h2 class="tools" id="downloads">Download the {{if $.Latest}}recalculated preview{{else}}saved report{{end}}</h2>
 <section class="exports">
 <div><a class="button" href="{{$.Report .ID}}{{if $.Latest}}/latest{{end}}/pdf{{if and .Intervals (ge .Selected 0)}}?interval={{.Selected}}{{end}}" aria-describedby="private-note">Private PDF ↓</a>
-<p class="hint" id="private-note">For your own records. Contains the report name, the last four VIN characters, the import and capture times and the mileage.</p></div>
+<p class="hint" id="private-note">For your own records. Contains the {{if not $.Link}}report name, the last four VIN characters, the {{end}}import and capture times and the mileage.</p></div>
 <div><a class="button secondary" href="{{$.Report .ID}}{{if $.Latest}}/latest{{end}}/pdf?{{if and .Intervals (ge .Selected 0)}}interval={{.Selected}}&amp;{{end}}sanitized=1" aria-describedby="sanitized-note">Sanitized PDF for sharing ↓</a>
 <p class="hint" id="sanitized-note">Omits the report name, the VIN characters, the import and capture times and the mileage. The measurements and the other test conditions remain.</p></div>
 </section>
-{{if $.Admin}}<p class="hint">Only the owner can change this report. <a href="{{$.Report .ID}}/assign">Assign this report</a></p>
-{{else}}<h2 class="tools">Edit the saved report</h2>
+{{if $.Admin}}<p class="hint">{{if $.Public}}Nobody can change a public report. Everyone with its link can open it.{{else}}Only the owner can change this report.{{end}} <a href="{{$.Report .ID}}/assign">{{if $.Public}}Delete{{else}}Assign{{end}} this report</a></p>
+{{else if not $.Link}}<h2 class="tools">Edit the saved report</h2>
 <details><summary>Rename report</summary>
 <form method="post" action="/reports/{{.ID}}/name">
 <input type="hidden" name="binding" value="{{$.Binding}}">{{if .Intervals}}<input type="hidden" name="was" value="{{$.Shown}}">{{end}}
@@ -120,14 +121,14 @@
 {{range .Notes}}<p class="hint">{{.}}</p>{{end}}</section>{{end}}
 {{if or (gt (len .Intervals) 1) (lt .Selected 0)}}
 <section class="card intervals" id="intervals"><h2>Intervals <em>{{len .Intervals}}</em></h2>
-<p>Each accepted interval passes the charge and energy checks on its own. An unresolved interval has contradictory charge channels. Select it to enter dashboard readings. Exclusions and partial ends stay listed, so the rows add up to the counter changes from the first to the last sample. Reset rows show no net energy.{{if eq .Profile.Provenance "unknown"}} The vehicle is unknown, so rows that fail the checks show none either.{{end}}</p>
-<p>{{template "scope" .}}</p>
+<p>Each accepted interval passes the charge and energy checks on its own. An unresolved interval has contradictory charge channels. {{if not $.ReadOnly}}Select it to enter dashboard readings. {{end}}Exclusions and partial ends stay listed, so the rows add up to the counter changes from the first to the last sample. Reset rows show no net energy.{{if eq .Profile.Provenance "unknown"}} The vehicle is unknown, so rows that fail the checks show none either.{{end}}</p>
+{{if not $.ReadOnly}}<p>{{template "scope" .}}</p>{{end}}
 <table><thead><tr><th>Elapsed</th><th>Direction</th><th>Net kWh</th><th>Coverage</th><th>Checks</th><th></th></tr></thead><tbody>
 {{range $i, $iv := .Intervals}}<tr{{if eq $i $.Entry.Selected}} class="selected"{{end}}>
 <td>{{.Span}}</td>{{with .Shown $.Entry.Profile}}<td>{{.Label}}</td><td>{{.Text}}</td>{{end}}<td>{{printf "%.0f" .Coverage}}%</td>
 <td><b>{{.Status}}</b>{{range .Reasons}}<br>{{.}}{{end}}</td>
 <td>{{if eq $i $.Entry.Selected}}Shown{{else if .Selectable}}<a href="?interval={{$i}}">Select</a>
-{{else if and (eq .Status "ambiguous") (not $.Admin)}}<form method="post" action="/reports/{{$.Entry.ID}}/intervals">
+{{else if and (eq .Status "ambiguous") (not $.ReadOnly)}}<form method="post" action="/reports/{{$.Entry.ID}}/intervals">
 <input type="hidden" name="binding" value="{{$.Binding}}"><input type="hidden" name="interval" value="{{$i}}">
 <input type="hidden" name="latest" value="{{$.Latest}}"><input type="hidden" name="algorithm" value="{{$.Entry.Algorithm}}">
 <input type="hidden" name="from" value="{{exact .From}}"><input type="hidden" name="to" value="{{exact .To}}"><button class="link">Confirm and select</button></form>
@@ -140,7 +141,7 @@
 <details><summary>Technical details</summary>
 <dl>{{with .Commit}}<dt>Commit</dt><dd>{{.}}</dd>{{end}}{{with .Algorithm}}<dt>Interval rules</dt><dd>{{.}}</dd>{{end}}</dl>
 <p class="hint">Validation and limits names the profile and the signal mapping.</p></details>
-{{if and .Start .Energy (not $.Admin)}}<section class="card"><h2>Dashboard readings <em>optional</em></h2>
+{{if and .Start .Energy (not $.ReadOnly)}}<section class="card"><h2>Dashboard readings <em>optional</em></h2>
 <p>Enter the charge the dashboard showed at the start and the end. The vehicle channels stay unchanged and both results are shown.</p>
 <p>{{template "scope" .}}</p>
 <form method="post" action="/reports/{{.ID}}/dashboard">
@@ -235,7 +236,7 @@
 <footer><a href="https://github.com/tamcore/packtrace" referrerpolicy="no-referrer">Packtrace {{version}}</a></footer>
 </main></body></html>
 {{define "back"}}{{if .Admin}}<a href="/admin/reports">← All reports</a>
-<p>{{.Label}}</p>{{else}}<a href="{{.To "/"}}">← {{or .Label "Vehicle history"}}</a>{{end}}{{end}}
+<p>{{.Label}}</p>{{else if or .Link (eq .Page "public")}}<a href="/">← Start page</a>{{else}}<a href="{{.To "/"}}">← {{or .Label "Vehicle history"}}</a>{{end}}{{end}}
 {{define "vehicle-name"}}
 <section class="card" id="vehicle-name">
 <h2>Vehicle name</h2>

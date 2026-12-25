@@ -118,6 +118,8 @@ var withoutSession = map[string]string{
 	"POST /admin/accounts/{id}/username": adminOnly,
 	"POST /admin/accounts/{id}/role":     adminOnly,
 	"POST /admin/accounts/{id}/delete":   adminOnly,
+	"POST /upload":                       "saves a new public report, which belongs to no session",
+	"POST /upload/answer":                "saves a new public report, which belongs to no session",
 	"POST /drop":                         "authorizes after the upload and saves with the session that it opened or found",
 	"POST /drop/open":                    "authorizes after the form and saves with the session that it opened or found",
 }

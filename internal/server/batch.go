@@ -316,7 +316,7 @@ func (a appServer) outcome(r *http.Request, v store.Vehicle, p pending, reports 
 			return to
 		}
 	}
-	return to + "?batch=" + a.notices.put(binding(r), b)
+	return to + "?batch=" + a.notices.put(noticeKey(r), b)
 }
 
 // notices keeps the result of the last archive of each session, so that a reloaded page shows it again.
@@ -343,10 +343,18 @@ func (n *notices) put(session string, b ui.Batch) string {
 	return id
 }
 
+// noticeKey is the session, or the link of a public report.
+func noticeKey(r *http.Request) string {
+	if link := r.PathValue("link"); link != "" {
+		return linkPath + link
+	}
+	return binding(r)
+}
+
 func (n *notices) of(r *http.Request) *ui.Batch {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if o, ok := n.items[binding(r)]; ok && o.id == r.URL.Query().Get("batch") {
+	if o, ok := n.items[noticeKey(r)]; ok && o.id == r.URL.Query().Get("batch") {
 		return &o.batch
 	}
 	return nil

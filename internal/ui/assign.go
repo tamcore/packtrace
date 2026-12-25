@@ -18,8 +18,9 @@ type Move struct {
 	Target         store.Account
 	VIN            string
 	// AsksVIN marks a VIN history. Unowned marks entries that an admin can also delete.
-	AsksVIN, Unowned bool
-	Confirm          string // the action, or empty for the selection
+	// Public marks a public report, which nobody can assign, because its VIN is unknown.
+	AsksVIN, Unowned, Public bool
+	Confirm                  string // the action, or empty for the selection
 }
 
 // Movable is an entry in a selection. Same means that the account has an equal recording.

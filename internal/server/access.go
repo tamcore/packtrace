@@ -33,6 +33,17 @@ func appFor(access Access, db *store.Store, secure bool) appServer {
 	return a
 }
 
+// publicRoutes are for a visitor without an account.
+func (a appServer) publicRoutes(m *http.ServeMux) {
+	m.HandleFunc("POST /upload", a.publish)
+	m.HandleFunc("GET /upload", a.askPublic)
+	m.HandleFunc("POST /upload/answer", a.answerPublic)
+	m.HandleFunc("GET /r/{link}", a.linked)
+	m.HandleFunc("GET /r/{link}/pdf", a.linked)
+	m.HandleFunc("GET /r/{link}/latest", a.linked)
+	m.HandleFunc("GET /r/{link}/latest/pdf", a.linked)
+}
+
 // vinRoutes open a VIN history or need the open vehicle of a session. They do not exist if only accounts have access.
 func (a appServer) vinRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /open", a.open)
