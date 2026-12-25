@@ -95,7 +95,7 @@ func (a appServer) routes() http.Handler {
 
 func (a appServer) home(w http.ResponseWriter, r *http.Request) {
 	if who, ok := a.account(r); ok {
-		a.mine(w, r, who)
+		a.mine(w, r, who, "", http.StatusOK)
 		return
 	}
 	v, ok := a.vehicle(r)
@@ -130,10 +130,10 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 		return
 	}
 	slices.Reverse(tests)
-	_, waits := a.waiting.get(binding(r))
+	p, waits := a.waiting.get(binding(r))
 	page := pageOf(r, v)
 	page.History, page.Tests, page.Error = list, tests, msg
-	page.Protected, page.Next, page.Waits = hash != "", next, waits
+	page.Protected, page.Next, page.Waits = hash != "", next, waits && p.vehicle == v.Key
 	page.Variants, page.Batch = a.profiles.Current().Variants, a.notices.of(r)
 	a.render(w, r, page, status)
 }

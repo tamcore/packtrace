@@ -86,7 +86,11 @@ func TestAccountSessionOpensNoVINHistory(t *testing.T) {
 		}
 		req := swap(prepare(t, s.h, s.db))
 		before := contents(t, s.dir)
-		if w := httptest.NewRecorder(); serveTo(s.h, w, req) != http.StatusNotFound {
+		want := http.StatusNotFound
+		if strings.HasPrefix(name, "POST /import") {
+			want = http.StatusGone
+		}
+		if w := httptest.NewRecorder(); serveTo(s.h, w, req) != want {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body)
 		}
 		if !reflect.DeepEqual(contents(t, s.dir), before) {

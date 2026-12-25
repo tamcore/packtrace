@@ -9,29 +9,34 @@ import (
 	"github.com/tamcore/packtrace/internal/ui"
 )
 
-// mine shows the reports and battery tests of all vehicles of the account, or of the one in the query.
-func (a appServer) mine(w http.ResponseWriter, r *http.Request, who store.Account) {
+// mine shows the reports and battery tests of all vehicles of the account, or of the one in the query. A page with a
+// message always starts with the newest entries of all vehicles.
+func (a appServer) mine(w http.ResponseWriter, r *http.Request, who store.Account, msg string, status int) {
 	cars, err := a.db.Vehicles(r.Context(), who.ID)
 	if err != nil {
 		fail(w, r, storeVehicles, "Vehicles unavailable", err)
 		return
 	}
-	number, ok := pageNumber(r)
-	list := ui.Listing{Path: "/", Vehicle: r.URL.Query().Get("vehicle"), Number: number}
+	list, ok := ui.Listing{Path: "/", Number: 1}, true
+	if msg == "" {
+		list.Vehicle = r.URL.Query().Get("vehicle")
+		list.Number, ok = pageNumber(r)
+	}
 	known := slices.ContainsFunc(cars, func(v store.Vehicle) bool { return v.Key == list.Vehicle })
 	if !ok || list.Vehicle != "" && !known {
 		http.NotFound(w, r)
 		return
 	}
-	if list.Items, list.Total, err = a.db.Mine(r.Context(), who.ID, list.Vehicle, number); err != nil {
+	if list.Items, list.Total, err = a.db.Mine(r.Context(), who.ID, list.Vehicle, list.Number); err != nil {
 		fail(w, r, storeReports, "History unavailable", err)
 		return
 	}
-	if number > list.Last() {
+	if list.Number > list.Last() {
 		http.NotFound(w, r)
 		return
 	}
-	a.render(w, r, ui.View{Vehicles: cars, Listing: list}, http.StatusOK)
+	_, waits := a.waiting.get(binding(r))
+	a.render(w, r, ui.View{Vehicles: cars, Listing: list, Waits: waits, Error: msg}, status)
 }
 
 // pageNumber returns the page in the query, or 1 without one.

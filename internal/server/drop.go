@@ -29,31 +29,23 @@ const (
 // drop imports native recordings from the start page. The VIN in a file only finds the vehicle. It proves nothing,
 // so a protected vehicle still needs its password or an open session.
 func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
-	who := a.party(r)
-	if !a.enter(w, r, who, func() { a.intro(w, r, tooManyUploads, http.StatusServiceUnavailable) }) {
+	who, signedIn := a.account(r)
+	slot := party(signedIn) || a.party(r)
+	if !a.enter(w, r, slot, func() { a.intro(w, r, tooManyUploads, http.StatusServiceUnavailable) }) {
 		return
 	}
-	defer a.uploads.leave(who)
-	if msg, status := parseUpload(w, r); status != 0 {
+	defer a.uploads.leave(slot)
+	p, id, msg, status := a.received(w, r, signedIn, slot)
+	if status == http.StatusRequestTimeout {
+		a.cutOff(w, r, msg, status)
+		return
+	}
+	if status != 0 {
 		a.intro(w, r, msg, status)
 		return
 	}
-	files, err := readFiles(r)
-	if err != nil || len(files) != 1 {
-		a.intro(w, r, "Select one recording or one ZIP archive.", http.StatusBadRequest)
-		return
-	}
-	if _, native, err := battery.EmbeddedVIN(files[0]); err == nil && !native && !battery.IsArchive(files[0]) {
-		a.intro(w, r, noRecording, http.StatusUnprocessableEntity)
-		return
-	}
-	p, err := a.load(files)
-	var id identity
-	if err == nil {
-		id, err = p.identify()
-	}
-	if err != nil {
-		a.intro(w, r, err.Error(), http.StatusUnprocessableEntity)
+	if signedIn {
+		a.deliver(w, r, who, p, id)
 		return
 	}
 	if open, ok := a.vehicle(r); ok {
@@ -81,14 +73,60 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// join imports an upload into the open vehicle, unless a recording names another one.
+// received reads the recordings of a drop. It returns the message and status of a failure, or 0. Only the form of an
+// account sends a binding, which is valid only in its live session. The cookie of an ended session has the same one.
+func (a appServer) received(w http.ResponseWriter, r *http.Request, signedIn bool, live party) (pending, identity,
+	string, int) {
+	refuse := func(msg string, status int) (pending, identity, string, int) {
+		return pending{}, identity{}, msg, status
+	}
+	if msg, status := parseUpload(w, r); status != 0 {
+		return refuse(msg, status)
+	}
+	sent := r.PostForm.Get("binding")
+	if (signedIn || sent != "") && (live == visitor || sent != binding(r)) {
+		if live == visitor {
+			a.vehicle(r) // tells the gate about a failed lookup, which is no ended session
+		}
+		return refuse(otherSession, http.StatusConflict)
+	}
+	files, err := readFiles(r)
+	if err != nil || len(files) != 1 {
+		return refuse("Select one recording or one ZIP archive.", http.StatusBadRequest)
+	}
+	if _, native, err := battery.EmbeddedVIN(files[0]); err == nil && !native && !battery.IsArchive(files[0]) {
+		if signedIn {
+			return refuse(noVIN, http.StatusUnprocessableEntity)
+		}
+		return refuse(noRecording, http.StatusUnprocessableEntity)
+	}
+	p, err := a.load(files)
+	var id identity
+	if err == nil {
+		id, err = p.identify()
+	}
+	if err != nil {
+		return refuse(err.Error(), http.StatusUnprocessableEntity)
+	}
+	return p, id, "", 0
+}
+
+// join imports an upload into the vehicle, unless a recording names another one.
 func (a appServer) join(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending, want string) {
 	id, err := p.identify()
 	if err != nil {
 		a.history(w, r, v, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	if id.known && id.owner.Key != v.Key {
+	other, err := a.contradicts(r, v, id)
+	switch {
+	case err != nil:
+		fail(w, r, storeVehicles, notSaved, err)
+		return
+	case other && v.Owner != "":
+		a.history(w, r, v, otherCar, http.StatusConflict)
+		return
+	case other:
 		a.history(w, r, v, otherVehicle, http.StatusConflict)
 		return
 	}
@@ -207,7 +245,8 @@ func (a appServer) unpark(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a appServer) ask(w http.ResponseWriter, r *http.Request) {
-	if _, p, ok := a.parked(r); ok {
+	_, signedIn := a.account(r)
+	if _, p, ok := a.parked(r); ok && !signedIn {
 		a.askOwner(w, r, p, "", http.StatusOK)
 		return
 	}
@@ -226,8 +265,9 @@ func (a appServer) reply(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, r, "Invalid request", http.StatusBadRequest)
 		return
 	}
+	_, signedIn := a.account(r)
 	key, p, ok := a.parked(r)
-	if !ok || p.id != r.PostForm.Get("id") {
+	if signedIn || !ok || p.id != r.PostForm.Get("id") {
 		a.intro(w, r, nothingWaits, http.StatusGone)
 		return
 	}

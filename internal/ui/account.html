@@ -28,6 +28,7 @@
 {{define "mine"}}
 <section class="heading"><div><h1>My reports</h1><p>You are signed in as {{.User.Login}}.</p></div></section>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+{{template "waits" .}}
 <nav class="jump" aria-label="Shortcuts"><a href="#saved">Reports and battery tests</a> <a href="#vehicles">Vehicles</a></nav>
 <div class="split">
 <section class="history">

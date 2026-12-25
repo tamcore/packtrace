@@ -23,9 +23,8 @@ type request = func(*testing.T, http.Handler, *store.Store) *http.Request
 
 const carName = "POST /vehicles/{vehicle}/name"
 
-// notForAccounts matches the cases that only a vehicle session has, and the import of recordings with a VIN, which an
-// account does not have yet.
-var notForAccounts = regexp.MustCompile("^[A-Z]+ /(password|drop|import)|#archive$")
+// notForAccounts matches the cases that only a vehicle session has, or that show no vehicle of an account.
+var notForAccounts = regexp.MustCompile("^[A-Z]+ /(password|drop)|#gone$")
 
 func renameCar(name string) request {
 	return func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {

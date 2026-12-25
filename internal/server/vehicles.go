@@ -24,7 +24,8 @@ func (a appServer) vehicleRoutes(m *http.ServeMux) {
 }
 
 // subject returns the vehicle of a request, or the status of its refusal. In a vehicle session it is the open vehicle.
-// An account names a vehicle, a report or a test in the address, and those of others are as unknown as a wrong ID.
+// An account names a vehicle, a report or a test in the address, or its session has an upload that waits. The IDs of
+// others are as unknown as a wrong ID.
 func (a appServer) subject(r *http.Request) (store.Vehicle, int) {
 	user, ok := a.account(r)
 	if !ok {
@@ -50,10 +51,22 @@ func (a appServer) addressed(r *http.Request, account string) (store.Vehicle, er
 	switch {
 	case r.PathValue("vehicle") != "":
 		return a.db.VehicleByID(r.Context(), account, r.PathValue("vehicle"))
+	case r.URL.Path == reviewPath:
+		p, _ := a.waiting.get(binding(r))
+		return a.db.VehicleByID(r.Context(), account, p.vehicle)
 	case strings.HasPrefix(r.URL.Path, "/tests/"):
 		return a.db.VehicleOfTest(r.Context(), account, id)
 	}
 	return a.db.VehicleOfReport(r.Context(), account, id)
+}
+
+// absent answers an account whose request names no vehicle.
+func (a appServer) absent(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == reviewPath {
+		a.intro(w, r, nothingWaits, http.StatusGone)
+		return
+	}
+	http.NotFound(w, r)
 }
 
 // base starts the addresses of a vehicle of an account. It is empty for a vehicle session.

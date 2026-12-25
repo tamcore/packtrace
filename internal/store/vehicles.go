@@ -89,6 +89,11 @@ func (s *Store) VehicleByID(ctx context.Context, account, id string) (Vehicle, e
 	return s.vehicle(ctx, " WHERE v.owner=? AND v.id=?", account, id)
 }
 
+// VehicleByVIN returns the vehicle of the account for the VIN of car, which comes from VehicleFor, or sql.ErrNoRows.
+func (s *Store) VehicleByVIN(ctx context.Context, account string, car Vehicle) (Vehicle, error) {
+	return s.vehicle(ctx, " WHERE v.owner=? AND v.vin_digest=?", account, car.Key)
+}
+
 // VehicleOfReport returns the vehicle of the account that a report belongs to.
 func (s *Store) VehicleOfReport(ctx context.Context, account, report string) (Vehicle, error) {
 	if err := checkUUID(report); err != nil {

@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	reviewPath     = "/import"
 	unknownMapping = "unknown:skoda-enyaq-en@3"
 	group108       = "\n[8C.BMS] HV Battery cell voltage #108: 3.70 V"
 	saveAction     = "save"
