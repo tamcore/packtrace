@@ -261,6 +261,11 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	a.showReport(w, r, v, "")
+}
+
+// showReport answers the owner, or an admin with the place of the report.
+func (a appServer) showReport(w http.ResponseWriter, r *http.Request, v store.Vehicle, place string) {
 	latest := strings.Contains(r.URL.Path, "/latest")
 	e, raw, err := a.db.Get(r.Context(), v, r.PathValue("id"), latest)
 	if loadFailed(w, r, err) {
@@ -281,7 +286,7 @@ func (a appServer) show(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !strings.HasSuffix(r.URL.Path, "/pdf") {
-		page := a.view(r, v, e, latest)
+		page := foreign(a.view(r, v, e, latest), place)
 		page.Notice = notice
 		a.render(w, r, page, 200)
 		return

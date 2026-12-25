@@ -36,6 +36,9 @@ var drop string
 //go:embed password.html
 var password string
 
+//go:embed filed.html
+var filed string
+
 //go:embed account.html
 var account string
 
@@ -144,6 +147,8 @@ type View struct {
 	// Base starts the addresses of a vehicle of an account, whose Label and Name the page shows. All are empty in a
 	// vehicle session.
 	Base, Label, Name string
+	// Admin marks a page that shows an admin the entry of another owner. It cannot change the entry.
+	Admin bool
 
 	Entry                  *store.Entry
 	History                []store.Entry
@@ -182,6 +187,14 @@ type View struct {
 // To returns the address of a page of the vehicle.
 func (v View) To(page string) string { return under(v.Base, page) }
 
+// Report returns the address of a report for this reader.
+func (v View) Report(id string) string {
+	if v.Admin {
+		return "/admin/reports/" + id
+	}
+	return "/reports/" + id
+}
+
 func under(base, page string) string {
 	if base == "" {
 		return page
@@ -209,7 +222,7 @@ func New() *template.Template {
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password +
-		account + admin + listing))
+		account + admin + listing + filed))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {

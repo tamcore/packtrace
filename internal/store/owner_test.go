@@ -51,6 +51,7 @@ const (
 	bothSessions    = "end of a session of either kind"
 	ownTest         = "vehicles_test.go checks the owner"
 	allRows         = "all rows, for the operator"
+	forAdmin        = "all rows, for an admin"
 	noRows          = "no rows"
 )
 
@@ -64,7 +65,9 @@ var withoutOwner = map[string]string{
 	"SessionEnd": bothSessions, "Ready": noRows, "Close": noRows, "Name": noRows,
 	"AddVehicle": ownTest, "Vehicles": ownTest, "VehicleByID": ownTest, "VehicleOfReport": ownTest,
 	"VehicleOfTest": ownTest, "NameVehicle": ownTest, "Mine": "listing_test.go checks the owner",
-	"Stats": allRows, "Expire": allRows, "Backup": allRows, "Restore": allRows,
+	"AllEntries": forAdmin, "ReportOf": forAdmin, "TestOf": forAdmin,
+	"Logins":    "all accounts, for an admin",
+	"Ownership": allRows, "Stats": allRows, "Expire": allRows, "Backup": allRows, "Restore": allRows,
 	"Accounts":    "all accounts, for an admin or the operator",
 	"AccountHash": accountRow, "AccountForCode": accountRow, addMethod: accountRow, "SetLogin": accountRow,
 	"SetRole": accountRow, "IssueAccountCode": accountRow, "IssueAdminCode": accountRow, useCode: accountRow,

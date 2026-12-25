@@ -11,6 +11,7 @@ import (
 
 // adminRoutes are only for an admin. Each handler starts with admin, and answers with refuseAdmin if that fails.
 func (a appServer) adminRoutes(m *http.ServeMux) {
+	a.filedRoutes(m)
 	m.HandleFunc("GET /admin/accounts", a.listAccounts)
 	m.HandleFunc("POST /admin/accounts", a.addAccount)
 	m.HandleFunc("GET /admin/accounts/{id}", a.showAccount)

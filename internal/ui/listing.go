@@ -17,6 +17,29 @@ type Listing struct {
 	Path, Vehicle string
 	Items         []store.Item
 	Total, Number int
+	// Admin shows the place of each entry and leads to the pages of an admin. Logins has the owners by their IDs. Unowned
+	// marks the list of the entries without an owner.
+	Admin, Unowned bool
+	Logins         map[string]string
+}
+
+// Report returns the address of a report for this reader.
+func (l Listing) Report(id string) string { return View{Admin: l.Admin}.Report(id) }
+
+// Test returns the address of a battery test for this reader.
+func (l Listing) Test(id string) string {
+	if l.Admin {
+		return "/admin/tests/" + id
+	}
+	return "/tests/" + id
+}
+
+// Place names the vehicle, and for an admin also its owner.
+func (l Listing) Place(v store.Vehicle) string {
+	if l.Admin {
+		return v.Place(l.Logins[v.Owner])
+	}
+	return v.Label()
 }
 
 // Last is the number of the last page. An empty list has one page.
@@ -34,6 +57,9 @@ func (l Listing) to(number int) string {
 	q := url.Values{"page": {strconv.Itoa(number)}}
 	if l.Vehicle != "" {
 		q.Set("vehicle", l.Vehicle)
+	}
+	if l.Unowned {
+		q.Set("owner", "none")
 	}
 	return l.Path + "?" + q.Encode()
 }

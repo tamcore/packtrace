@@ -40,9 +40,15 @@ under 30 days   4        4            51200        18400
 30 to 90 days   0        0            0            0
 90 to 365 days  2        1            12800        9200
 over 365 days   0        0            0            0
+
+Without an account  Reports  Battery tests
+VIN histories       5        2
+Deleted accounts    1        0
+
+Accounts: 2
 ```
 
-`With inputs` counts reports that still have their original files and can be recalculated.
+`With inputs` counts reports that still have their original files and can be recalculated. The second table counts the reports and the entered battery tests that belong to no account. Without accounts, these are all of them.
 
 ## Retention
 

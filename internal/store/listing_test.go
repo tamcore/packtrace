@@ -133,7 +133,7 @@ func TestMineHasPages(t *testing.T) {
 func TestPageReadsOnlyTheIndexOfTheReports(t *testing.T) {
 	sqliteOnly(t)
 	db := openDB(t, t.TempDir())
-	for _, sel := range []selection{ofAccount("a", ""), ofAccount("a", "v")} {
+	for _, sel := range []selection{ofAccount("a", ""), ofAccount("a", "v"), ofAll(false), ofAll(true)} {
 		plan := strings.Join(planOf(t, db, sel.rows(), append(sel.args, PageSize, 0)...), "\n")
 		if !strings.Contains(plan, "x USING COVERING INDEX vehicle_history") {
 			t.Error(plan)
