@@ -4,10 +4,20 @@ set -euo pipefail
 
 image=$1 port=${2:-8080}
 base=http://127.0.0.1:$port
-work=$(mktemp -d)
+work=$(mktemp -d) id='' volume=''
+cleanup() {
+  if [[ -n "$id" ]]; then docker rm -f "$id" >/dev/null; fi
+  if [[ -n "$volume" ]]; then docker volume rm -f "$volume" >/dev/null; fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
 id=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
   --tmpfs /data:rw,uid=65532,gid=65532,mode=0700 -p "127.0.0.1:$port:8080" "$image")
-trap 'docker rm -f "$id" >/dev/null; rm -rf "$work"' EXIT
+volume=$(docker volume create) # Docker selects the name, so no other volume can have it
+
+# Docker gives a new named volume the owner of /data in the image.
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges -v "$volume:/data" "$image" \
+  setup-code --data /data --vin TEST0000000000001 >/dev/null
 
 curl --retry 8 --retry-connrefused --retry-all-errors --fail "$base/readyz"
 

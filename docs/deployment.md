@@ -68,7 +68,7 @@ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
 
 Behind a TLS proxy, append `serve --listen :8080 --data /data --secure-cookies` to `docker run`. Add `--access both` or `--access accounts` for [accounts](accounts.md), and pass the first admin with `-e PACKTRACE_ADMIN_USER -e PACKTRACE_ADMIN_PASS`, so that the values come from your environment and not from the command line. To issue a setup code, run `docker run --rm -v packtrace-data:/data packtrace:local setup-code --data /data --vin <VIN>`.
 
-Use a volume writable by UID/GID 65532. For a local bind mount, set ownership on a dedicated empty directory first.
+The process runs as UID/GID 65532. A new named volume, as in the example, gets this owner from the image. For a bind mount, or a volume that already exists, set the ownership on a dedicated empty directory first.
 
 ## Kubernetes
 
