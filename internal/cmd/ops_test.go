@@ -191,6 +191,28 @@ func TestRestoreCreatesADatabase(t *testing.T) {
 	}
 }
 
+func TestRejectedBackupCreatesNoDatabase(t *testing.T) {
+	parent := t.TempDir()
+	junk, empty, missing := filepath.Join(parent, "junk.db"), filepath.Join(parent, "empty"), filepath.Join(parent, "new")
+	if err := errors.Join(os.WriteFile(junk, []byte("no backup"), 0600), os.Mkdir(empty, 0700)); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{empty, missing} {
+		if code, out := ran("restore --yes --from", junk, dataFlag, dir); code != 1 {
+			t.Error(dir, code, out)
+		}
+		if code, out := ran(statsName, dataFlag, dir); code != 1 || !strings.Contains(out, "there is no database") {
+			t.Error("a rejected backup left a database", dir, code, out)
+		}
+	}
+	if left, err := os.ReadDir(empty); err != nil || len(left) != 0 {
+		t.Error("files in the empty directory", len(left), err)
+	}
+	if _, err := os.Stat(missing); !errors.Is(err, os.ErrNotExist) {
+		t.Error("the directory was created", err)
+	}
+}
+
 // unusable has databases that this version cannot open, by the way to make them.
 var unusable = map[string]func(file string) error{
 	"damaged header": func(file string) error { return overwrite(file, 0, make([]byte, 200)) },

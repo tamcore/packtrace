@@ -218,16 +218,11 @@ func restore(args []string, out, errw io.Writer) int {
 }
 
 func replace(ctx context.Context, dir, file string, out, errw io.Writer) int {
-	db, aside, err := store.OpenToRestore(ctx, dir, file)
+	sum, aside, err := store.RestoreInto(ctx, dir, file)
 	if aside != "" {
 		_, _ = fmt.Fprintf(out, "This version cannot read the former database. It is now %s. It contains private data. "+
 			"Delete it when you no longer need it.\n", aside)
 	}
-	if err != nil {
-		return fail(errw, "restore failed", err)
-	}
-	defer func() { _ = db.Close() }()
-	sum, err := db.Restore(ctx, file)
 	if err != nil {
 		return fail(errw, "restore failed", err)
 	}
