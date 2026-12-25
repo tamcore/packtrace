@@ -76,6 +76,29 @@ tests:
             - {name: PACKTRACE_ADMIN_USER, value: chief}
             - name: PACKTRACE_ADMIN_PASS
               valueFrom: {secretKeyRef: {name: my-admin, key: pass}}
+  - it: keeps names that look like numbers
+    template: templates/deployment.yaml
+    set: {admin.existingSecret: "123", admin.key: "007"}
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: PACKTRACE_ADMIN_PASS, valueFrom: {secretKeyRef: {name: "123", key: "007"}}}
+      - isType: {path: "spec.template.spec.containers[0].env[1].valueFrom.secretKeyRef.name", type: string}
+      - isType: {path: "spec.template.spec.containers[0].env[1].valueFrom.secretKeyRef.key", type: string}
+  - it: keeps the name of a claim that looks like a number
+    template: templates/deployment.yaml
+    set: {persistence.existingClaim: "0123"}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: data, persistentVolumeClaim: {claimName: "0123"}}
+  - it: keeps the name of the PostgreSQL Secret that looks like a number
+    template: templates/deployment.yaml
+    set: {postgresql.existingSecret: "0123"}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: postgresql, secret: {secretName: "0123", defaultMode: 288}}
   - it: creates no Secret beside your own
     template: templates/admin-secret.yaml
     set: {admin.existingSecret: my-admin}

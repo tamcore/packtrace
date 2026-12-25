@@ -63,8 +63,8 @@ spec:
             - name: PACKTRACE_ADMIN_PASS
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "packtrace.adminSecret" . }}
-                  key: {{ include "packtrace.adminKey" . }}
+                  name: {{ include "packtrace.adminSecret" . | quote }}
+                  key: {{ include "packtrace.adminKey" . | quote }}
             {{- end }}
             {{- with .Values.goMemoryLimit }}
             - name: GOMEMLIMIT
@@ -100,12 +100,12 @@ spec:
         {{- if include "packtrace.postgresqlSecret" . }}
         - name: postgresql
           secret:
-            secretName: {{ include "packtrace.postgresqlSecret" . }}
+            secretName: {{ include "packtrace.postgresqlSecret" . | quote }}
             defaultMode: 0440
         {{- else }}
         - name: data
           persistentVolumeClaim:
-            claimName: {{ include "packtrace.claimName" . }}
+            claimName: {{ include "packtrace.claimName" . | quote }}
         {{- end }}
         - name: tmp
           emptyDir:
