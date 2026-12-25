@@ -50,6 +50,9 @@ func accountAnswers() map[string]vehicleAnswer {
 		_ *store.Store, c *http.Cookie, _, _ string) *http.Request {
 		g, _ := h.(*garage)
 		return rename(c, home(g.cars[c.Value]), strings.Repeat("x", 81))
+	}}, "GET /{$}#mine": {"Reports and battery tests", func(_ *testing.T, _ http.Handler, _ *store.Store, c *http.Cookie,
+		_, _ string) *http.Request {
+		return visit("/?page=1", c)
 	}}}
 	for name, a := range vehicleAnswers {
 		if !notForAccounts.MatchString(name) {

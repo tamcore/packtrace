@@ -117,7 +117,8 @@ func (g *garage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if v, ok := g.cars[session(r)]; ok {
 		path := strings.TrimSuffix(r.URL.Path, "/")
-		if slices.Contains(vehiclePaths, r.Method+" "+path) {
+		mine := path == "" && r.URL.Query().Has("page") // My reports, which has no vehicle in its address
+		if !mine && slices.Contains(vehiclePaths, r.Method+" "+path) {
 			r = r.Clone(r.Context())
 			r.URL.Path = home(v) + path
 		}
