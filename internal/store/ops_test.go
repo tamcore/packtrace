@@ -115,7 +115,7 @@ func TestExpireKeepsReports(t *testing.T) {
 func TestRemoveIsolatedBySuffix(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	idA, idB := seed(t, db, a, time.Now()), seed(t, db, b, time.Now())
 	if err := db.Confirm(ctx, session(t, db, b), b, time.Now(), idB, Bounds{"x", 1, 2}); err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestRemoveIsolatedBySuffix(t *testing.T) {
 func TestInterruptedRemoveRollsBack(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	id := seed(t, db, a, time.Now())
 	if err := db.Confirm(ctx, session(t, db, a), a, time.Now(), id, Bounds{"x", 1, 2}); err != nil {
 		t.Fatal(err)
@@ -240,7 +240,7 @@ func TestBackupRestore(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
 	srv, cli := openDB(t, dir), openDB(t, dir)
-	a, b := vehicles(t)
+	a, b := cars(t, srv)
 	id := seed(t, srv, a, time.Now())
 	reading := battery.Dashboard{Start: 88, End: 14}
 	if err := srv.SetDashboard(ctx, session(t, srv, a), a, time.Now(), id, Bounds{}, reading); err != nil {

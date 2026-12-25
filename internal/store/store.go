@@ -1,4 +1,4 @@
-// Package store archives reports and exact input bytes. A VIN is a lookup key, not a credential.
+// Package store archives reports and exact input bytes. A VIN gives no access.
 package store
 
 import (
@@ -48,9 +48,11 @@ var (
 	//go:embed 011.sql
 	accounts string
 	//go:embed 012.sql
-	summaries  string
-	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards, profiles,
-		independentTests, captures, accounts, summaries}
+	summaries string
+	//go:embed 013.sql
+	onlyAccounts string
+	migrations   = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards, profiles,
+		independentTests, captures, accounts, summaries, onlyAccounts}
 )
 
 type Entry struct {
@@ -188,9 +190,8 @@ func migrate(db *sql.DB) error {
 func (s *Store) Close() error { return s.db.pool.Close() }
 
 // Vehicle is the car of an account or a VIN history. A VIN history has no Owner, and its Key is the digest of the VIN.
-// VIN is empty when the session predates schema 4.
 type Vehicle struct {
-	Key, Suffix, VIN, Owner string
+	Key, Suffix, Owner string
 	// Name and Number tell the vehicles of an account apart. The name is optional.
 	Name   string
 	Number int
@@ -202,7 +203,7 @@ func VehicleFor(input string) (Vehicle, bool) {
 	if !ok {
 		return Vehicle{}, false
 	}
-	return Vehicle{Key: digest("vehicle:" + vin), Suffix: vin[13:], VIN: vin}, true
+	return Vehicle{Key: digest("vehicle:" + vin), Suffix: vin[13:]}, true
 }
 
 func digest(key string) string {
@@ -216,70 +217,16 @@ func randomID() string {
 	return hex.EncodeToString(buf[:])
 }
 
-const TTL = 30 * time.Minute
-
-// Unlock opens a session only while the stored credential still equals hash ("" for unprotected).
-func (s *Store) Unlock(ctx context.Context, v Vehicle, hash string, now time.Time) (string, error) {
-	token := randomID()
-	const q = "INSERT INTO sessions SELECT ?,?,?,?,? WHERE coalesce((SELECT hash FROM credentials WHERE vehicle=?),'')=?"
-	err := s.exclusive(ctx, v.Key, func(tx *sql.Tx) error {
-		if err := s.deleteEnded(ctx, tx, "sessions", "digest", now); err != nil {
-			return err
-		}
-		res, err := tx.ExecContext(ctx, q, digest(token), v.Key, v.Suffix, now.Add(TTL).Unix(), v.VIN, v.Key, hash)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n != 1 {
-			return errors.Join(ErrDenied, err)
-		}
-		return nil
-	})
-	if err != nil {
-		return "", err
-	}
-	return token, nil
-}
-
-func (s *Store) Lookup(ctx context.Context, token string, now time.Time) (Vehicle, error) {
-	var v Vehicle
-	var end int64
-	const query = "SELECT vehicle,suffix,vin,expires FROM sessions WHERE digest=?"
-	current := clock(now)
-	err := s.db.QueryRowContext(ctx, query, digest(token)).Scan(&v.Key, &v.Suffix, &v.VIN, &end)
-	if err == nil && end <= current().Unix() {
-		return Vehicle{}, sql.ErrNoRows
-	}
-	return v, err
-}
-
-// SessionEnd returns when a valid session of a vehicle or an account expires.
+// SessionEnd returns when a valid session expires.
 func (s *Store) SessionEnd(ctx context.Context, token string, now time.Time) (time.Time, error) {
 	var end int64
 	current := clock(now)
-	const query = `SELECT expires FROM sessions WHERE digest=?1
-UNION ALL SELECT expires FROM account_sessions WHERE digest=?1`
+	const query = "SELECT expires FROM account_sessions WHERE digest=?"
 	err := s.db.QueryRowContext(ctx, query, digest(token)).Scan(&end)
 	if err == nil && end <= current().Unix() {
 		err = sql.ErrNoRows
 	}
 	return time.Unix(end, 0), err
-}
-
-// Lock ends a session. It waits for a write that already runs in it, so that nothing changes afterwards.
-func (s *Store) Lock(ctx context.Context, token string) error {
-	var vehicle string
-	err := s.db.QueryRowContext(ctx, "SELECT vehicle FROM sessions WHERE digest=?", digest(token)).Scan(&vehicle)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return s.exclusive(ctx, vehicle, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE digest=?", digest(token))
-		return err
-	})
 }
 
 // Save writes the analysis, its profile, ordered source blobs and optional name in one transaction. Requests of

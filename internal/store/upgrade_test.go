@@ -36,50 +36,53 @@ func openRaw(t *testing.T, dir string) *sql.DB {
 }
 
 // grantOld gives a the access of an older schema: a session and, since version 2, a password and an unused code.
-func grantOld(t *testing.T, db *sql.DB, version int, a Vehicle) string {
+func grantOld(t *testing.T, db *sql.DB, version int, a Vehicle) {
 	t.Helper()
-	soon := time.Now().Add(TTL).Unix()
+	soon := time.Now().Add(time.Hour).Unix()
 	put(t, db, "INSERT INTO sessions(digest,vehicle,suffix,expires) VALUES(?,?,?,?)", digest(oldToken), a.Key, a.Suffix,
 		soon)
 	if version < 2 {
-		return ""
+		return
 	}
-	hash := HashPassword("synthetic passphrase 1")
-	put(t, db, "INSERT INTO credentials VALUES(?,?)", a.Key, hash)
+	put(t, db, "INSERT INTO credentials VALUES(?,?)", a.Key, HashPassword("synthetic passphrase 1"))
 	put(t, db, "INSERT INTO setup_codes VALUES(?,?,?)", a.Key, codeDigest(oldCode), soon)
-	return hash
 }
 
-// oldSchema writes a SQLite database of an older version without reports. It returns the password hash of a.
-func oldSchema(t *testing.T, dir string, version int, a Vehicle) string {
+// oldSchema writes a SQLite database of an older version without reports.
+func oldSchema(t *testing.T, dir string, version int, a Vehicle) {
 	t.Helper()
 	db := openRaw(t, dir)
 	put(t, db, "PRAGMA journal_mode=WAL")
 	for _, m := range migrations[:version] {
 		put(t, db, m)
 	}
-	hash := grantOld(t, db, version, a)
+	grantOld(t, db, version, a)
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return hash
 }
 
-// previous returns a database of the last schema before accounts, without reports, and the password hash of a.
-func previous(t *testing.T, dir string, a Vehicle) (*sql.DB, string) {
+// previous returns a database of the last schema before accounts, without reports.
+func previous(t *testing.T, dir string, a Vehicle) *sql.DB { return before(t, dir, accountSchema, a) }
+
+// before returns a database of the last schema before version, with the former access to a.
+func before(t *testing.T, dir string, version int, a Vehicle) *sql.DB {
 	t.Helper()
 	dsn := pgtest.DSN(t, dir)
 	if dsn == "" {
-		hash := oldSchema(t, dir, accountSchema-1, a)
-		return openRaw(t, dir), hash
+		oldSchema(t, dir, version-1, a)
+		return openRaw(t, dir)
 	}
 	db, err := connectPostgres(t.Context(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	put(t, db, pgSchema10, pgx.QueryExecModeSimpleProtocol)
-	return db, grantOld(t, db, accountSchema-1, a)
+	for _, m := range pgMigrations[:version-pgFirst] {
+		put(t, db, m, pgx.QueryExecModeSimpleProtocol)
+	}
+	grantOld(t, db, version-1, a)
+	return db
 }
 
 func onLite(db *sql.DB) bool {
@@ -139,38 +142,76 @@ func wantState(t *testing.T, db *sql.DB, want []string) {
 	}
 }
 
-func wantAccess(t *testing.T, db *Store, a Vehicle, hash string) {
+// onlyAccountsSchema drops formerTables, which gave access by VIN.
+const onlyAccountsSchema = 13
+
+var formerTables = []string{"credentials", "sessions", "setup_codes"}
+
+func tablesOf(t *testing.T, db *sql.DB) []string {
 	t.Helper()
-	ctx, now := t.Context(), time.Now()
-	if v, err := db.Lookup(ctx, oldToken, now); err != nil || v.Key != a.Key {
-		t.Error("the session was lost", err)
+	if onLite(db) {
+		return lines(t, db, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
 	}
-	if got, err := db.Credential(ctx, a); err != nil || got != hash {
-		t.Error("the password was lost", err)
+	return lines(t, db, `SELECT tablename::text COLLATE "C" FROM pg_tables WHERE schemaname=current_schema() ORDER BY 1`)
+}
+
+func wantNoOldAccess(t *testing.T, db *Store) {
+	t.Helper()
+	for _, table := range tablesOf(t, db.db.pool) {
+		if slices.Contains(formerTables, table) {
+			t.Error("the upgrade left the table", table)
+		}
 	}
-	if hash == "" {
-		return
-	}
-	if _, err := db.Unlock(ctx, a, "", now); !errors.Is(err, ErrDenied) {
-		t.Error("opened without the password", err)
-	}
-	if _, err := db.Unlock(ctx, a, hash, now); err != nil {
-		t.Error("the password opens nothing", err)
-	}
-	if _, err := db.Enroll(ctx, a, oldCode, hash, now); err != nil {
-		t.Error("the unused code was lost", err)
+	if _, err := db.SignedIn(t.Context(), oldToken, time.Now()); !errors.Is(err, sql.ErrNoRows) {
+		t.Error("a former session is still valid", err)
 	}
 }
 
-func TestUpgradeKeepsTheAccess(t *testing.T) {
+func TestUpgradeEndsTheFormerAccess(t *testing.T) {
 	dir := t.TempDir()
 	a, _ := vehicles(t)
-	_, hash := previous(t, dir, a)
+	previous(t, dir, a)
 	db := openDB(t, dir)
-	wantAccess(t, db, a, hash)
+	wantNoOldAccess(t, db)
 	if id := seed(t, db, a, time.Now()); !hasInputs(t, db, a, id) {
 		t.Error("the upgraded database stores no report")
 	}
+}
+
+// Reports, entries and accounts stay as they are, and only the former access goes.
+func TestUpgradeDropsOnlyTheFormerAccess(t *testing.T) {
+	dir := t.TempDir()
+	a, _ := vehicles(t)
+	raw := before(t, dir, onlyAccountsSchema, a)
+	o := accountWithReport(t, raw, "first", a)
+	old := newReportID()
+	put(t, raw, `INSERT INTO reports SELECT ?,NULL,?,created,result,engine,first_export,second_export,name,
+inputs_expired,profile FROM reports WHERE id=?`, old, a.Key, o.report)
+	put(t, raw, "INSERT INTO summaries SELECT ?,engine,profile,data,intervals FROM summaries WHERE report=?", old,
+		o.report)
+	kept := slices.DeleteFunc(tablesOf(t, raw), func(s string) bool { return slices.Contains(formerTables, s) })
+	rows := func() (out []string) {
+		for _, table := range kept {
+			if table != "schema_version" {
+				out = append(out, dump(t, raw, table)...)
+			}
+		}
+		return out
+	}
+	want := rows()
+	db := openDB(t, dir)
+	wantNoOldAccess(t, db)
+	if got := rows(); !slices.Equal(got, want) || !slices.Equal(tablesOf(t, raw), kept) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for v, id := range map[Vehicle]string{a: old, {Key: o.vehicle, Owner: o.account, Suffix: a.Suffix}: o.report} {
+		if _, _, err := db.Get(t.Context(), v, id, true); err != nil {
+			t.Error("lost a report", err)
+		}
+	}
+	upgraded := state(t, raw)
+	openDB(t, dir)
+	wantState(t, raw, upgraded)
 }
 
 func TestEveryOldVersionWithoutReportsWorks(t *testing.T) {
@@ -178,7 +219,7 @@ func TestEveryOldVersionWithoutReportsWorks(t *testing.T) {
 	a, _ := vehicles(t)
 	for version := 1; version < accountSchema; version++ {
 		dir, scratch := t.TempDir(), t.TempDir()
-		hash := oldSchema(t, dir, version, a)
+		oldSchema(t, dir, version, a)
 		file := filepath.Join(dir, databaseFile)
 		if sum, err := Verify(t.Context(), file, scratch); err != nil || sum != (Summary{Version: version}) {
 			t.Fatal(version, sum, err)
@@ -190,8 +231,8 @@ func TestEveryOldVersionWithoutReportsWorks(t *testing.T) {
 		if _, err := restored.Restore(t.Context(), file); err != nil {
 			t.Fatal(version, err)
 		}
-		wantAccess(t, restored, a, hash)
-		wantAccess(t, openDB(t, dir), a, hash)
+		wantNoOldAccess(t, restored)
+		wantNoOldAccess(t, openDB(t, dir))
 	}
 }
 
@@ -212,7 +253,7 @@ func TestOldDataIsRefusedWithoutAChange(t *testing.T) {
 	for _, table := range replacedTables {
 		t.Run(table, func(t *testing.T) {
 			dir := t.TempDir()
-			raw, _ := previous(t, dir, a)
+			raw := previous(t, dir, a)
 			row, known := oldRows[table]
 			if !known {
 				t.Fatal("no row for this table")
@@ -283,7 +324,7 @@ func TestOldDataIsNotCopied(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantState(t, raw, before)
-	target, _ := previous(t, dir, a)
+	target := previous(t, dir, a)
 	put(t, target, oldReport, []byte(`{"Kind":"Snapshot"}`), []byte("old"))
 	before = state(t, target)
 	full := t.TempDir()

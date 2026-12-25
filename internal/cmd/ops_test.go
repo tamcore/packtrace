@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -46,19 +47,33 @@ func seedData(t *testing.T, dir string) (string, string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		token, err := db.Unlock(t.Context(), v, "", time.Now())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = db.Remember(t.Context(), token, v, time.Now(), p.Variant); err != nil {
-			t.Fatal(err)
-		}
-		if _, err = db.AddTest(t.Context(), token, v, time.Now(), workshop); err != nil {
-			t.Fatal(err)
-		}
+		oldEntries(t, dir, v, p.Variant, workshop)
 		ids = append(ids, id)
 	}
 	return ids[0], ids[1]
+}
+
+// oldEntries writes a remembered profile and a battery test to a VIN history past the store, because only an earlier
+// version could do it.
+func oldEntries(t *testing.T, dir string, v store.Vehicle, ref battery.Ref, test battery.IndependentTest) {
+	t.Helper()
+	data, err := json.Marshal(test)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(dir, "packtrace.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	id := strings.Repeat("0", 32) + v.Key[:16] // like the random ID of a test
+	_, failed := db.ExecContext(t.Context(), "INSERT INTO profile_preferences VALUES(?,NULL,?,?,1)", v.Key, ref.ID,
+		ref.Version)
+	_, err = db.ExecContext(t.Context(), "INSERT INTO independent_tests VALUES(?,NULL,?,1,1,?)", id, v.Key,
+		string(data))
+	if err = errors.Join(err, failed); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func inputsKept(t *testing.T, dir, vin, id string) bool {
@@ -105,7 +120,7 @@ func TestOperatorCommands(t *testing.T) {
 		{"delete --vin {a} --report other --yes", 1, "for this vehicle"},
 		{"delete --vin {a} --report {ida} --scope sources", 0, "Dry run"},
 		{"retention --older-than 1d", 0, "Dry run: 2 reports"},
-		{"backup --out {file}", 0, "verified: schema 12, 2 reports, 1 entered battery tests"},
+		{"backup --out {file}", 0, "verified: schema 13, 2 reports, 1 entered battery tests"},
 		{"backup --out {file}", 1, "failed"},
 		{"restore --from {file}", 0, "Dry run"},
 		{"delete --vin {a} --report {ida} --scope sources --yes", 0, "Removed"},

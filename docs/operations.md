@@ -28,6 +28,10 @@ Schema 12 adds a summary of each report. The vehicle history, the page of a batt
 - **Failure:** if a stored result is not readable, the start stops with the ID of the report and changes nothing.
 - **No way back:** an older release refuses the database. Make a backup before the upgrade.
 
+## Upgrade to schema 13
+
+Schema 13 deletes the passwords, setup codes and sessions of the [earlier access by VIN](accounts.md#upgrade-from-the-access-by-vin). Reports, entries and accounts stay as they are. An older release refuses the database afterwards, so make a backup before the upgrade.
+
 ## Counts and size by age
 
 ```sh

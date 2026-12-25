@@ -42,13 +42,14 @@ func pairWithBOM(t *testing.T) []string {
 	return out
 }
 
-// fullData fills dir with two vehicles that share a suffix, a paired upload, a report without its inputs, an account
-// with a report and at least one row in every table.
+// fullData fills dir with a VIN history and a vehicle of an account that share a suffix, a paired upload, a report
+// without its inputs, an account with a report and at least one row in every table.
 func fullData(t *testing.T, dir string) {
 	t.Helper()
 	ctx, now := t.Context(), time.Now()
-	a, b := vehicles(t)
 	db := openLite(t, dir)
+	a, _ := vehicles(t)
+	_, b := cars(t, db)
 	single := seed(t, db, a, now)
 	raw := pairWithBOM(t)
 	r, err := battery.Analyze(raw)
@@ -71,15 +72,11 @@ func fullData(t *testing.T, dir string) {
 	exact := Bounds{battery.Algorithm, math.SmallestNonzeroFloat64, 900.1000000000001}
 	if err = errors.Join(db.Confirm(ctx, token, b, now, pair, exact),
 		db.SetDashboard(ctx, token, b, now, pair, exact, battery.Dashboard{Start: 99.9, End: 0.1}),
-		db.Confirm(ctx, session(t, db, a), a, now, single, Bounds{"y", -1.5, math.MaxFloat64}),
 		db.Remember(ctx, token, b, now, assumed(t).Variant)); err != nil {
 		t.Fatal(err)
 	}
+	put(t, db.db.pool, "INSERT INTO confirmations VALUES(?,'y',?,?,NULL,1)", single, -1.5, math.MaxFloat64)
 	accountWithReport(t, db.db.pool, "first", a)
-	if _, err = db.IssueSetupCode(ctx, a, now); err != nil {
-		t.Fatal(err)
-	}
-	put(t, db.db.pool, "INSERT INTO credentials VALUES(?,?)", a.Key, HashPassword("synthetic passphrase 1"))
 	if err = db.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -93,10 +90,6 @@ func view(t *testing.T, db *Store, v Vehicle) []any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hash, err := db.Credential(ctx, v)
-	if err != nil {
-		t.Fatal(err)
-	}
 	ref, err := db.Preference(ctx, v)
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +98,7 @@ func view(t *testing.T, db *Store, v Vehicle) []any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := []any{list, total, hash, ref, tests}
+	out := []any{list, total, ref, tests}
 	for _, p := range list {
 		_, raw, err := db.Get(ctx, v, p.ID, true)
 		if err != nil {
@@ -188,7 +181,8 @@ func TestCopyIsExactAndRepeatable(t *testing.T) {
 			t.Error("copied", table)
 		}
 	}
-	a, b := vehicles(t)
+	a, _ := vehicles(t)
+	_, b := cars(t, source)
 	for _, v := range []Vehicle{a, b} {
 		if got, want := view(t, target, v), view(t, source, v); !reflect.DeepEqual(got, want) {
 			t.Errorf("got\n%+v\nwant\n%+v", got, want)
@@ -230,7 +224,7 @@ func TestCopyRefusesOtherData(t *testing.T) {
 	for name, change := range map[string]string{
 		"changed": "UPDATE reports SET name='Renamed' WHERE id=(SELECT id FROM reports ORDER BY id LIMIT 1)",
 		"missing": "DELETE FROM independent_tests",
-		"more":    "INSERT INTO credentials VALUES('another vehicle','hash')",
+		"more":    "INSERT INTO profile_preferences VALUES('another vehicle',NULL,'x',1,1)",
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, dir := t.Context(), t.TempDir()
@@ -244,7 +238,7 @@ func TestCopyRefusesOtherData(t *testing.T) {
 				t.Fatal(err)
 			}
 			state := func() []string {
-				return lines(t, target.db, `SELECT r::text FROM reports r UNION ALL SELECT c::text FROM credentials c
+				return lines(t, target.db, `SELECT r::text FROM reports r UNION ALL SELECT c::text FROM profile_preferences c
 UNION ALL SELECT i::text FROM independent_tests i`)
 			}
 			before := state()
@@ -265,8 +259,8 @@ func TestCopiedCaptureDates(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	dsn := postgresOnly(t, dir)
 	const otherDay = "2024-02-29"
-	a, b := vehicles(t)
 	source := openLite(t, dir)
+	a, b := cars(t, source)
 	idA, idB, plain := seed(t, source, a, time.Now()), seed(t, source, b, time.Now()), seed(t, source, b, time.Now())
 	correct(t, source, a, idA, correctedDay)
 	correct(t, source, b, idB, otherDay)
@@ -318,7 +312,7 @@ func TestCopyUpgradesItsOwnFile(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	dsn := postgresOnly(t, dir)
 	a, _ := vehicles(t)
-	hash := oldSchema(t, dir, 2, a)
+	oldSchema(t, dir, 2, a)
 	before := fileSum(t, dir)
 	if c, err := CopyToPostgres(ctx, dir, dsn, true); err != nil || c.Summary.Version != 2 {
 		t.Fatal(c, err)
@@ -326,9 +320,7 @@ func TestCopyUpgradesItsOwnFile(t *testing.T) {
 	if fileSum(t, dir) != before {
 		t.Error("the copy upgraded the source")
 	}
-	if got, err := openDB(t, dir).Credential(ctx, a); err != nil || got != hash {
-		t.Error("password lost", err)
-	}
+	wantNoOldAccess(t, openDB(t, dir))
 }
 
 // Only the connections of the store enforce the references. Another tool can leave rows without a report.

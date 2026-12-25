@@ -24,7 +24,7 @@ func wantUUIDv7(t *testing.T, id string) {
 func TestEveryReportGetsAUUIDv7(t *testing.T) {
 	ctx, now := t.Context(), time.Now()
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	r, raw := snapshot(t)
 	batch := append(trips(t, 0, 1), Upload{Report: r, Profile: assumed(t), Raw: raw},
 		Upload{Report: r, Profile: assumed(t), Raw: raw, Once: true})
@@ -36,11 +36,7 @@ func TestEveryReportGetsAUUIDv7(t *testing.T) {
 	for _, s := range saved {
 		wantUUIDv7(t, s.ID)
 	}
-	code, err := db.IssueSetupCode(ctx, a, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, secret := range []string{session(t, db, a), code, enter(t, db, a, workshop("2026-05-01"))} {
+	for _, secret := range []string{session(t, db, a), newCode(), enter(t, db, a, workshop("2026-05-01"))} {
 		if _, err := uuid.Parse(secret); err == nil {
 			t.Error("a token, a code or a test has a UUID")
 		}
@@ -75,7 +71,7 @@ func otherForms(id string) []string {
 func TestOnlyTheCanonicalIDFindsAReport(t *testing.T) {
 	ctx, now := t.Context(), time.Now()
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	id := seed(t, db, a, now)
 	token, before := session(t, db, a), content(t, db)
 	uses := map[string]func(token, id string) error{
@@ -122,7 +118,7 @@ func TestOnlyTheCanonicalIDFindsAReport(t *testing.T) {
 func TestOnlyTheCanonicalIDFindsConfirmationsAndReadings(t *testing.T) {
 	ctx, now := t.Context(), time.Now()
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	id, token := seed(t, db, a, now), session(t, db, a)
 	want, reading := Bounds{battery.Algorithm, 0, 900.5}, battery.Dashboard{Start: 90, End: 20}
 	if err := errors.Join(db.Confirm(ctx, token, a, now, id, want),

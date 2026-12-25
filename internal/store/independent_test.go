@@ -16,25 +16,44 @@ func workshop(date string) battery.IndependentTest {
 	return battery.IndependentTest{Date: date, Provider: "Example Battery Test"}
 }
 
-// session opens v with the stored credential, whether v has a password or not. An account opens its vehicles itself.
+// cars returns a vehicle of each of two accounts, whose VINs share their ending. It adds them if they are missing.
+func cars(t *testing.T, db *Store) (Vehicle, Vehicle) {
+	t.Helper()
+	a, b := vehicles(t)
+	return carOf(t, db, "driver-a", a), carOf(t, db, "driver-b", b)
+}
+
+func carOf(t *testing.T, db *Store, login string, car Vehicle) Vehicle {
+	t.Helper()
+	v := Vehicle{Suffix: car.Suffix}
+	const query = "SELECT v.id,v.owner FROM vehicles v JOIN accounts a ON a.id=v.owner WHERE a.login=?"
+	err := db.db.QueryRowContext(t.Context(), query, login).Scan(&v.Key, &v.Owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		v.Key, v.Owner = randomID(), newReportID()
+		put(t, db.db.pool, "INSERT INTO accounts VALUES(?,?,'user','',1,1)", v.Owner, login)
+		put(t, db.db.pool, "INSERT INTO vehicles VALUES(?,?,?,?,1,NULL,1)", v.Key, v.Owner, car.Key, v.Suffix)
+		return v
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// session opens a session of the owner. Nobody can have one for a VIN history.
 func session(t *testing.T, db *Store, v Vehicle) string {
 	t.Helper()
-	if v.Owner != "" {
-		return openSession(t, db, v.Owner, time.Now().Add(time.Hour))
+	if v.Owner == "" {
+		return ""
 	}
-	hash, err := db.Credential(t.Context(), v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	token, err := db.Unlock(t.Context(), v, hash, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return token
+	return openSession(t, db, v.Owner, time.Now().Add(time.Hour))
 }
 
 func enter(t *testing.T, db *Store, v Vehicle, e battery.IndependentTest) string {
 	t.Helper()
+	if v.Owner == "" {
+		return enterOld(t, db, v, e)
+	}
 	id, err := db.AddTest(t.Context(), session(t, db, v), v, time.Now(), e)
 	if err != nil {
 		t.Fatal(err)
@@ -42,10 +61,27 @@ func enter(t *testing.T, db *Store, v Vehicle, e battery.IndependentTest) string
 	return id
 }
 
+// enterOld writes a test to a VIN history past the store, because only an earlier version could do it.
+func enterOld(t *testing.T, db *Store, v Vehicle, e battery.IndependentTest) string {
+	t.Helper()
+	data, err := encodeTest(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := randomID()
+	put(t, db.db.pool, "INSERT INTO independent_tests VALUES(?,NULL,?,?,1,?)", id, v.Key, time.Now().UnixNano(), data)
+	return id
+}
+
+func rememberOld(t *testing.T, db *Store, v Vehicle, ref battery.Ref) {
+	t.Helper()
+	put(t, db.db.pool, "INSERT INTO profile_preferences VALUES(?,NULL,?,?,1)", v.Key, ref.ID, ref.Version)
+}
+
 // PostgreSQL refuses some of these texts. The others can name nothing.
 func TestOnlyARandomIDFindsATest(t *testing.T) {
 	ctx, db, now := t.Context(), openDB(t, t.TempDir()), time.Now()
-	v, _ := vehicles(t)
+	v, _ := cars(t, db)
 	id := enter(t, db, v, workshop("2026-05-01"))
 	token, before := session(t, db, v), state(t, db.db.pool)
 	uses := map[string]func(token, id string) error{
@@ -90,7 +126,7 @@ func wantTests(t *testing.T, db *Store, v Vehicle, want ...battery.IndependentTe
 
 func TestTestsAreSortedByTestDate(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	full := workshop("2026-05-01")
 	full.Method, full.Window, full.Odometer, full.Health = "Bench", "100 to 5%", new(0), new(90.5)
 	full.Net = battery.Pair{Current: new(69.7), New: new(77.0)}
@@ -104,7 +140,7 @@ func TestTestsAreSortedByTestDate(t *testing.T) {
 func TestTestsBelongToOneVehicle(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	id, now := enter(t, db, a, workshop("2026-05-01")), time.Now()
 	token := session(t, db, b)
 	if _, err := db.Test(ctx, b, id); !errors.Is(err, sql.ErrNoRows) {
@@ -125,7 +161,7 @@ func TestTestsBelongToOneVehicle(t *testing.T) {
 func TestStaleRevisionChangesNothing(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	id, now := enter(t, db, a, workshop("2026-05-01")), time.Now()
 	token := session(t, db, a)
 	if err := db.UpdateTest(ctx, token, a, now, id, 1, workshop("2026-05-02")); err != nil {
@@ -150,7 +186,7 @@ func TestStaleRevisionChangesNothing(t *testing.T) {
 func TestTestsSurviveReportDeletionAndRetention(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	id := seed(t, db, a, time.Now().Add(-time.Hour))
 	enter(t, db, a, workshop("2026-05-01"))
 	enter(t, db, a, workshop("2026-05-02"))
@@ -176,13 +212,14 @@ func TestBackupKeepsTests(t *testing.T) {
 	sqliteOnly(t)
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, _ := cars(t, db)
 	enter(t, db, a, workshop("2026-05-01"))
 	out := filepath.Join(t.TempDir(), "backup.db")
 	if sum, err := db.Backup(ctx, out); err != nil || sum.Tests != 1 {
 		t.Fatal(sum, err)
 	}
 	target := openDB(t, t.TempDir())
+	_, b := cars(t, target)
 	enter(t, target, b, workshop("2026-05-09"))
 	if sum, err := target.Restore(ctx, out); err != nil || sum.Tests != 1 {
 		t.Fatal(sum, err)

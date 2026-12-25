@@ -1,8 +1,6 @@
 package store
 
 import (
-	"context"
-	"os"
 	"testing"
 	"time"
 
@@ -63,37 +61,5 @@ func TestHistory(t *testing.T) {
 	e, raw, err := db.Get(ctx, a, id, true)
 	if err != nil || e.Kind != "Snapshot" || len(raw) != 2 || raw[0] != src[0] || raw[1] != src[1] {
 		t.Fatal(e, raw, err)
-	}
-}
-
-func TestSession(t *testing.T) {
-	db := openDB(t, t.TempDir())
-	ctx := context.Background()
-	a, _ := VehicleFor("TEST0000000000001")
-	now := time.Now()
-	token, err := db.Unlock(ctx, a, "", now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := db.Lookup(ctx, token, now); err != nil || got != a {
-		t.Fatal(got, err)
-	}
-	if _, err := db.Lookup(ctx, token, now.Add(time.Hour)); err == nil {
-		t.Error("expired session accepted")
-	}
-	if end, err := db.SessionEnd(ctx, token, now); err != nil || end.Unix() != now.Add(TTL).Unix() {
-		t.Error(end, err)
-	}
-	if _, err := db.SessionEnd(ctx, token, now.Add(TTL)); err == nil {
-		t.Error("expired session has an end")
-	}
-	if err = db.Lock(ctx, token); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Lookup(ctx, token, now); err == nil {
-		t.Error("session still usable")
-	}
-	if _, err := Open(os.DevNull + "/dir"); err == nil {
-		t.Error("invalid path")
 	}
 }

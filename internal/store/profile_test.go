@@ -60,7 +60,7 @@ func stored(t *testing.T, db *Store, id string) [][]byte {
 func TestPreferenceChangeKeepsReports(t *testing.T) {
 	ctx, dir := t.Context(), t.TempDir()
 	db := openDB(t, dir)
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	packA, packB := pack("synthetic-a", 50, battery.Confirmed), pack("synthetic-b", 0, battery.Confirmed)
 	r := battery.Report{Kind: kindRecording}
 	wantPreference(t, db, a, nil)
@@ -120,7 +120,7 @@ func TestSaveNeedsProfile(t *testing.T) {
 func TestRemoveHandlesProfiles(t *testing.T) {
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	ref := assumed(t).Variant
 	first, last, other := seed(t, db, a, time.Now()), seed(t, db, a, time.Now()), seed(t, db, b, time.Now())
 	for _, v := range []Vehicle{a, b} {
@@ -154,7 +154,7 @@ func TestBackupKeepsProfiles(t *testing.T) {
 	sqliteOnly(t)
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	r, raw := snapshot(t)
 	newer := pack("synthetic-newer", 50, battery.ByHand)
 	id, err := db.Save(ctx, a, time.Now(), r, newer, raw, "")

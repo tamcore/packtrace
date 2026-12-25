@@ -87,7 +87,7 @@ func likeTheResults(t *testing.T, db *Store, v Vehicle, ids []string) {
 
 func TestHistoriesEqualTheResults(t *testing.T) {
 	db := openDB(t, t.TempDir())
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	ids := varied(t, db, a)
 	other := seed(t, db, b, time.Now())
 	likeTheResults(t, db, a, ids)
@@ -102,7 +102,8 @@ func asBefore(t *testing.T, db *Store) {
 		version = fmt.Sprintf("PRAGMA user_version=%d", summarySchema-1)
 	}
 	for _, q := range []string{"DROP TABLE summaries", "DROP INDEX vehicle_history",
-		"CREATE INDEX vehicle_history ON reports(vehicle, created DESC)", version} {
+		"CREATE INDEX vehicle_history ON reports(vehicle, created DESC)", "CREATE TABLE sessions(x TEXT)",
+		"CREATE TABLE credentials(x TEXT)", "CREATE TABLE setup_codes(x TEXT)", version} {
 		put(t, db.db.pool, q)
 	}
 }
@@ -110,7 +111,7 @@ func asBefore(t *testing.T, db *Store) {
 func TestUpgradeSummarizesOldReports(t *testing.T) {
 	dir := t.TempDir()
 	db := openDB(t, dir)
-	a, b := vehicles(t)
+	a, b := cars(t, db)
 	ids, other := varied(t, db, a), seed(t, db, b, time.Now())
 	o := accountWithReport(t, db.db.pool, "first", a)
 	reports := dump(t, db.db.pool, reportTable)

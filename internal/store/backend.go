@@ -80,7 +80,7 @@ func (s *Store) deleteEnded(ctx context.Context, tx *sql.Tx, table, key string, 
 	return err
 }
 
-// clock continues a given time. A wait for a lock or a connection can outlast a session or a setup code, so a
+// clock continues a given time. A wait for a lock or a connection can outlast a session or a code, so a
 // comparison with their end needs the time after the wait.
 func clock(now time.Time) func() time.Time {
 	start := time.Now()

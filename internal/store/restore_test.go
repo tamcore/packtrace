@@ -43,7 +43,7 @@ func live(t *testing.T) (*Store, func()) {
 	t.Helper()
 	ctx := t.Context()
 	db := openDB(t, t.TempDir())
-	a, _ := vehicles(t)
+	a, _ := cars(t, db)
 	id := seed(t, db, a, time.Now())
 	if err := db.Remember(ctx, session(t, db, a), a, time.Now(), assumed(t).Variant); err != nil {
 		t.Fatal(err)
@@ -51,24 +51,13 @@ func live(t *testing.T) (*Store, func()) {
 	if err := db.Rename(ctx, session(t, db, a), a, time.Now(), id, tripName); err != nil {
 		t.Fatal(err)
 	}
-	code, err := db.IssueSetupCode(ctx, a, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	hash := HashPassword("synthetic passphrase 1")
-	token, err := db.Enroll(ctx, a, code, hash, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
+	token := session(t, db, a)
 	_, want := snapshot(t)
 	return db, func() {
 		t.Helper()
 		wantProfile(t, db, a, id, assumed(t))
 		wantPreference(t, db, a, &battery.Shipped.Default)
-		if got, err := db.Credential(ctx, a); err != nil || got != hash {
-			t.Error("password lost", err)
-		}
-		if v, err := db.Lookup(ctx, token, time.Now()); err != nil || v != a {
+		if who, err := db.SignedIn(ctx, token, time.Now()); err != nil || who.ID != a.Owner {
 			t.Error("session lost", err)
 		}
 		if e, raw, err := db.Get(ctx, a, id, true); err != nil || e.Name != tripName || !slices.Equal(raw, want) {
@@ -84,9 +73,9 @@ func TestRestoreRejectsBeforeReplacing(t *testing.T) {
 		fmt.Sprintf("PRAGMA user_version=%d", len(migrations)))
 	for name, file := range map[string]string{
 		"hollow":        hollow,
-		"missing table": editedBackup(t, "DROP TABLE credentials"),
+		"missing table": editedBackup(t, "DROP TABLE account_codes"),
 		"extra trigger": editedBackup(t,
-			"CREATE TRIGGER x AFTER INSERT ON sessions BEGIN DELETE FROM reports; END"),
+			"CREATE TRIGGER x AFTER INSERT ON account_sessions BEGIN DELETE FROM reports; END"),
 		"wrong version":        editedBackup(t, "PRAGMA user_version=3"),
 		"broken result":        editedBackup(t, "UPDATE reports SET result=X'7B'"),
 		"broken older result":  editedBackup(t, "UPDATE reports SET engine='v0.0.1@old',result=X'5B5D'"),

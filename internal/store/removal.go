@@ -10,8 +10,8 @@ import (
 // ErrFilled reports that a vehicle still has reports or independent tests.
 var ErrFilled = errors.New("the vehicle has reports or independent tests")
 
-// RemoveReport deletes a report of an account with its files and all that the user added to it. It finds nothing in a
-// VIN history, because everyone who knows the VIN of an unprotected vehicle can have a session.
+// RemoveReport deletes a report of an account with its files and all that the user added to it. It finds nothing
+// without an account.
 func (s *Store) RemoveReport(ctx context.Context, token string, v Vehicle, now time.Time, id string) error {
 	if v.Owner == "" {
 		return sql.ErrNoRows

@@ -31,42 +31,32 @@ func accountHistory(t *testing.T, db *Store, login string, car Vehicle) history 
 
 func vinHistory(t *testing.T, db *Store, v Vehicle) history {
 	t.Helper()
-	ctx, now := t.Context(), time.Now()
-	h := history{v, seed(t, db, v, now), enter(t, db, v, workshop("2026-05-04"))}
-	token := session(t, db, v)
-	if err := errors.Join(db.Confirm(ctx, token, v, now, h.report, entered),
-		db.SetDashboard(ctx, token, v, now, h.report, entered, battery.Dashboard{Start: 90, End: 10}),
-		db.CorrectCapture(ctx, token, v, now, h.report, correctedDay),
-		db.Remember(ctx, token, v, now, battery.Ref{ID: "x", Version: 1})); err != nil {
-		t.Fatal(err)
-	}
+	h := history{v, seed(t, db, v, time.Now()), enter(t, db, v, workshop("2026-05-04"))}
+	put(t, db.db.pool, "INSERT INTO confirmations VALUES(?,'x',1,2,NULL,1)", h.report)
+	put(t, db.db.pool, "INSERT INTO dashboards VALUES(?,'x',1,2,NULL,90,10,1)", h.report)
+	put(t, db.db.pool, "INSERT INTO captures VALUES(?,NULL,?,1)", h.report, correctedDay)
+	rememberOld(t, db, v, battery.Ref{ID: "x", Version: 1})
 	return h
 }
 
 const (
-	vehiclePassword = "vehicle password, which only a VIN history has"
-	vehicleSession  = "session of a VIN history"
-	accountRow      = "account, no vehicle data"
-	accountSession  = "session of an account"
-	bothSessions    = "end of a session of either kind"
-	ownTest         = "vehicles_test.go checks the owner"
-	assignTest      = "assign_test.go checks the owner"
-	ownRemoval      = "removal_test.go checks the owner"
-	allRows         = "all rows, for the operator"
-	forAdmin        = "all rows, for an admin"
-	noRows          = "no rows"
+	accountRow     = "account, no vehicle data"
+	accountSession = "session of an account"
+	ownTest        = "vehicles_test.go checks the owner"
+	assignTest     = "assign_test.go checks the owner"
+	ownRemoval     = "removal_test.go checks the owner"
+	allRows        = "all rows, for the operator"
+	forAdmin       = "all rows, for an admin"
+	noRows         = "no rows"
 )
 
 // withoutOwner has the methods that use no owner, each with a reason.
 var withoutOwner = map[string]string{
-	"Publish":    "saves a public report, which has no owner",
-	"Linked":     "finds only the public report of a link",
-	"Credential": vehiclePassword, "SetupCodeValid": vehiclePassword, "IssueSetupCode": vehiclePassword,
-	"Enroll": vehiclePassword, "SetPassword": vehiclePassword,
-	"Unlock": vehicleSession, "Lookup": vehicleSession, "Lock": vehicleSession,
+	"Publish":          "saves a public report, which has no owner",
+	"Linked":           "finds only the public report of a link",
 	"CreateFirstAdmin": accountRow, "DefaultPasswordWarning": accountRow, "AccountCredential": accountRow,
 	"SignIn": accountSession, "SignedIn": accountSession, "SignOut": accountSession,
-	"SessionEnd": bothSessions, "Ready": noRows, "Close": noRows, "Name": noRows,
+	"SessionEnd": accountSession, "Ready": noRows, "Close": noRows, "Name": noRows,
 	"AddVehicle": ownTest, "Vehicles": ownTest, "VehicleByID": ownTest, "VehicleByVIN": ownTest,
 	"VehicleOfReport": ownTest, "VehicleOfTest": ownTest, "NameVehicle": ownTest,
 	"Mine":       "listing_test.go checks the owner",
@@ -163,7 +153,7 @@ func vehicleReads(t *testing.T, db *Store, v Vehicle, entry string) reads {
 // ownerWrites has every method that writes rows with an owner.
 func ownerWrites(t *testing.T, db *Store, v Vehicle, h history) map[string]func(token string) error {
 	now := time.Now()
-	out := webWrites(t, db, v, now, h.report, h.entry, "")
+	out := webWrites(t, db, v, now, h.report, h.entry)
 	maps.DeleteFunc(out, func(name string, _ func(string) error) bool { return withoutOwner[name] != "" })
 	maps.Copy(out, operatorWrites(t, db, v, now, h.report))
 	return out
@@ -191,6 +181,12 @@ func TestEveryMethodKnowsTheOwner(t *testing.T) {
 	}
 }
 
+// oldWrites has the methods that still write in a VIN history: those of the operator.
+func oldWrites(t *testing.T, db *Store, v Vehicle, h history) map[string]func(token string) error {
+	t.Helper()
+	return operatorWrites(t, db, v, time.Now(), h.report)
+}
+
 func TestRightOwnerReadsAndWrites(t *testing.T) {
 	a, _ := vehicles(t)
 	for kind, fill := range map[string]func(*testing.T, *Store) history{
@@ -204,13 +200,17 @@ func TestRightOwnerReadsAndWrites(t *testing.T) {
 				t.Errorf("%s: %s finds nothing: %v", kind, name, err)
 			}
 		}
-		for name := range ownerWrites(t, db, h.v, h) {
+		writes := ownerWrites
+		if h.v.Owner == "" {
+			writes = oldWrites
+		}
+		for name := range writes(t, db, h.v, h) {
 			t.Run(kind+"/"+name, func(t *testing.T) {
 				db := openDB(t, t.TempDir())
 				h := fill(t, db)
 				token := session(t, db, h.v)
 				before := state(t, db.db.pool)
-				if err := ownerWrites(t, db, h.v, h)[name](token); err != nil {
+				if err := writes(t, db, h.v, h)[name](token); err != nil {
 					t.Fatal(err)
 				}
 				if slices.Equal(state(t, db.db.pool), before) {
@@ -224,8 +224,8 @@ func TestRightOwnerReadsAndWrites(t *testing.T) {
 	}
 }
 
-// Every case has the vehicle of one history, another owner, and a live session of this owner. Only a session without an
-// owner reaches the statements of the web writes, because inSession refuses the others.
+// Every case has the vehicle of one history, another owner, and a live session of this owner. inSession refuses the web
+// writes, so only the writes of the operator reach their statements.
 func TestWrongOwnerFindsAndChangesNothing(t *testing.T) {
 	db := openDB(t, t.TempDir())
 	car, _ := vehicles(t)
@@ -282,7 +282,7 @@ func TestNewRowsNeedTheOwnerOfTheVehicle(t *testing.T) {
 	put(t, db.db.pool, "DELETE FROM profile_preferences")
 	before := state(t, db.db.pool)
 	for name, write := range ownerWrites(t, db, v, h) {
-		if err := write(token); !quiet[name] && !errors.Is(err, sql.ErrNoRows) {
+		if err := write(token); !quiet[name] && !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, ErrDenied) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -303,8 +303,7 @@ func TestImportFindsOnlyRecordingsOfTheOwner(t *testing.T) {
 	}
 	v := h.v
 	v.Owner = ""
-	token = session(t, db, v)
-	if saved, err := db.Import(t.Context(), token, v, time.Now(), batch); !errors.Is(err, sql.ErrNoRows) {
+	if saved, err := db.Import(t.Context(), token, v, time.Now(), batch); !errors.Is(err, ErrDenied) {
 		t.Error("another owner got an answer", saved, err)
 	}
 }
