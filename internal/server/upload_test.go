@@ -21,21 +21,24 @@ func TestFailedUploadOffersTheFormAgain(t *testing.T) {
 	crossed := upload(t, login(t, h, siblingVIN), native(t).BRC())
 	crossed.Header.Del("Cookie")
 	crossed.AddCookie(c)
-	broken := httptest.NewRequest("POST", "/reports", nil)
+	broken, brokenDrop := httptest.NewRequest("POST", "/reports", nil), httptest.NewRequest("POST", dropPath, nil)
 	broken.AddCookie(c)
-	const start, history = `action="/drop"`, `action="/reports"`
+	brokenDrop.AddCookie(c)
+	const start, mine, history = `action="/upload"`, `action="/drop"`, `/reports" method="post"`
 	for name, s := range map[string]struct {
 		req          *http.Request
 		status       int
 		form, reason string
 	}{
-		"large drop":    {dropped(t, strings.Repeat("x", limit)), 413, start, "larger than 16 MiB"},
-		"broken drop":   {httptest.NewRequest("POST", dropPath, nil), 400, start, "upload is incomplete"},
-		"large upload":  {upload(t, c, strings.Repeat("x", limit)), 413, history, "larger than 16 MiB"},
-		"broken upload": {broken, 400, history, "upload is incomplete"},
+		"large drop":    {dropped(t, strings.Repeat("x", limit), c), 413, mine, tooLarge},
+		"broken drop":   {brokenDrop, 400, mine, incompleteUpload},
+		"large upload":  {upload(t, c, strings.Repeat("x", limit)), 413, history, tooLarge},
+		"broken upload": {broken, 400, history, incompleteUpload},
 		"no file":       {upload(t, c), 400, history, "Select one file"},
-		"other vehicle": {crossed, 409, history, "Another vehicle was opened"},
-		"no session":    {httptest.NewRequest("POST", "/reports", nil), 401, start, "Open the vehicle again"},
+		"other vehicle": {crossed, 409, history, "session ended or changed"},
+		"no session":    {dropped(t, native(t).BRC()), 401, start, "Sign in, then"},
+		"large public":  {public(t, strings.Repeat("x", limit)), 413, start, tooLarge},
+		"broken public": {httptest.NewRequest("POST", publicPath, nil), 400, start, incompleteUpload},
 	} {
 		body := check(t, h, s.req, s.status).Body.String()
 		contains(t, body, `role="alert"`, s.form, s.reason)

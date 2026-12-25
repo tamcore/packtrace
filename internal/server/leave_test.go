@@ -10,7 +10,6 @@ import (
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/brctest"
-	"github.com/tamcore/packtrace/internal/store"
 )
 
 const fieldWithout = "without"
@@ -53,11 +52,10 @@ func leave(c *http.Cookie, id, profile string, places ...string) *http.Request {
 // asksBatch drops an archive that needs an answer and returns the session, the ID and the page.
 func asksBatch(t *testing.T, h http.Handler, src string) (*http.Cookie, string, string) {
 	t.Helper()
-	w := check(t, h, dropped(t, src), http.StatusSeeOther)
-	if to := w.Header().Get("Location"); to != reviewPath {
+	c := login(t, h, testVIN)
+	if to := check(t, h, dropped(t, src, c), http.StatusSeeOther).Header().Get("Location"); to != reviewPath {
 		t.Fatal("no question", to)
 	}
-	c := cookieOf(t, w, cookieName)
 	body := page(t, h, c, reviewPath)
 	return c, importID.FindStringSubmatch(body)[1], body
 }
@@ -103,10 +101,11 @@ func TestEmptyRecordingCanBeLeftOut(t *testing.T) {
 
 func TestArchiveWithoutUsableRecording(t *testing.T) {
 	h, db := app(t)
-	body := check(t, h, dropped(t, zipped(atRest(t, 0), withoutBattery(t, 7), atRest(t, 1))),
+	c := login(t, h, testVIN)
+	body := check(t, h, dropped(t, zipped(atRest(t, 0), withoutBattery(t, 7), atRest(t, 1)), c),
 		http.StatusUnprocessableEntity).Body.String()
 	contains(t, body, "none of the 3 recordings", "Nothing was saved", "Recordings 1 and 3", restReason(t), "Recording 2:")
-	single := check(t, h, dropped(t, zipped(atRest(t, 0))), http.StatusUnprocessableEntity).Body.String()
+	single := check(t, h, dropped(t, zipped(atRest(t, 0)), c), http.StatusUnprocessableEntity).Body.String()
 	contains(t, single, restReason(t))
 	if strings.Contains(single, "none of") || len(reports(t, db, testVIN)) != 0 {
 		t.Fatal(single)
@@ -161,23 +160,21 @@ func TestProfileCanMakeRecordingUsable(t *testing.T) {
 
 func TestHeldBatchEndsWithSession(t *testing.T) {
 	src := zipped(native(t).BRC(), atRest(t, 1))
-	for name, end := range map[string]func(h http.Handler, db *store.Store, c *http.Cookie, id string) int{
-		"cancel": func(h http.Handler, _ *store.Store, c *http.Cookie, id string) int {
-			check(t, h, answer(c, id, cancelAction, ""), http.StatusSeeOther)
-			return http.StatusGone
-		},
-		"new password": func(h http.Handler, db *store.Store, _ *http.Cookie, _ string) int {
-			enroll(t, h, testVIN, setupCode(t, db, testVIN), password, http.StatusSeeOther)
-			return http.StatusUnauthorized
-		},
+	for name, end := range map[string]func(c *http.Cookie, id string) *http.Request{
+		"cancel":  func(c *http.Cookie, id string) *http.Request { return answer(c, id, cancelAction, "") },
+		signedOut: func(c *http.Cookie, _ string) *http.Request { return post("/sign-out", nil, c) },
 	} {
 		_, db := app(t)
 		a := newApp(db, false, battery.Shipped)
-		h := a.routes()
+		h := garageOf(t, db, a.routes())
 		c, id, _ := asksBatch(t, h, src)
-		status := end(h, db, c, id)
+		check(t, h, end(c, id), http.StatusSeeOther)
 		if len(a.waiting.items) != 0 {
 			t.Error(name, "kept the batch")
+		}
+		status := http.StatusGone
+		if name == signedOut {
+			status = http.StatusUnauthorized
 		}
 		check(t, h, leave(c, id, "", "2"), status)
 		if len(reports(t, db, testVIN)) != 0 {
@@ -189,18 +186,19 @@ func TestHeldBatchEndsWithSession(t *testing.T) {
 func TestBatchCountsWithExpandedSize(t *testing.T) {
 	_, db := app(t)
 	a := newApp(db, false, battery.Shipped)
-	enroll(t, a.routes(), testVIN, setupCode(t, db, testVIN), password, http.StatusSeeOther)
-	trips := threeTrips(t)
-	src := zipped(trips...)
-	parked(t, a.routes(), src)
-	want := len(trips[0]) + len(trips[1]) + len(trips[2])
+	h := garageOf(t, db, a.routes())
+	files := append(threeTrips(t), atRest(t, 9))
+	src := zipped(files...)
+	c, _, _ := asksBatch(t, h, src)
+	want := len(strings.Join(files, ""))
 	for _, p := range a.waiting.items {
 		if p.size() != want || want < 2*len(src) {
 			t.Fatal(p.size(), want, len(src))
 		}
 	}
-	rest := []part{{files: []string{strings.Repeat("x", anonymousBytes-2*want)}}}
-	a.waiting.hold("x", pending{anonymous: true, parts: rest}, time.Now().Add(time.Hour))
-	check(t, a.routes(), dropped(t, src), http.StatusSeeOther)
-	check(t, a.routes(), dropped(t, src), http.StatusServiceUnavailable)
+	rest := []part{{files: []string{strings.Repeat("x", waitingBytes-2*want)}}}
+	a.waiting.hold("x", pending{parts: rest}, time.Now().Add(time.Hour))
+	check(t, h, dropped(t, src, login(t, h, testVIN)), http.StatusSeeOther)
+	check(t, h, dropped(t, src, login(t, h, testVIN)), http.StatusServiceUnavailable)
+	check(t, h, dropped(t, src, c), http.StatusSeeOther)
 }

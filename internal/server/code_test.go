@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/tamcore/packtrace/internal/store"
 )
 
 func codeReq(login, code, pw string) *http.Request {
@@ -114,4 +116,13 @@ func TestFullCodeCounterAnswersAlike(t *testing.T) {
 	if known != check(t, s.h, codeReq(stranger, code, nextPassword), http.StatusTooManyRequests).Body.String() {
 		t.Error("a full counter shows which login exists")
 	}
+}
+
+func TestPasswordLengthCountsCharacters(t *testing.T) {
+	s := accountSite(t)
+	long := strings.Repeat("密", store.MaxPassword)
+	code := s.code(t, idA)
+	check(t, s.h, codeReq(ownLogin, code, long+"密"), http.StatusBadRequest)
+	check(t, s.h, codeReq(ownLogin, code, long), http.StatusSeeOther)
+	check(t, s.h, signInReq(ownLogin, long), http.StatusSeeOther)
 }

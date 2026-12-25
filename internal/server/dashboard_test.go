@@ -16,7 +16,7 @@ func TestDashboardOnExpiredReport(t *testing.T) {
 	c := login(t, h, testVIN)
 	path := check(t, h, upload(t, c, fixture(t, "conflict-start.txt"), fixture(t, "conflict-end.txt")), 303).
 		Header().Get("Location")
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	if _, err := db.Remove(t.Context(), v, strings.TrimPrefix(path, "/reports/"), store.ScopeSources, true); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestDashboardIsolatesVehicles(t *testing.T) {
 	check(t, h, confirmForm(other, path+"/dashboard", dashboardForm("100", "12")), 404)
 	stale := confirmForm(c, path+"/dashboard", dashboardForm("100", "12"))
 	stale.Header.Del("Cookie")
-	stale.AddCookie(other)
+	stale.AddCookie(login(t, h, testVIN))
 	check(t, h, stale, 409)
 	check(t, h, confirmForm(c, "/reports/unknown/dashboard", dashboardForm("100", "12")), 404)
 	anon := confirmForm(c, path+"/dashboard", dashboardForm("100", "12"))
@@ -170,7 +170,7 @@ func TestOlderAlgorithmKeepsUserInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	id, err := db.Save(t.Context(), v, time.Now(), r, p, []string{src}, "")
 	if err != nil {
 		t.Fatal(err)

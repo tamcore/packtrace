@@ -48,9 +48,6 @@ spec:
             {{- if .Values.secureCookies }}
             - --secure-cookies
             {{- end }}
-            {{- if ne (default "vin" .Values.access) "vin" }}
-            - --access={{ .Values.access }}
-            {{- end }}
           {{- if or (include "packtrace.postgresqlSecret" .) (include "packtrace.adminSecret" .) .Values.goMemoryLimit }}
           env:
             {{- if include "packtrace.postgresqlSecret" . }}

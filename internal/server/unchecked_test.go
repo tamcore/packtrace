@@ -51,7 +51,7 @@ func TestUncheckedRecalculationTakesNoOldDecision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	id, err := db.Save(t.Context(), v, time.Now(), r, p, []string{src}, "")
 	if err != nil {
 		t.Fatal(err)

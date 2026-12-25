@@ -67,7 +67,7 @@ func (c *client) sent(req *http.Request, status int) string {
 }
 
 func TestTraceConnectsTheRequestsOfABrowser(t *testing.T) {
-	h, _ := app(t)
+	h := accountSite(t).h
 	c, other := newClient(t, h), newClient(t, h)
 	id := c.sent(fetch("/"), 200)
 	if !traceFormat.MatchString(id) || id != c.id() {
@@ -76,32 +76,20 @@ func TestTraceConnectsTheRequestsOfABrowser(t *testing.T) {
 	if other.send(fetch("/"), 200); other.id() == id {
 		t.Fatal("two browsers share an ID")
 	}
-	for path, status := range map[string]int{"/static/drop.js": 200, "/nope": 404, "/trend": 303} {
+	for path, status := range map[string]int{"/static/drop.js": 200, "/nope": 404, accountPath: 303} {
 		if c.sent(fetch(path), status) != id {
 			t.Error("another ID for", path)
 		}
 	}
-	if c.sent(openReq(testVIN, ""), 303) != id || c.sent(fetch("/"), 200) != id || c.id() != id {
-		t.Fatal("opening a vehicle changed the ID")
+	if c.sent(signInReq(ownLogin, password), 303) != id || c.sent(fetch("/"), 200) != id || c.id() != id {
+		t.Fatal("the new session changed the ID")
 	}
 	token := c.cookies[cookieName].Value
 	bound := binding(visit("/", c.cookies[cookieName]))
-	for _, secret := range []string{token, bound, testVIN} {
+	for _, secret := range []string{token, bound} {
 		if strings.Contains(secret, id) || strings.Contains(id, secret) {
 			t.Error("the ID is not independent")
 		}
-	}
-}
-
-func TestClosingAVehicleStartsANewTrace(t *testing.T) {
-	h, _ := app(t)
-	c := newClient(t, h)
-	id := c.sent(openReq(testVIN, ""), 303)
-	if c.sent(post("/close", nil, nil), 303) != id {
-		t.Error("the end of the session belongs to its own ID")
-	}
-	if next := c.sent(fetch("/"), 200); next == id || next != c.id() {
-		t.Error("closing must start a new ID")
 	}
 }
 
@@ -178,8 +166,8 @@ func TestStoreErrorLeavesItsCauseInTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	c := newClient(t, New(db, false))
-	c.send(openReq(testVIN, ""), 303)
+	c := newClient(t, newGarage(t, db))
+	c.send(openReq(testVIN), 303)
 	raw, _ := direct(t, dir)
 	if _, err = raw.ExecContext(t.Context(), "DROP TABLE profile_preferences"); err != nil {
 		t.Fatal(err)
@@ -202,8 +190,9 @@ func TestStoreErrorLeavesItsCauseInTheLog(t *testing.T) {
 func TestTwoFailuresOfARequestGiveOneErrorLine(t *testing.T) {
 	h, db := app(t)
 	c := newClient(t, h)
-	c.send(openReq(testVIN, ""), 303)
-	req := rename(c.cookies[cookieName], "/reports/x", unlogged)
+	c.send(openReq(testVIN), 303)
+	report := imported(t, h, c.cookies[cookieName], fixture(t, startFile))
+	req := rename(c.cookies[cookieName], report, unlogged)
 	req.Body = io.NopCloser(&trigger{req.Body, func() { _ = db.Close() }})
 	w, lines := c.send(req, 500)
 	if cause := failed(t, c, w, lines, levelError); !strings.HasPrefix(cause, string(storeName)+" (") ||
@@ -231,13 +220,12 @@ func TestOverloadGetsAWarningAndKeepsItsText(t *testing.T) {
 	for i := range anonymousCount {
 		a.waiting.hold(strconv.Itoa(i), pending{anonymous: true}, time.Now().Add(time.Hour))
 	}
-	enroll(t, a.routes(), testVIN, setupCode(t, db, testVIN), password, 303)
 	c := newClient(t, a.routes())
-	w, lines := c.send(dropped(t, native(t).BRC()), http.StatusServiceUnavailable)
-	if cause := failed(t, c, w, lines, "WARN"); cause != string(overloadParked) {
+	w, lines := c.send(public(t, otherModel(t)), http.StatusServiceUnavailable)
+	if cause := failed(t, c, w, lines, "WARN"); cause != string(overloadHeld) {
 		t.Error(cause)
 	}
-	contains(t, w.Body.String(), "Too many uploads wait")
+	contains(t, w.Body.String(), "too many uploads wait")
 	lacks(t, w.Body.String(), c.id())
 }
 
@@ -247,10 +235,10 @@ func TestOnlyAnOverloadIsAWarning(t *testing.T) {
 		causes      []cause
 		level, want string
 	}{
-		"overload":    {503, []cause{overloadParked}, "WARN", string(overloadParked)},
+		"overload":    {503, []cause{overloadHeld}, "WARN", string(overloadHeld)},
 		"other cause": {503, []cause{storeReports}, levelError, string(storeReports)},
-		"overload and errors": {500, []cause{overloadParked, storeReports}, levelError,
-			string(overloadParked + "; " + storeReports)},
+		"overload and errors": {500, []cause{overloadHeld, storeReports}, levelError,
+			string(overloadHeld + "; " + storeReports)},
 		"no cause":       {503, nil, levelError, string(notRecorded)},
 		"unknown status": {502, nil, levelError, string(notRecorded)},
 	} {

@@ -55,10 +55,7 @@ postgresql:
   existingSecret: ""
   key: url
 
-# Who can open reports: vin, both or accounts. The default is the access by VIN and vehicle password.
-access: vin
-
-# First admin for the access both or accounts. The app uses it only for its first start, so a later change has no effect.
+# First admin. The app uses it only for its first start, so a later change has no effect.
 # Without a Secret, the username and the password are both "admin". See the chart README before you expose the service.
 admin:
   username: admin
@@ -109,8 +106,7 @@ livenessProbe:
   periodSeconds: 20
   failureThreshold: 3
 
-# VIN lookup alone is no access control. Enable only behind an
-# authenticating TLS endpoint, see the chart README.
+# Enable only behind a TLS endpoint and with your own password for the first admin, see the chart README.
 ingress:
   enabled: false
   className: ""

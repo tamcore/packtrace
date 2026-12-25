@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tamcore/packtrace/internal/store"
 )
@@ -17,7 +18,7 @@ import (
 // PostgreSQL refuses these bytes in a text. SQLite accepts them.
 var invalidText = map[string]string{"NUL": "\x00", "invalid UTF-8": "\xff"}
 
-// createReport is the only route of webWrites with a file.
+// createReport and the drop are the routes of webWrites with a file.
 const createReport = "POST /reports"
 
 type prepared func(*testing.T, http.Handler, *store.Store) *http.Request
@@ -61,17 +62,22 @@ func TestUnknownIDOfATestIsNotFound(t *testing.T) {
 // forms has a valid request for every route that reads a form without files.
 func forms() map[string]prepared {
 	out := map[string]prepared{
-		"opening": func(*testing.T, http.Handler, *store.Store) *http.Request { return openReq(testVIN, password) },
-		"setup code": func(t *testing.T, _ http.Handler, db *store.Store) *http.Request {
-			return enrollReq(testVIN, setupCode(t, db, testVIN), password)
+		"sign-in": func(*testing.T, http.Handler, *store.Store) *http.Request { return signInReq(loginA, password) },
+		"code": func(t *testing.T, _ http.Handler, db *store.Store) *http.Request {
+			_, code, err := db.AddAccount(t.Context(), chief(t, db).acting(t, db), loginA, store.RoleUser, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return codeReq(loginA, code, nextPassword)
 		},
-		"held upload": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
-			c, id := parked(t, h, nativeFor(t, "").BRC())
-			return claim(c, id, named17(testVIN))
+		publicUpload: func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+			c, id := askedPublic(t, h, otherModel(t))
+			return publicAnswer(c, id, saveAction, defaultProfile)
 		},
+		"vehicle of an upload": placed,
 	}
 	for name, prepare := range webWrites {
-		if route, _, _ := strings.Cut(name, "#"); route != createReport {
+		if route, _, _ := strings.Cut(name, "#"); route != createReport && route != "POST "+dropPath {
 			out[name] = prepare
 		}
 	}
@@ -88,7 +94,7 @@ func TestInvalidTextInAFormIsNoServerError(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = db.Close() })
-			h := New(db, false)
+			h := newGarage(t, db)
 			r := prepare(t, h, db)
 			body, failed := io.ReadAll(r.Body)
 			form, err := url.ParseQuery(string(body))
@@ -117,6 +123,8 @@ func wantValidText(t *testing.T, dir string) {
 	db, _ := direct(t, dir)
 	all := contents(t, dir)
 	delete(all, "reports")
+	delete(all, "accounts")
+	all["texts of accounts"] = rowsOf(t, db, "(SELECT login,role,hash FROM accounts) a")
 	all["texts of reports"] = rowsOf(t, db, "(SELECT name,engine,profile FROM reports) r")
 	for table, rows := range all {
 		for _, row := range rows {
@@ -134,7 +142,7 @@ func TestInvalidTextBesideAFileIsNoServerError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	h := New(db, false)
+	h := newGarage(t, db)
 	c := login(t, h, testVIN)
 	for how, bad := range invalidText {
 		answered(t, h, uploadNamed(t, c, tripName+bad, fixture(t, startFile)), "a name with "+how)

@@ -37,7 +37,7 @@ func fromResult(t *testing.T, db *store.Store, v store.Vehicle, p store.Past) ba
 func TestHistoryPagesUseTheSavedValues(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	for _, name := range []string{"snapshot.txt", "drive.csv", "midtrip.csv", "reset.csv"} {
 		imported(t, h, c, fixture(t, name))
 	}
@@ -89,7 +89,7 @@ func sameComparisons(t *testing.T, db *store.Store, v store.Vehicle, complete []
 func TestTrendSurvivesADeletedReport(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	path := imported(t, h, c, fixture(t, "duplicates.csv"))
 	check(t, h, confirmForm(c, path+"/intervals", bounds(t, "false")), 303)
 	past, _, err := db.Past(t.Context(), v, trendReports)

@@ -75,7 +75,7 @@ func app(t *testing.T) (http.Handler, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return New(db, false), db
+	return newGarage(t, db), db
 }
 
 func check(t *testing.T, h http.Handler, req *http.Request, status int) *httptest.ResponseRecorder {
@@ -92,10 +92,7 @@ const testVIN = "TEST0000000000001"
 
 func login(t *testing.T, h http.Handler, vin string) *http.Cookie {
 	t.Helper()
-	req := httptest.NewRequest("POST", "/open", strings.NewReader("vin="+vin))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := check(t, h, req, 303)
-	return given(w)[0]
+	return given(check(t, h, openReq(vin), 303))[0]
 }
 
 func visit(path string, c *http.Cookie) *http.Request {
@@ -126,7 +123,7 @@ func TestUpload(t *testing.T) {
 			t.Fatal("missing benchmark notice")
 		}
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	_, files, err := db.Get(t.Context(), v, strings.TrimPrefix(path, "/reports/"), true)
 	if err != nil || files[0] != input {
 		t.Fatal("lost original bytes")
@@ -135,7 +132,7 @@ func TestUpload(t *testing.T) {
 	check(t, h, visit(path, other), 404)
 	check(t, h, visit(path+"/latest/pdf", other), 404)
 	check(t, h, visit(path, login(t, h, strings.ToLower(testVIN))), 200)
-	logout := httptest.NewRequest("POST", "/close", nil)
+	logout := httptest.NewRequest("POST", "/sign-out", nil)
 	logout.AddCookie(c)
 	check(t, h, logout, 303)
 	check(t, h, visit(path, c), 404)
@@ -154,7 +151,7 @@ func TestWideUpload(t *testing.T) {
 			t.Fatal("location leaked")
 		}
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	r, files, err := db.Get(t.Context(), v, strings.TrimPrefix(path, "/reports/"), true)
 	if err != nil || files[0] != input || r.Energy != "8.00" {
 		t.Fatalf("%v %+v", err, r)
@@ -168,9 +165,8 @@ func TestWideUpload(t *testing.T) {
 func TestErrors(t *testing.T) {
 	h, _ := app(t)
 	check(t, h, httptest.NewRequest("GET", "/", nil), 200)
-	check(t, h, httptest.NewRequest("POST", "/open", nil), 400)
-	check(t, h, httptest.NewRequest("POST", "/reports", nil), 401)
 	c := login(t, h, testVIN)
+	check(t, h, httptest.NewRequest("POST", carOf(h, c)+"/reports", nil), 401)
 	check(t, h, upload(t, c), 400)
 	check(t, h, upload(t, c, "bad"), 422)
 	r := upload(t, c, "bad")
@@ -216,7 +212,7 @@ func TestHistoryLayoutKeepsReportsBesideForms(t *testing.T) {
 	h, _ := app(t)
 	c := login(t, h, testVIN)
 	const saved, forms = `(?s)<div class="split">\s*<section class="history">\s*<h2 id="saved">.*`,
-		`</section>\s*<div class="side">.*?id="new-report".*id="settings".*id="vehicle-password".*`
+		`</section>\s*<div class="side">.*?id="new-report".*id="settings".*id="vehicle-name".*`
 	links := func(name, columns, want string) {
 		body := page(t, h, c, "/")
 		if !regexp.MustCompile(columns).MatchString(body) || strings.Count(body, `id="tests"`) != 1 {
@@ -224,37 +220,21 @@ func TestHistoryLayoutKeepsReportsBesideForms(t *testing.T) {
 		}
 		shortcuts, _, _ := strings.Cut(body, `<div class="split">`)
 		_, shortcuts, _ = strings.Cut(shortcuts, `<nav class="jump"`)
-		got := strings.Join(regexp.MustCompile(`[#/][a-z-]+"`).FindAllString(shortcuts, -1), "")
+		got := strings.Join(regexp.MustCompile(`(#|/)[a-z-]+"`).FindAllString(shortcuts, -1), "")
+		got = regexp.MustCompile(`/vehicles/[0-9a-f]+`).ReplaceAllString(got, "")
 		if got != want {
 			t.Errorf("%s: shortcuts %q, want %q", name, got, want)
 		}
 	}
 	links("empty", saved+"Start with a parked scan.*Measure a drive.*"+forms+`id="tests"`,
-		`#new-report"#settings"#vehicle-password"#tests"`)
+		`#new-report"#settings"#tests"`)
 	entered(t, h, c, minimal())
 	links("tests only", saved+`Start with a parked scan.*id="tests".*`+forms,
-		`/trend"#tests"#new-report"#settings"#vehicle-password"`)
+		`/trend"#tests"#new-report"#settings"`)
 	imported(t, h, c, fixture(t, "snapshot.txt"))
 	links("reports", saved+`class="row".*id="tests".*`+forms,
-		`#saved"/trend"#tests"#new-report"#settings"#vehicle-password"`)
+		`#saved"/trend"#tests"#new-report"#settings"`)
 	lacks(t, page(t, h, c, "/"), "Start with a parked scan")
-}
-
-// The size of the page needs a browser. This keeps everything above the VIN form short.
-func TestStartPageOpensWithVINForm(t *testing.T) {
-	h, _ := app(t)
-	body := check(t, h, httptest.NewRequest("GET", "/", nil), 200).Body.String()
-	order := regexp.MustCompile(`(?s)<h1>[^<]*</h1>\s*<p>[^<]*<a href="#drop">[^<]*</a>[^<]*</p>\s*</section>\s*` +
-		`<div class="split even">\s*<section [^>]*id="open">.*?action="/open".*?name="vin".*?name="password".*?` +
-		`<button>Open vehicle.*?<details><summary>Set or reset.*?</details>\s*</section>\s*` +
-		`<form [^>]*id="drop".*?id="drop-hint">.*?<button>`)
-	if !order.MatchString(body) {
-		t.Error("the start page must show the VIN form first, then the import with its privacy notice")
-	}
-	refused := check(t, h, openReq("bad", ""), 400).Body.String()
-	if a, b := strings.Index(refused, `role="alert"`), strings.Index(refused, `id="open"`); a < 0 || a > b {
-		t.Error("an error must stand above the form")
-	}
 }
 
 func TestReadinessFollowsDatabase(t *testing.T) {

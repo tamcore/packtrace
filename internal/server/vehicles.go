@@ -11,7 +11,8 @@ import (
 	"github.com/tamcore/packtrace/internal/ui"
 )
 
-// vehicleRoutes are for an account session. Reports and tests keep their addresses, because subject finds the vehicle.
+// vehicleRoutes are for the vehicles of an account. Reports and tests need no vehicle in their addresses, because
+// subject finds it.
 func (a appServer) vehicleRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /import/vehicle", a.settle)
 	m.HandleFunc("GET /vehicles/{vehicle}", a.car)
@@ -24,20 +25,12 @@ func (a appServer) vehicleRoutes(m *http.ServeMux) {
 	a.removalRoutes(m)
 }
 
-// subject returns the vehicle of a request, or the status of its refusal. In a vehicle session it is the open vehicle.
-// An account names a vehicle, a report or a test in the address, or its session has an upload that waits. The IDs of
-// others are as unknown as a wrong ID.
+// subject returns the vehicle of a request, or the status of its refusal. The address names a
+// vehicle, a report or a test, or the session has an upload that waits. The IDs of others are as unknown as a wrong ID.
 func (a appServer) subject(r *http.Request) (store.Vehicle, int) {
 	user, ok := a.account(r)
 	if !ok {
-		v, open := a.vehicle(r)
-		switch {
-		case !open:
-			return store.Vehicle{}, http.StatusUnauthorized
-		case r.PathValue("vehicle") != "":
-			return store.Vehicle{}, http.StatusNotFound
-		}
-		return v, 0
+		return store.Vehicle{}, http.StatusUnauthorized
 	}
 	v, err := a.addressed(r, user.ID)
 	if err == nil {
@@ -77,7 +70,7 @@ func (a appServer) absent(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// base starts the addresses of a vehicle of an account. It is empty for a vehicle session.
+// base starts the addresses of a vehicle of an account. It is empty for an entry without an account.
 func base(v store.Vehicle) string {
 	if v.Owner == "" {
 		return ""

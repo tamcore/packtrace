@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -72,46 +71,6 @@ func TestEndedAccountSessionGetsNoData(t *testing.T) {
 	}
 }
 
-// An account has own routes for its vehicles. The routes of a VIN stay closed for it, and a report of a VIN is unknown.
-func TestAccountSessionOpensNoVINHistory(t *testing.T) {
-	t.Parallel()
-	s := accountSite(t)
-	person := signIn(t, s.h, ownLogin)
-	swap := func(req *http.Request) *http.Request {
-		req.Header.Del("Cookie")
-		req.AddCookie(person)
-		return req
-	}
-	for name, prepare := range webWrites {
-		if strings.HasPrefix(name, "POST /password") {
-			continue // needs a new password each time, and has the same check
-		}
-		req := swap(prepare(t, s.h, s.db))
-		before := contents(t, s.dir)
-		want := http.StatusNotFound
-		if strings.HasPrefix(name, "POST /import") {
-			want = http.StatusGone
-		}
-		if w := httptest.NewRecorder(); serveTo(s.h, w, req) != want {
-			t.Errorf("%s: %d %s", name, w.Code, w.Body)
-		}
-		if !reflect.DeepEqual(contents(t, s.dir), before) {
-			t.Errorf("%s: changed something", name)
-		}
-	}
-	c := login(t, s.h, testVIN)
-	report := check(t, s.h, uploadNamed(t, c, canaryName, fixture(t, startFile)), 303).Header().Get("Location")
-	for _, path := range []string{report, report + "/pdf", report + "/latest", report + "/latest/pdf", trendPath,
-		testsPath, testsPath + "/new", reviewPath, "/"} {
-		w := httptest.NewRecorder()
-		s.h.ServeHTTP(w, visit(path, person))
-		if body := w.Body.String(); strings.Contains(body, canaryName) || strings.Contains(body, "%PDF") ||
-			w.Code == http.StatusOK && path != "/" {
-			t.Errorf("%s: %d %s", path, w.Code, body)
-		}
-	}
-}
-
 func serveTo(h http.Handler, w *httptest.ResponseRecorder, req *http.Request) int {
 	h.ServeHTTP(w, req)
 	return w.Code
@@ -147,9 +106,6 @@ func TestAccessLogNamesTheAccountOfTheSession(t *testing.T) {
 		if m["remote_ip"] != "203.0.113.7" || m["x_forwarded_for"] != "198.51.100.1" || m["x_real_ip"] != "198.51.100.2" {
 			t.Errorf("%s: addresses %v", what, m)
 		}
-		if (m["vin"] != nil) != strings.Contains(what, "VIN") {
-			t.Errorf("%s: vin %v", what, m["vin"])
-		}
 		log := c.log.String()
 		for _, secret := range []string{password, wrong, token, "typed"} {
 			if secret != "" && strings.Contains(log, secret) {
@@ -178,8 +134,6 @@ func TestAccessLogNamesTheAccountOfTheSession(t *testing.T) {
 	if c.id() == id {
 		t.Error("the sign-out keeps the trace ID")
 	}
-	expect("opened VIN", openReq(testVIN, ""), 303, nobody)
-	expect("page of a VIN", fetch("/"), 200, nobody)
 }
 
 func TestFailuresOfASignInNameTheirCause(t *testing.T) {

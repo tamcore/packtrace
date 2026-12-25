@@ -218,7 +218,7 @@ func (p pending) asks() bool {
 	return slices.ContainsFunc(p.parts, func(t part) bool { return t.asked })
 }
 
-// faults lists the parts that give no report. Only an open vehicle may show the start times.
+// faults lists the parts that give no report. Only the user who sent them sees the start times.
 func (p pending) faults() []ui.Fault {
 	var out []ui.Fault
 	for _, t := range p.parts {
@@ -288,7 +288,7 @@ func (a appServer) save(w http.ResponseWriter, r *http.Request, v store.Vehicle,
 	})
 	reports, err := a.db.Import(r.Context(), session(r), v, time.Now(), uploads)
 	if errors.Is(err, store.ErrDenied) {
-		http.Error(w, ended(r), http.StatusUnauthorized)
+		http.Error(w, signInAgain, http.StatusUnauthorized)
 		return
 	}
 	if err != nil {
@@ -326,6 +326,9 @@ type notices struct {
 	items map[string]notice
 }
 
+// noticeTime is long enough to read the result of an archive.
+const noticeTime = 30 * time.Minute
+
 type notice struct {
 	id    string
 	until time.Time
@@ -339,7 +342,7 @@ func (n *notices) put(session string, b ui.Batch) string {
 	now := time.Now()
 	maps.DeleteFunc(n.items, func(_ string, o notice) bool { return now.After(o.until) })
 	id := rand.Text()
-	n.items[session] = notice{id, now.Add(store.TTL), b}
+	n.items[session] = notice{id, now.Add(noticeTime), b}
 	return id
 }
 

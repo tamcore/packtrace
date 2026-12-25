@@ -77,7 +77,7 @@ func TestNativeUpload(t *testing.T) {
 	if len(reports(t, db, siblingVIN)) != 0 {
 		t.Fatal("the report belongs to another vehicle")
 	}
-	onlySessionVIN(t, &log)
+	noVIN(t, log.String())
 }
 
 func TestNativeReview(t *testing.T) {
@@ -124,7 +124,7 @@ func TestFormTellsWhatNativeFilesContain(t *testing.T) {
 	contains(t, body, `accept=".txt,.csv,.brc,.zip,application/octet-stream,application/zip" required`,
 		`aria-describedby="brc-hint"`, `id="brc-hint"`, "VIN", "network address", "fault codes", "location", "original file",
 		"A CSV export contains less", "one or two all-sensors snapshots", ".csv or .brc", "of this vehicle", "16 MiB",
-		"access log", "Nothing is uploaded until", `data-limit="16777216"`, `role="status"`)
+		"Nothing is uploaded until", `data-limit="16777216"`, `role="status"`)
 	if strings.Index(body, `id="brc-hint"`) > strings.Index(body, "<button>Generate report") {
 		t.Error("the note must come before the upload button")
 	}
@@ -139,7 +139,7 @@ func TestShiftedRecordingIsNeverSaved(t *testing.T) {
 		src := nativeFor(t, vin).BRC()
 		for _, prefix := range []string{"\n", " \t\r\n", "\ufeff", "\ufeff\n", "\n\ufeff", "\x00", "time;x\n"} {
 			for _, file := range []string{prefix + src, prefix + src[1:]} {
-				for i, req := range append(everyUpload(t, c, file), dropped(t, file)) {
+				for i, req := range append(everyUpload(t, c, file), public(t, file)) {
 					w := check(t, h, req, http.StatusUnprocessableEntity)
 					contains(t, w.Body.String(), "as CSV")
 					noCanary(t, "error", w.Body.String())
@@ -153,7 +153,6 @@ func TestShiftedRecordingIsNeverSaved(t *testing.T) {
 	nothingKept(t, h, db, c)
 }
 
-// The start page takes no CSV, so the advice must lead to the form of the vehicle.
 func TestUnsupportedVersionAsksForCSV(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
@@ -162,7 +161,7 @@ func TestUnsupportedVersionAsksForCSV(t *testing.T) {
 		"version 1":      string(brctest.Header(1, brctest.Model, recorded)),
 		"version 3":      string(brctest.Header(3, brctest.Model, recorded).Fault(recorded, brctest.Fault)),
 	} {
-		for _, req := range append(everyUpload(t, c, src), dropped(t, src)) {
+		for _, req := range append(everyUpload(t, c, src), public(t, src)) {
 			w := check(t, h, req, http.StatusUnprocessableEntity)
 			contains(t, w.Body.String(), "Packtrace supports only format version 2",
 				"Export the recording as CSV in Car Scanner, open the vehicle and upload the CSV there")
@@ -178,7 +177,7 @@ func TestUnsupportedVersionAsksForCSV(t *testing.T) {
 func TestConflictingVINStoresNothing(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, siblingVIN)
-	for i, req := range everyUpload(t, c, native(t).BRC()) {
+	for i, req := range everyForm(t, c, native(t).BRC()) {
 		if w := check(t, h, req, http.StatusConflict); len(given(w)) != 0 {
 			t.Error("the session changed", i)
 		}
@@ -186,17 +185,23 @@ func TestConflictingVINStoresNothing(t *testing.T) {
 	nothingKept(t, h, db, c)
 }
 
-// everyUpload sends a file through both paths of an open vehicle, also with a selected profile.
+// everyUpload sends a file through both paths of an account.
 func everyUpload(t *testing.T, c *http.Cookie, src string) []*http.Request {
 	t.Helper()
-	return []*http.Request{dropped(t, src, c), upload(t, c, src), uploadAs(t, c, askFirst, src),
+	return append(everyForm(t, c, src), dropped(t, src, c))
+}
+
+// everyForm uploads a file to a vehicle, also with a selected profile.
+func everyForm(t *testing.T, c *http.Cookie, src string) []*http.Request {
+	t.Helper()
+	return []*http.Request{upload(t, c, src), uploadAs(t, c, askFirst, src),
 		uploadAs(t, c, unknown, src), uploadAs(t, c, battery.Shipped.Default.String(), src)}
 }
 
 func nothingKept(t *testing.T, h http.Handler, db *store.Store, c *http.Cookie) {
 	t.Helper()
 	check(t, h, visit(reviewPath, c), http.StatusGone)
-	contains(t, page(t, h, c, "/"), "Vehicle history")
+	contains(t, page(t, h, c, "/"), "Vehicle 1 · VIN ending")
 	ages, err := db.Stats(t.Context(), time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -209,12 +214,14 @@ func nothingKept(t *testing.T, h http.Handler, db *store.Store, c *http.Cookie) 
 }
 
 func TestSimultaneousFirstDropsSaveOnce(t *testing.T) {
-	h, db := roomy(t)
-	src := native(t).BRC()
+	_, db := app(t)
+	a := newApp(db, false, battery.Shipped)
+	a.uploads = &line{most: maxWaiting, mostVisitors: maxWaiting}
+	h, p, src := a.routes(), newcomer(t, db, loginA), native(t).BRC()
 	paths := make([]string, 4)
 	var wait sync.WaitGroup
 	for i := range paths {
-		req := dropped(t, src)
+		req := dropped(t, src, p.cookie)
 		wait.Go(func() {
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
@@ -222,37 +229,24 @@ func TestSimultaneousFirstDropsSaveOnce(t *testing.T) {
 		})
 	}
 	wait.Wait()
-	if len(slices.Compact(paths)) != 1 || paths[0] == "" || len(reports(t, db, testVIN)) != 1 {
-		t.Fatal("saved more than once", paths)
+	list := cars(t, db, p)
+	if len(slices.Compact(paths)) != 1 || paths[0] == "" || len(list) != 1 || count(t, db, list[0]) != 1 {
+		t.Fatal("saved more than once", paths, list)
 	}
 }
 
 func TestDropShowsBatteryTestsOfItsVehicleOnly(t *testing.T) {
-	h, db := app(t)
+	h, _ := app(t)
 	const other = "Other Battery Test"
 	own := entered(t, h, login(t, h, testVIN), matchingForm())
 	form := minimal()
 	form.Set(fieldProvider, other)
 	foreign := entered(t, h, login(t, h, siblingVIN), form)
 
-	path, c := saved(t, h, dropped(t, native(t).BRC()))
+	path, c := saved(t, h, native(t).BRC())
 	history := page(t, h, c, "/")
 	contains(t, history, `href="`+own+`"`, testCompany, "Independent battery tests <em>1</em>", path)
-	if strings.Contains(history, foreign) || strings.Contains(history, other) {
-		t.Error("shows a battery test of another vehicle")
-	}
+	lacks(t, history, foreign, other)
 	check(t, h, visit(foreign, c), http.StatusNotFound)
 	contains(t, page(t, h, c, own), path)
-
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, http.StatusSeeOther)
-	browser, _ := parked(t, h, native(t).BRC())
-	question := page(t, h, browser, dropPath)
-	for _, private := range []string{own, testCompany, "Independent battery tests", foreign, other} {
-		if strings.Contains(question, private) {
-			t.Errorf("discloses %q before the password", private)
-		}
-	}
-	if len(storedTests(t, db)) != 1 {
-		t.Error("a drop changed the entered tests")
-	}
 }

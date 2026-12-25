@@ -20,7 +20,7 @@ func TestExpiredInputsDisableRecalculation(t *testing.T) {
 	if sanitized.Header().Get("Content-Type") != "application/pdf" {
 		t.Fatal("sanitized PDF not served")
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	if _, err := db.Remove(t.Context(), v, strings.TrimPrefix(path, "/reports/"), store.ScopeSources, true); err != nil {
 		t.Fatal(err)
 	}

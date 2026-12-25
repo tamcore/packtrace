@@ -24,7 +24,7 @@ func TestEveryStateHasItsOwnPrivateTitle(t *testing.T) {
 	unclear := &Review{ID: private, Asked: private, Mappings: []battery.Ref{{ID: private}}}
 	seen := map[string]bool{}
 	for want, v := range map[string]View{
-		"Open a vehicle":             {},
+		"Upload a recording":         {Page: PageStart},
 		"Sign in":                    {Page: PageSignIn},
 		"Manage an account":          {Page: PageManage, Managed: managed, Code: &Code{Text: private}},
 		"Delete an account":          {Page: PageDelete, Managed: managed},
@@ -32,8 +32,7 @@ func TestEveryStateHasItsOwnPrivateTitle(t *testing.T) {
 		"Account":                    {Page: PageAccount, User: person},
 		"Set a password with a code": {Page: PageCode},
 		"My reports":                 {User: person},
-		"Which vehicle is this?":     {Drop: &Drop{ID: private}},
-		"Enter the vehicle password": {Drop: &Drop{ID: private, Suffix: private}},
+		"Which vehicle is this?":     {User: person, Choose: &Choose{ID: private}},
 		"Vehicle history":            {Suffix: private, History: []store.Entry{*entry}},
 		"Import result":              {Suffix: private, Batch: &Batch{New: []string{private}}},
 		"Saved report":               {Suffix: private, Entry: entry},

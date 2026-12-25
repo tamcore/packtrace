@@ -26,7 +26,7 @@ func savedAs(t *testing.T, db *store.Store, src string, change func(*battery.Rep
 		t.Fatal(err)
 	}
 	change(&r)
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	id, err := db.Save(t.Context(), v, time.Now(), r, automatic(t), []string{src}, "")
 	if err != nil {
 		t.Fatal(err)

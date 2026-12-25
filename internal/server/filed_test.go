@@ -43,8 +43,7 @@ func fullArchive(t *testing.T) archive {
 	if err := db.DeleteAccount(t.Context(), x.admin.cookie.Value, b.ID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	file := uploadNamed(t, login(t, h, testVIN), publicName, fixture(t, startFile))
-	x.public = check(t, h, file, 303).Header().Get("Location")
+	x.public = oldReport(t, db, publicName)
 	return x
 }
 
@@ -155,7 +154,6 @@ func adminAnswers(x archive) map[string]*http.Request {
 
 func TestOnlyAnAdminOpensThePagesOfAnAdmin(t *testing.T) {
 	x := fullArchive(t)
-	open := login(t, x.h, testVIN)
 	for route, r := range adminAnswers(x) {
 		check(t, x.h, r, http.StatusOK)
 		path := r.URL.Path
@@ -165,9 +163,7 @@ func TestOnlyAnAdminOpensThePagesOfAnAdmin(t *testing.T) {
 		if body := check(t, x.h, visit(path, x.a.cookie), http.StatusNotFound).Body.String(); body != unknownPage {
 			t.Errorf("%s for the owner: %q", route, body)
 		}
-		for _, r := range []*http.Request{visit(path, open), fetch(path)} {
-			check(t, x.h, r, http.StatusUnauthorized)
-		}
+		check(t, x.h, fetch(path), http.StatusUnauthorized)
 	}
 	for _, id := range []string{"x", "%00", "%ff", unknownReport, strings.ToUpper(reportID(x.own))} {
 		check(t, x.h, visit(adminReports+"/"+id, x.admin.cookie), http.StatusNotFound)

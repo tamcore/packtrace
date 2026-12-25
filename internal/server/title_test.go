@@ -40,7 +40,10 @@ func TestTitlesShowNoPrivateText(t *testing.T) {
 	}
 	expect(confirmForm(c, testsPath, undated), 422, "Error: Enter a battery test")
 	expect(uploadNamed(t, c, strings.Repeat(private, 9), scan), 422, "Error: Vehicle history")
-	expect(visit("/drop", &http.Cookie{Name: cookieName, Value: "x"}), 410, "Error: Open a vehicle")
+	visitor := &http.Cookie{Name: "x", Value: "x"}
+	expect(visit("/", visitor), 200, "Upload a recording")
+	expect(visit(publicPath, visitor), 410, "Error: Upload a recording")
+	expect(visit("/?page=1", c), 200, "My reports")
 	check(t, h, uploadAs(t, c, "review", scan), 303)
 	expect(visit("/import", c), 200, "Choose the vehicle profile")
 }

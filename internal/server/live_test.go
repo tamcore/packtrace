@@ -8,18 +8,16 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/tamcore/packtrace/internal/pgtest"
 	"github.com/tamcore/packtrace/internal/store"
 )
 
-// webWrites has a valid request for every route that changes the stored data of an open vehicle. A name after "#"
+// webWrites has a valid request for every route that changes the stored data of a vehicle. A name after "#"
 // is a second case of the same route.
 var webWrites = map[string]func(*testing.T, http.Handler, *store.Store) *http.Request{
 	"POST /reports": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
@@ -83,14 +81,11 @@ var webWrites = map[string]func(*testing.T, http.Handler, *store.Store) *http.Re
 		c := login(t, h, testVIN)
 		return confirmForm(c, entered(t, h, c, minimal())+"/delete", revised(url.Values{}, "1"))
 	},
-	"POST /password#change": func(t *testing.T, h http.Handler, db *store.Store) *http.Request {
-		const next = "another synthetic passphrase"
-		return confirmForm(enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303), "/password",
-			url.Values{fieldCurrent: {password}, fieldNew: {next}, fieldRepeat: {next}})
+	"POST /drop": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		return dropped(t, native(t).BRC(), login(t, h, testVIN))
 	},
-	"POST /password#remove": func(t *testing.T, h http.Handler, db *store.Store) *http.Request {
-		return confirmForm(enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303), "/password",
-			url.Values{fieldCurrent: {password}, fieldAction: {removeAction}})
+	"POST /drop#new vehicle": func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
+		return dropped(t, nativeFor(t, siblingVIN).BRC(), login(t, h, testVIN))
 	},
 }
 
@@ -100,11 +95,8 @@ const ownAccount = "needs the session of an account, see TestEndedSessionChanges
 // adminOnly is the reason for the routes in adminRequests.
 const adminOnly = "needs the session of an admin, see TestAdminRoutesNeedAnAdmin"
 
-// withoutSession lists the routes that need no open vehicle, with the check that they have instead.
+// withoutSession lists the routes that need no session of a user, with the check that they have instead.
 var withoutSession = map[string]string{
-	"POST /open":     "opens a session with the VIN and the password",
-	"POST /close":    "ends its own session only",
-	"POST /enroll":   "needs a setup code, which it uses up in the same transaction",
 	"POST /sign-in":  "opens a session with the username and the password",
 	"POST /sign-out": "ends its own session only",
 	"POST /code":     "needs a one-time code, which it uses up in the same transaction",
@@ -120,8 +112,6 @@ var withoutSession = map[string]string{
 	"POST /admin/accounts/{id}/delete":   adminOnly,
 	"POST /upload":                       "saves a new public report, which belongs to no session",
 	"POST /upload/answer":                "saves a new public report, which belongs to no session",
-	"POST /drop":                         "authorizes after the upload and saves with the session that it opened or found",
-	"POST /drop/open":                    "authorizes after the form and saves with the session that it opened or found",
 }
 
 // routes reads the patterns from the source, so that a new route cannot be missing. The value marks a route that can
@@ -201,7 +191,7 @@ func direct(t *testing.T, dir string) (*sql.DB, bool) {
 	return db, dsn != ""
 }
 
-// contents returns every row of the database, for both vehicles and including sessions and passwords.
+// contents returns every row of the database, including sessions and passwords.
 func contents(t *testing.T, dir string) map[string][]string {
 	t.Helper()
 	db, postgres := direct(t, dir)
@@ -259,92 +249,4 @@ func (r *trigger) Read(p []byte) (int, error) {
 		r.f = nil
 	}
 	return r.Reader.Read(p)
-}
-
-// interrupt runs f between the first session check and the write. A password request runs it after it has verified
-// the current password, because an earlier change already fails there.
-func interrupt(t *testing.T, req *http.Request, f func()) {
-	t.Helper()
-	if req.URL.Path != "/password" {
-		req.Body = io.NopCloser(&trigger{req.Body, f})
-		return
-	}
-	original := verifyPassword
-	t.Cleanup(func() { verifyPassword = original })
-	verifyPassword = func(hash, password string) bool {
-		defer f()
-		return original(hash, password)
-	}
-}
-
-// revocations end the session of a request in two ways.
-var revocations = map[string]func(*testing.T, *store.Store, *http.Request) func() error{
-	"closed": func(t *testing.T, db *store.Store, r *http.Request) func() error {
-		return func() error { return db.Lock(t.Context(), session(r)) }
-	},
-	"password changed": func(t *testing.T, db *store.Store, _ *http.Request) func() error {
-		v, _ := store.VehicleFor(testVIN)
-		code, hash := setupCode(t, db, testVIN), store.HashPassword("synthetic passphrase of the owner")
-		return func() error {
-			_, err := db.Enroll(t.Context(), v, code, hash, time.Now())
-			return err
-		}
-	},
-}
-
-// ready returns an app with data of two vehicles and a request that prepare made for one of them.
-func ready(t *testing.T, prepare func(*testing.T, http.Handler, *store.Store) *http.Request) (http.Handler,
-	*store.Store, string, *http.Request) {
-	t.Helper()
-	dir := t.TempDir()
-	db, err := openStore(t, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	h := New(db, false)
-	neighbour := login(t, h, siblingVIN)
-	check(t, h, uploadNamed(t, neighbour, neighbourName, fixture(t, startFile)), 303)
-	entered(t, h, neighbour, minimal())
-	return h, db, dir, prepare(t, h, db)
-}
-
-// A request that writes nothing could not show that the check of the session works.
-func TestLiveSessionWrites(t *testing.T) {
-	t.Parallel()
-	for name, prepare := range webWrites {
-		t.Run(name, func(t *testing.T) {
-			h, _, dir, req := ready(t, prepare)
-			before := contents(t, dir)
-			check(t, h, req, 303)
-			if reflect.DeepEqual(contents(t, dir), before) {
-				t.Error("nothing changed")
-			}
-		})
-	}
-}
-
-func TestEndedSessionChangesNothing(t *testing.T) {
-	for name, prepare := range webWrites {
-		for how, revocation := range revocations {
-			t.Run(name+"/"+how, func(t *testing.T) {
-				h, db, dir, req := ready(t, prepare)
-				revoke := revocation(t, db, req)
-				var before map[string][]string
-				interrupt(t, req, func() {
-					if err := revoke(); err != nil {
-						t.Error(err)
-					}
-					before = contents(t, dir)
-				})
-				contains(t, check(t, h, req, 401).Body.String(), "Open the vehicle again")
-				if before == nil {
-					t.Fatal("the session did not end")
-				}
-				if got := contents(t, dir); !reflect.DeepEqual(got, before) {
-					t.Errorf("got %v\nwant %v", got, before)
-				}
-			})
-		}
-	}
 }

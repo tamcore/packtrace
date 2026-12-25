@@ -30,15 +30,13 @@ type pending struct {
 	extras            battery.Extras // what an archive contains besides them
 	chosen            string         // the last answer to the profile question
 	timer             *time.Timer
-	end               time.Time     // the first question sets it, and all further ones share it
-	taken             bool          // a request works on it
-	from              string        // the ID that it had while it waited for its vehicle
-	anonymous         bool          // nobody proved a right to the vehicle with a password or an account
-	owner             store.Vehicle // the vehicle that a recording names, before anybody opened it
-	nameless          bool          // a recording without a valid VIN
-	confirmed         bool          // the user named the vehicle of a nameless recording
-	landed            bool          // from the start page, which shows no open vehicle
-	link              string        // of a public report, the same one in each attempt to save it
+	end               time.Time // the first question sets it, and all further ones share it
+	taken             bool      // a request works on it
+	from              string    // the ID that it had while it waited for its vehicle
+	anonymous         bool      // from a visitor
+	nameless          bool      // a recording without a valid VIN
+	confirmed         bool      // the user named the vehicle of a nameless recording
+	link              string    // of a public report, the same one in each attempt to save it
 }
 
 func (p pending) size() int {

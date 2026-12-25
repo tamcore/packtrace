@@ -35,8 +35,6 @@ type cause string
 
 const (
 	storeSession      cause = "store: check the session"
-	storeCredential   cause = "store: read the credential"
-	storeUnlock       cause = "store: open a session"
 	storeSignIn       cause = "store: sign in to an account"
 	storeAccount      cause = "store: read an account"
 	storeUsername     cause = "store: change a username"
@@ -68,7 +66,6 @@ const (
 	pdfWrite          cause = "pdf: write a report"
 	templateRender    cause = "template: render a page"
 	overloadPassword  cause = overload + "wait for a password check"
-	overloadParked    cause = overload + "uploads that wait for a vehicle"
 	overloadHeld      cause = overload + "uploads that wait for a decision"
 	overloadUpload    cause = overload + "work on other uploads"
 	timeoutPassword   cause = "timeout: wait for a password check"
@@ -186,7 +183,6 @@ func errorClass(err error) string {
 }
 
 func (a appServer) render(w http.ResponseWriter, r *http.Request, v ui.View, status int) {
-	v.HasAccounts = a.accounts
 	if g := gateOf(r); g != nil {
 		v.User = g.user // so that every page of a session shows it
 	}

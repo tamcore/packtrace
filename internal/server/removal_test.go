@@ -57,10 +57,10 @@ func TestAccountDeletesOnlyItsOwnReport(t *testing.T) {
 	v := a.add(t, db, testVIN)
 	mine, kept := saveFor(t, h, a.cookie, v, canaryName), saveFor(t, h, a.cookie, v, "Stays")
 	theirs := saveFor(t, h, b.cookie, b.add(t, db, testVIN), neighbourName)
-	visitor := login(t, h, testVIN)
-	public := imported(t, h, visitor, fixture(t, startFile))
+	admin := chief(t, db).cookie
+	former := oldReport(t, db, "")
 	others := func() (out []string) {
-		for path, c := range map[string]*http.Cookie{theirs: b.cookie, public: visitor} {
+		for path, c := range map[string]*http.Cookie{theirs: b.cookie, "/admin" + former: admin} {
 			pdf := page(t, h, c, path+private)
 			text := printed(t, pdf)[len(pdf):] // the metadata before it has the present time
 			out = append(out, page(t, h, c, path), page(t, h, c, path+preview), text)
@@ -71,10 +71,9 @@ func TestAccountDeletesOnlyItsOwnReport(t *testing.T) {
 	before := others()
 	contains(t, page(t, h, a.cookie, mine), `href="`+mine+removal+`"`, "Delete report")
 	body := page(t, h, a.cookie, mine+removal)
-	contains(t, body, "Delete this report?", canaryName, "Vehicle 1 · VIN ending 0001", "original files",
+	contains(t, body, "Delete this report?", canaryName, firstCar, "original files",
 		`action="`+mine+removal+`"`, `href="`+mine+`">Keep report`)
 	check(t, h, post(mine+removal, url.Values{}, a.cookie), http.StatusConflict)
-	admin := chief(t, db).cookie
 	check(t, h, visit(mine+removal, admin), http.StatusNotFound)
 	check(t, h, remove(admin, mine), http.StatusNotFound)
 	contains(t, page(t, h, a.cookie, mine), canaryName)
@@ -91,22 +90,6 @@ func TestAccountDeletesOnlyItsOwnReport(t *testing.T) {
 	check(t, h, visit(kept, a.cookie), http.StatusOK)
 	if !reflect.DeepEqual(others(), before) {
 		t.Error("another history changed")
-	}
-}
-
-// Everyone who knows the VIN of an unprotected vehicle can have such a session.
-func TestVehicleSessionDeletesNoReport(t *testing.T) {
-	with, _, _ := openApp(t)
-	without, _ := app(t)
-	for name, h := range map[string]http.Handler{"with accounts": with, "without accounts": without} {
-		t.Run(name, func(t *testing.T) {
-			c := login(t, h, testVIN)
-			path := imported(t, h, c, fixture(t, startFile))
-			check(t, h, visit(path+removal, c), http.StatusNotFound)
-			check(t, h, remove(c, path), http.StatusNotFound)
-			lacks(t, page(t, h, c, path), "Delete report", path+removal)
-			lacks(t, page(t, h, c, "/"), "Remove vehicle")
-		})
 	}
 }
 
@@ -152,7 +135,6 @@ func TestOnlyAnEmptyVehicleIsRemoved(t *testing.T) {
 func TestRemovedVehicleKeepsNoUpload(t *testing.T) {
 	_, db, _ := openApp(t)
 	a := newApp(db, false, battery.Shipped)
-	a.accounts = true
 	h, p := a.routes(), newcomer(t, db, loginA)
 	v, other := p.add(t, db, testVIN), p.add(t, db, siblingVIN)
 	r := uploadAs(t, p.cookie, askFirst, fixture(t, startFile))

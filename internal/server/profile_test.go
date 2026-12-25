@@ -35,7 +35,7 @@ func twoPacks() battery.Registry {
 func appWith(t *testing.T, g battery.Registry) (http.Handler, *store.Store) {
 	t.Helper()
 	_, db := app(t)
-	return handler(db, false, g), db
+	return garageOf(t, db, handler(db, false, g)), db
 }
 
 func prefer(c *http.Cookie, action, profile string) *http.Request {
@@ -54,8 +54,12 @@ func imported(t *testing.T, h http.Handler, c *http.Cookie, src string) string {
 
 func entry(t *testing.T, db *store.Store, path string) (store.Entry, []string) {
 	t.Helper()
-	v, _ := store.VehicleFor(testVIN)
-	e, raw, err := db.Get(t.Context(), v, strings.TrimPrefix(path, "/reports/"), true)
+	id := strings.TrimPrefix(path, "/reports/")
+	f, err := db.ReportOf(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, raw, err := db.Get(t.Context(), f.Vehicle, id, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +79,7 @@ func TestImportNeverRemembersProfile(t *testing.T) {
 	if e.Profile.Provenance != battery.ByDefault || e.Profile.Capacity == nil || e.Profile.Capacity.Value != 77 {
 		t.Fatalf("%+v", e.Profile)
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	if ref, err := db.Preference(t.Context(), v); err != nil || ref != nil {
 		t.Fatal("import changed the preference", ref, err)
 	}
@@ -116,7 +120,7 @@ func TestPreferenceAccess(t *testing.T) {
 	h, db := app(t)
 	h = AccessLog(slog.New(slog.NewJSONHandler(&logs, nil)), h)
 	c, sibling := login(t, h, testVIN), login(t, h, siblingVIN)
-	check(t, h, httptest.NewRequest("POST", "/profile", nil), 401)
+	check(t, h, httptest.NewRequest("POST", home(ownedCar(t, db, testVIN))+"/profile", nil), 401)
 	crossed := prefer(c, "remember", defaultProfile)
 	crossed.Header.Del("Cookie")
 	crossed.AddCookie(sibling)
@@ -126,13 +130,11 @@ func TestPreferenceAccess(t *testing.T) {
 	check(t, h, foreign, 403)
 	check(t, h, prefer(c, "remember", otherProfile), 422)
 	check(t, h, prefer(c, "", defaultProfile), 400)
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	check(t, h, prefer(c, "remember", defaultProfile), 401)
-	a, _ := store.VehicleFor(testVIN)
+	a := ownedCar(t, db, testVIN)
 	if ref, err := db.Preference(t.Context(), a); err != nil || ref != nil {
 		t.Fatal("rejected request changed the preference", ref, err)
 	}
-	owner := openWith(t, h, testVIN, password, 303)
+	owner := login(t, h, testVIN)
 	check(t, h, prefer(owner, "remember", defaultProfile), 303)
 	contains(t, page(t, h, owner, "/"), "Clear remembered profile")
 	contains(t, page(t, h, sibling, "/"), "automatic default")
@@ -148,7 +150,7 @@ func TestUnknownProfileKeepsOriginal(t *testing.T) {
 	path := imported(t, h, c, fixture(t, "conflict-start.txt"))
 	pair := check(t, h, upload(t, c, fixture(t, "conflict-start.txt"), fixture(t, "conflict-end.txt")), 303).
 		Header().Get("Location")
-	h = New(db, false)
+	h = newGarage(t, db)
 	contains(t, page(t, h, c, path), otherProfile, "does not contain the profile", "The saved report stays")
 	if strings.Contains(page(t, h, c, path), path+"/latest") {
 		t.Error("offers an impossible recalculation")
@@ -171,7 +173,7 @@ func TestFailedImportStoresNothing(t *testing.T) {
 	c := login(t, h, testVIN)
 	check(t, h, prefer(c, "remember", defaultProfile), 303)
 	check(t, h, upload(t, c, "bad"), 422)
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	if list, err := db.List(t.Context(), v); err != nil || len(list) != 0 {
 		t.Fatal(list, err)
 	}
@@ -211,12 +213,10 @@ func TestPreferenceNeedsDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := newApp(db, false, battery.Shipped)
-	v, _ := store.VehicleFor(testVIN)
-	token, err := db.Unlock(t.Context(), v, "", time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = db.Remember(t.Context(), token, v, time.Now(), battery.Shipped.Default); err != nil || db.Close() != nil {
+	c := newGarage(t, db).enter(testVIN)
+	v := ownedCar(t, db, testVIN)
+	err = db.Remember(t.Context(), c.Value, v, time.Now(), battery.Shipped.Default)
+	if err != nil || db.Close() != nil {
 		t.Fatal(err)
 	}
 	if _, err = a.choice(t.Context(), v); err == nil {

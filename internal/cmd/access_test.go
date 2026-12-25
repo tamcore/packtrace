@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/pgtest"
-	"github.com/tamcore/packtrace/internal/server"
 	"github.com/tamcore/packtrace/internal/store"
 )
 
@@ -34,10 +34,10 @@ func openAccess(t *testing.T) *store.Store {
 }
 
 // start returns the log of a start and its error.
-func start(t *testing.T, access server.Access, db *store.Store) (string, error) {
+func start(t *testing.T, db *store.Store) (string, error) {
 	t.Helper()
 	var log bytes.Buffer
-	err := prepareAccess(t.Context(), access, db, slog.New(slog.NewJSONHandler(&log, nil)))
+	err := prepareAccess(t.Context(), db, slog.New(slog.NewJSONHandler(&log, nil)))
 	return log.String(), err
 }
 
@@ -62,35 +62,31 @@ func setAdmin(t *testing.T, login, password string) {
 }
 
 func TestFirstStartWithTheDefault(t *testing.T) {
-	for _, access := range []server.Access{server.ByBoth, server.ByAccount} {
-		db := openAccess(t)
-		for range 2 {
-			log, err := start(t, access, db)
-			if err != nil || !admits(t, db, builtIn, builtIn) || admits(t, db, adminName, adminPass) {
-				t.Error(access, "the default does not work", err)
-			}
-			if strings.Count(log, "\n") != 1 || !strings.Contains(log, `"level":"WARN"`) ||
-				!strings.Contains(log, "default password") || strings.Contains(log, builtIn) {
-				t.Error(access, "want one warning at each start, without a login or password:", log)
-			}
+	db := openAccess(t)
+	for range 2 {
+		log, err := start(t, db)
+		if err != nil || !admits(t, db, builtIn, builtIn) || admits(t, db, adminName, adminPass) {
+			t.Error("the default does not work", err)
+		}
+		if strings.Count(log, "\n") != 1 || !strings.Contains(log, `"level":"WARN"`) ||
+			!strings.Contains(log, "default password") || strings.Contains(log, builtIn) {
+			t.Error("want one warning at each start, without a login or password:", log)
 		}
 	}
 }
 
 func TestOnlyTheFirstStartUsesTheVariables(t *testing.T) {
-	for _, access := range []server.Access{server.ByBoth, server.ByAccount} {
-		db := openAccess(t)
-		setAdmin(t, adminName, adminPass)
-		for _, later := range [][2]string{{adminName, adminPass}, {"another", adminPass + " 2"}, {"", ""}, {"!", "x"}} {
-			log, err := start(t, access, db)
-			if err != nil || log != "" || !admits(t, db, adminName, adminPass) || admits(t, db, builtIn, builtIn) {
-				t.Error(access, "only the values of the first start must work", err, log)
-			}
-			setAdmin(t, later[0], later[1])
+	db := openAccess(t)
+	setAdmin(t, adminName, adminPass)
+	for _, later := range [][2]string{{adminName, adminPass}, {"another", adminPass + " 2"}, {"", ""}, {"!", "x"}} {
+		log, err := start(t, db)
+		if err != nil || log != "" || !admits(t, db, adminName, adminPass) || admits(t, db, builtIn, builtIn) {
+			t.Error("only the values of the first start must work", err, log)
 		}
-		if log, err := start(t, access, db); err != nil || log != "" {
-			t.Error(access, "invalid variables stop a later start", err, log)
-		}
+		setAdmin(t, later[0], later[1])
+	}
+	if log, err := start(t, db); err != nil || log != "" {
+		t.Error("invalid variables stop a later start", err, log)
 	}
 }
 
@@ -110,7 +106,7 @@ func TestInvalidVariablesStopTheFirstStart(t *testing.T) {
 			for k, v := range set {
 				t.Setenv(k, v)
 			}
-			log, err := start(t, server.ByBoth, db)
+			log, err := start(t, db)
 			if err == nil || !strings.Contains(err.Error(), envAdminUser) || !strings.Contains(err.Error(), envAdminPass) {
 				t.Fatal("the message must name the variables:", err)
 			}
@@ -126,25 +122,59 @@ func TestInvalidVariablesStopTheFirstStart(t *testing.T) {
 	}
 }
 
+// oldHistory saves a report like a version without accounts, and returns a check that it is unchanged.
+func oldHistory(t *testing.T, db *store.Store) func() {
+	t.Helper()
+	const export = "synthetic"
+	v, _ := store.VehicleFor(vinA)
+	p, err := battery.Shipped.Apply(battery.Shipped.Default, battery.ByDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := db.Save(t.Context(), v, time.Now(), battery.Report{}, p, []string{export}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if _, raw, err := db.Get(t.Context(), v, id, true); err != nil || raw[0] != export {
+			t.Error("the report changed", err)
+		}
+	}
+}
+
+func TestReportsWithoutAnAccountNeedAnOwnAdmin(t *testing.T) {
+	db := openAccess(t)
+	unchanged := oldHistory(t, db)
+	for range 2 {
+		log, err := start(t, db)
+		if err == nil || !strings.Contains(err.Error(), envAdminPass) || !strings.Contains(err.Error(), "no account") ||
+			strings.Contains(err.Error()+log, vinA) || admits(t, db, builtIn, builtIn) {
+			t.Fatal("must refuse the default password", err, log)
+		}
+		unchanged()
+	}
+	for _, login := range []string{adminName, "another"} { // the second start changes nothing
+		setAdmin(t, login, adminPass)
+		if log, err := start(t, db); err != nil || log != "" || !admits(t, db, adminName, adminPass) ||
+			admits(t, db, "another", adminPass) {
+			t.Fatal("only the first own admin can sign in", err, log)
+		}
+		unchanged()
+	}
+}
+
 // A file in a Secret often ends with a line break, and no sign-in form can send one.
 func TestLineBreakAfterThePasswordDoesNotCount(t *testing.T) {
 	db := openAccess(t)
 	setAdmin(t, adminName, adminPass+"\r\n")
-	if _, err := start(t, server.ByAccount, db); err != nil || !admits(t, db, adminName, adminPass) {
+	if _, err := start(t, db); err != nil || !admits(t, db, adminName, adminPass) {
 		t.Error("the admin cannot sign in", err)
 	}
 }
 
-func TestAccessByVINCreatesNoAccount(t *testing.T) {
-	db := openAccess(t)
-	setAdmin(t, "!", "")
-	if log, err := start(t, server.ByVIN, db); err != nil || log != "" || admits(t, db, builtIn, builtIn) {
-		t.Error("uses accounts", err, log)
-	}
-}
-
 // served returns the exit code and the log of a server that cannot listen on its address.
-func served(t *testing.T, more ...string) (int, string) {
+func served(t *testing.T) (int, string) {
 	t.Helper()
 	out, err := os.Create(filepath.Join(t.TempDir(), "log"))
 	if err != nil {
@@ -152,7 +182,7 @@ func served(t *testing.T, more ...string) (int, string) {
 	}
 	defer func(original *os.File) { os.Stdout = original }(os.Stdout)
 	os.Stdout = out
-	code := runServer(append([]string{dataFlag, t.TempDir(), "--listen", "127.0.0.1:-1"}, more...))
+	code := runServer([]string{dataFlag, t.TempDir(), "--listen", "127.0.0.1:-1"})
 	log, err := os.ReadFile(out.Name())
 	if err != nil {
 		t.Fatal(err)
@@ -160,23 +190,14 @@ func served(t *testing.T, more ...string) (int, string) {
 	return code, string(log)
 }
 
-func TestServeChecksTheAccessBeforeItListens(t *testing.T) {
+func TestServeChecksTheVariablesBeforeItListens(t *testing.T) {
 	const listens = `"msg":"cannot listen"` // after all checks
 	setAdmin(t, adminName, "")
-	for _, args := range [][]string{nil, {"--access", "vin"}} {
-		if code, log := served(t, args...); code != 1 || !strings.Contains(log, listens) {
-			t.Error(args, "must ignore the variables", code, log)
-		}
+	if code, log := served(t); code != 1 || strings.Contains(log, listens) || !strings.Contains(log, envAdminPass) {
+		t.Error("must stop at the invalid variables", code, log)
 	}
-	for _, access := range []string{"both", "accounts"} {
-		if code, log := served(t, "--access", access); code != 1 || strings.Contains(log, listens) ||
-			!strings.Contains(log, envAdminPass) {
-			t.Error(access, "must stop at the invalid variables", code, log)
-		}
-	}
-	for _, access := range []string{"", "all"} {
-		if code, _ := served(t, "--access", access); code != 2 {
-			t.Errorf("accepted %q", access)
-		}
+	setAdmin(t, adminName, adminPass)
+	if code, log := served(t); code != 1 || !strings.Contains(log, listens) {
+		t.Error("must accept the variables", code, log)
 	}
 }

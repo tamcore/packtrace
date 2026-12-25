@@ -3,12 +3,10 @@ package cmd
 import (
 	"bytes"
 	"database/sql"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/tamcore/packtrace/internal/pgtest"
 	"github.com/tamcore/packtrace/internal/store"
@@ -75,9 +73,6 @@ func TestUnreachablePostgresFailsWithoutItsURL(t *testing.T) {
 			t.Errorf("%s: %d", line, code)
 		}
 	}
-	if code := setupCode([]string{vinFlag, testVIN}, &bytes.Buffer{}); code != 1 {
-		t.Error("setup code", code)
-	}
 	if code := runServer([]string{dataFlag, dir}); code != 1 {
 		t.Error("serve", code)
 	}
@@ -138,9 +133,6 @@ func TestCommandsWithPostgres(t *testing.T) {
 
 func wantUsableCopy(t *testing.T, dsn string) {
 	t.Helper()
-	if code := setupCode([]string{vinFlag, vinA}, &bytes.Buffer{}); code != 0 {
-		t.Fatal("setup code", code)
-	}
 	db, err := store.OpenPostgres(t.Context(), dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -149,9 +141,6 @@ func wantUsableCopy(t *testing.T, dsn string) {
 	v, _ := store.VehicleFor(vinA)
 	if ref, err := db.Preference(t.Context(), v); err != nil || ref == nil {
 		t.Error("the profile was not copied", err)
-	}
-	if _, err = db.Unlock(t.Context(), v, "", time.Now()); err != nil {
-		t.Error(err)
 	}
 }
 
@@ -186,7 +175,7 @@ func TestOldDatabaseTellsTheOperatorWhatToDo(t *testing.T) {
 			t.Errorf("%s: %d %s %s", line, code, out.String(), log.String())
 		}
 	}
-	if setupCode([]string{"--vin", vinA, dataFlag, dir}, io.Discard) != 1 || runServer([]string{dataFlag, dir}) != 1 {
+	if runServer([]string{dataFlag, dir}) != 1 {
 		t.Error("started with old data")
 	}
 	broken := t.TempDir()

@@ -57,9 +57,6 @@ func (a appServer) contradicts(r *http.Request, v store.Vehicle, id identity) (b
 	if !id.known {
 		return false, nil
 	}
-	if v.Owner == "" {
-		return id.owner.Key != v.Key, nil
-	}
 	named, err := a.db.VehicleByVIN(r.Context(), v.Owner, id.owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil

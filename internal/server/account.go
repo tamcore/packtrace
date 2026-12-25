@@ -10,11 +10,10 @@ import (
 )
 
 // account returns the account of a live session. It ties the answer to this session and adds the account to the access
-// log, so a request must call it only once. The cookie is the one of a vehicle session, so a browser has only one of
-// them.
+// log, so a request must call it only once.
 func (a appServer) account(r *http.Request) (store.Account, bool) {
 	c, err := r.Cookie(cookieName)
-	if err != nil || !a.accounts {
+	if err != nil {
 		return store.Account{}, false
 	}
 	who, err := a.db.SignedIn(r.Context(), c.Value, time.Now())
@@ -39,7 +38,6 @@ const (
 	deniedAccount = "Access denied. Check the username and the password."
 )
 
-// accountRoutes are active only if the server has accounts.
 func (a appServer) accountRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /sign-in", a.signInPage)
 	m.HandleFunc("POST /sign-in", a.signIn)

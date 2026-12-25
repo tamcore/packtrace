@@ -36,15 +36,21 @@ func LoginFor(input string) (string, bool) {
 var ErrFirstAdmin = fmt.Errorf("the first account needs a login of 3 to 32 of the characters a-z, 0-9, '.', '_' and "+
 	"'-', and a password of %d to %d characters. Set both or none of them", MinPassword, MaxPassword)
 
-// CreateFirstAdmin creates an admin if no account exists. Without a login and a password it uses the default ones. It
-// ignores both, also if they are invalid, when an account exists.
+// ErrOwnAdmin refuses the default password for a database with reports or battery tests, for example from a version
+// without accounts. The default password would open them to everyone.
+var ErrOwnAdmin = errors.New("this database has reports or battery tests but no account, so the first admin needs an " +
+	"own login and password. Nothing was changed")
+
+// CreateFirstAdmin creates an admin if no account exists. Without a login and a password it uses the default ones, but
+// only for an empty database. It ignores both, also if they are invalid, when an account exists.
 func (s *Store) CreateFirstAdmin(ctx context.Context, login, password string, now time.Time) error {
 	var exists bool
 	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM accounts)").Scan(&exists)
 	if err != nil || exists {
 		return err
 	}
-	if login == "" && password == "" {
+	byDefault := login == "" && password == ""
+	if byDefault {
 		login, password = defaultLogin, defaultPassword
 	} else {
 		chosen, ok := LoginFor(login)
@@ -56,7 +62,18 @@ func (s *Store) CreateFirstAdmin(ctx context.Context, login, password string, no
 	hash := HashPassword(password)
 	const query = `INSERT INTO accounts(id,login,role,hash,last_vehicle,created) SELECT ?,?,?,?,0,?
 WHERE NOT EXISTS(SELECT 1 FROM accounts)`
+	const open = "SELECT EXISTS(SELECT 1 FROM accounts) OR NOT EXISTS(SELECT 1 FROM reports) AND " +
+		"NOT EXISTS(SELECT 1 FROM independent_tests)"
 	return s.exclusive(ctx, everything, func(tx *sql.Tx) error {
+		allowed := true
+		if byDefault {
+			if err := tx.QueryRowContext(ctx, open).Scan(&allowed); err != nil {
+				return err
+			}
+		}
+		if !allowed {
+			return ErrOwnAdmin
+		}
 		_, err := tx.ExecContext(ctx, query, newReportID(), login, RoleAdmin, hash, now.UnixNano())
 		return err
 	})

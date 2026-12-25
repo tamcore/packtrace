@@ -52,7 +52,7 @@ func entered(t *testing.T, h http.Handler, c *http.Cookie, form url.Values) stri
 
 func storedTests(t *testing.T, db *store.Store) []store.TestEntry {
 	t.Helper()
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	list, err := db.Tests(t.Context(), v)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func storedTests(t *testing.T, db *store.Store) []store.TestEntry {
 func TestEnterEditAndDeleteTest(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
-	contains(t, page(t, h, c, "/"), `href="/tests/new"`, "Independent battery tests <em>0</em>")
+	contains(t, page(t, h, c, "/"), `/tests/new"`, "Independent battery tests <em>0</em>")
 	contains(t, page(t, h, c, "/tests/new"), battery.EnteredLabel, `type="date"`)
 	path := entered(t, h, c, minimal())
 	body := page(t, h, c, path)
@@ -159,13 +159,13 @@ func TestTestAccess(t *testing.T) {
 		check(t, h, visit(p, sibling), 404)
 		check(t, h, httptest.NewRequest("GET", p, nil), 404)
 	}
-	check(t, h, httptest.NewRequest("GET", "/tests/new", nil), 404)
+	check(t, h, httptest.NewRequest("GET", home(ownedCar(t, db, testVIN))+"/tests/new", nil), 404)
 	for _, req := range changes(sibling) {
 		check(t, h, req, 404)
 	}
 	for _, req := range changes(c) {
 		req.Header.Del("Cookie")
-		req.AddCookie(sibling)
+		req.AddCookie(login(t, h, testVIN))
 		check(t, h, req, 409)
 	}
 	for _, req := range changes(c) {
@@ -175,16 +175,10 @@ func TestTestAccess(t *testing.T) {
 	if strings.Contains(page(t, h, sibling, "/"), testCompany) {
 		t.Error("history shows an entry of another VIN")
 	}
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	check(t, h, confirmForm(c, testsPath, minimal()), 401)
+	page(t, h, c, path)
+	check(t, h, post("/sign-out", nil, c), 303)
+	check(t, h, visit(path, c), 404)
 	for _, req := range changes(c) {
-		check(t, h, req, 401)
-	}
-	owner := openWith(t, h, testVIN, password, 303)
-	page(t, h, owner, path)
-	check(t, h, confirmForm(owner, "/close", url.Values{}), 303)
-	check(t, h, visit(path, owner), 404)
-	for _, req := range changes(owner) {
 		check(t, h, req, 401)
 	}
 	if list := storedTests(t, db); len(list) != 1 || list[0].Revision != 1 {

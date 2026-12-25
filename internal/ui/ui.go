@@ -39,9 +39,6 @@ var drop string
 //go:embed public.html
 var public string
 
-//go:embed password.html
-var password string
-
 //go:embed assign.html
 var move string
 
@@ -147,13 +144,6 @@ const (
 // Comparison is one report beside an independent test.
 type Comparison struct{ Path, Label, Text string }
 
-// Drop asks for the vehicle of an upload from the start page. Suffix is empty when the file names no vehicle.
-type Drop struct {
-	ID, Suffix string
-	Minutes    int
-	Count      int // native recordings, none for a CSV
-}
-
 // Code is a new one-time code. Login is empty on the page of its account.
 type Code struct{ Login, Text string }
 
@@ -185,8 +175,8 @@ type Choose struct {
 type Refused struct{ Name, Profile string }
 
 type View struct {
-	// Base starts the addresses of a vehicle of an account, whose Label and Name the page shows. All are empty in a
-	// vehicle session.
+	// Base starts the addresses of a vehicle of an account, whose Label and Name the page shows. All are empty for
+	// an entry without an account.
 	Base, Label, Name string
 	// Public marks a public report. Link is the secret part of its address if the reader came with it.
 	Public bool
@@ -199,7 +189,7 @@ type View struct {
 	Entry                  *store.Entry
 	History                []store.Entry
 	Suffix, Error, Binding string
-	Latest, Protected      bool
+	Latest                 bool
 	// Fixed marks a report whose profile this build cannot recalculate.
 	Fixed bool
 	// Vehicle describes the profile. Shown identifies the interval in the link to the other analysis. Notice says
@@ -209,7 +199,6 @@ type View struct {
 	Refused Refused
 	Next    Choice
 	Review  *Review
-	Drop    *Drop
 	Choose  *Choose
 	Trend   *TrendPage
 	// Waits marks an upload that still needs a decision.
@@ -222,9 +211,8 @@ type View struct {
 	// Vehicles are those of the signed-in account.
 	Vehicles []store.Vehicle
 	Listing  Listing
-	// User is empty without an account session. HasAccounts says that the server has accounts.
-	User        store.Account
-	HasAccounts bool
+	// User is empty without a session.
+	User store.Account
 	// Page names a page of an account. Saved says what the request before has changed.
 	Page, Saved string
 	// Accounts is for an admin. Managed is the one of the address, and Code was issued by this request.
@@ -276,7 +264,7 @@ func New() *template.Template {
 		"decimals": func() string { return battery.Decimals },
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
-	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch + password +
+	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch +
 		account + admin + listing + filed + move + removal + chooser + public))
 }
 

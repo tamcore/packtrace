@@ -24,9 +24,6 @@ type request = func(*testing.T, http.Handler, *store.Store) *http.Request
 
 const carName = "POST /vehicles/{vehicle}/name"
 
-// notForAccounts matches the cases that only a vehicle session has, or that show no vehicle of an account.
-var notForAccounts = regexp.MustCompile("^[A-Z]+ /(password|drop)|#gone$")
-
 func renameCar(name string) request {
 	return func(t *testing.T, h http.Handler, _ *store.Store) *http.Request {
 		c := login(t, h, testVIN)
@@ -35,16 +32,12 @@ func renameCar(name string) request {
 	}
 }
 
-// accountWrites has the requests of webWrites that an account can send, and those that only an account has.
+// accountWrites has the requests of webWrites and those with an address of a vehicle.
 func accountWrites() map[string]request {
 	out := maps.Clone(removalWrites)
 	out[carName] = renameCar(familyCar)
 	out["POST "+choosePath] = placed
-	for name, prepare := range webWrites {
-		if !notForAccounts.MatchString(name) {
-			out[name] = prepare
-		}
-	}
+	maps.Copy(out, webWrites)
 	return out
 }
 
@@ -56,22 +49,17 @@ func accountAnswers() map[string]vehicleAnswer {
 	}}, "GET /{$}#mine": {"Reports and battery tests", func(_ *testing.T, _ http.Handler, _ *store.Store, c *http.Cookie,
 		_, _ string) *http.Request {
 		return visit("/?page=1", c)
-	}}, "POST " + choosePath: {"Vehicle 1 · VIN ending 0001", func(t *testing.T, h http.Handler, _ *store.Store,
+	}}, "POST " + choosePath: {firstCar, func(t *testing.T, h http.Handler, _ *store.Store,
 		c *http.Cookie, _, _ string) *http.Request {
 		id, _ := unplaced(t, h, c, fixture(t, startFile))
 		return choose(c, id, "", "")
-	}}, "GET /import#vehicle": {"Vehicle 1 · VIN ending 0001", func(t *testing.T, h http.Handler, _ *store.Store,
+	}}, "GET /import#vehicle": {firstCar, func(t *testing.T, h http.Handler, _ *store.Store,
 		c *http.Cookie, _, _ string) *http.Request {
 		unplaced(t, h, c, fixture(t, startFile))
 		return visit(reviewPath, c)
 	}}}
 	maps.Copy(out, removalAnswers)
-	for name, a := range vehicleAnswers {
-		if !notForAccounts.MatchString(name) {
-			a.shows = strings.Replace(a.shows, "VIN ···· 0001", "Vehicle 1 · VIN ending 0001", 1)
-			out[name] = a
-		}
-	}
+	maps.Copy(out, vehicleAnswers)
 	return out
 }
 
@@ -83,14 +71,14 @@ func openApp(t *testing.T) (http.Handler, *store.Store, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return accountApp(db), db, dir
+	return newGarage(t, db), db, dir
 }
 
 // parkedCar returns a garage where another account has the same VIN, and a request that prepare made.
 func parkedCar(t *testing.T, prepare request) (*garage, string, *http.Request) {
 	t.Helper()
-	_, db, dir := openApp(t)
-	g := newGarage(t, db)
+	h, db, dir := openApp(t)
+	g, _ := h.(*garage)
 	b := newcomer(t, db, "neighbour")
 	g.cars[b.cookie.Value] = b.add(t, db, testVIN)
 	check(t, g, uploadNamed(t, b.cookie, neighbourName, fixture(t, startFile)), 303)
@@ -231,7 +219,7 @@ func TestIDsOfAnotherAccountAreUnknown(t *testing.T) {
 			continue
 		}
 		rest := path[strings.Index(path, "}")+1:]
-		for who, c := range map[string]*http.Cookie{"another account": b.cookie, "a vehicle session": visitor} {
+		for who, c := range map[string]*http.Cookie{"an account with the VIN": b.cookie, anotherAccount: visitor} {
 			var got [2]string
 			for i, start := range pair {
 				r := confirmForm(c, start+rest, revised(matchingForm(), "1"))
@@ -306,32 +294,13 @@ func TestLinksOfAnAccountWork(t *testing.T) {
 	seen := crawl(t, g.Handler, c, start, func(body string) {
 		lacks(t, body, `action="/tests"`, `action="/profile"`, `action="/reports"`, "Close vehicle", "Vehicle password",
 			neighbourName, "full VIN")
-		contains(t, body, "Vehicle 1 · VIN ending 0001")
+		contains(t, body, firstCar)
 	})
 	for _, want := range []string{trendPath, trendPath + "?axis=odometer", "/tests/new"} {
 		if !seen[start+want] {
 			t.Errorf("no link to %s in %v", want, seen)
 		}
 	}
-}
-
-// The password of the VIN and its history have no effect on an account, and the account has none on them.
-func TestHistoryOfTheVINStaysApart(t *testing.T) {
-	h, db, _ := openApp(t)
-	open := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	public := imported(t, h, open, fixture(t, startFile))
-	a := newcomer(t, db, loginA)
-	v := a.add(t, db, testVIN)
-	own := saveFor(t, h, a.cookie, v, canaryName)
-	contains(t, page(t, h, a.cookie, home(v)), canaryName, "Saved reports <em>1</em>")
-	body := page(t, h, open, "/")
-	contains(t, body, "Saved reports <em>1</em>", "Password protected")
-	lacks(t, body, canaryName)
-	check(t, h, visit(public, a.cookie), http.StatusNotFound)
-	check(t, h, visit(own, open), http.StatusNotFound)
-	check(t, h, visit(trendPath, a.cookie), http.StatusNotFound)
-	check(t, h, confirmForm(a.cookie, testsPath, minimal()), http.StatusNotFound)
-	check(t, h, prefer(a.cookie, "remember", defaultProfile), http.StatusNotFound)
 }
 
 func TestVehiclesOfOneAccountAreApart(t *testing.T) {
@@ -389,14 +358,4 @@ func TestLogOfAVehicleOfAnAccountNamesNoCar(t *testing.T) {
 		}
 		lacks(t, client.log.String(), familyCar, testVIN, "Vehicle 1")
 	}
-}
-
-func TestAccountRoutesNeedTheSwitch(t *testing.T) {
-	h, db := app(t)
-	a := newcomer(t, db, loginA)
-	v := a.add(t, db, testVIN)
-	for _, path := range []string{home(v), home(v) + trendPath} {
-		check(t, h, visit(path, a.cookie), http.StatusNotFound)
-	}
-	lacks(t, page(t, h, a.cookie, "/"), "Vehicle 1")
 }

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
-	"github.com/tamcore/packtrace/internal/store"
 	"github.com/tamcore/packtrace/internal/ui"
 )
 
@@ -47,7 +46,7 @@ func submitted(body string) url.Values {
 func TestUnchangedEditKeepsEveryValue(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	method, window := battery.OwnMethod()
 	for name, s := range map[string]struct{ method, window, methodAnswer, windowAnswer string }{
 		"not stated": {},
@@ -79,7 +78,7 @@ func TestNewTestFormExplainsItsFields(t *testing.T) {
 	body := page(t, h, login(t, h, testVIN), testsPath+"/new")
 	contains(t, body, "Only the test date and the provider are required", "Test date <em>required</em>",
 		"Provider <em>required</em>", "Not stated or unknown", "Same as Packtrace", "Text from the certificate",
-		"1 to 120 %", "0.1 to 1000 kWh", "Whole kilometers", `<a href="/">Cancel without saving</a>`)
+		"1 to 120 %", "0.1 to 1000 kWh", "Whole kilometers", `">Cancel without saving</a>`)
 	for _, wrong := range []string{" checked>", " checked ar", "aria-invalid", `role="alert"`, "datalist"} {
 		if strings.Contains(body, wrong) {
 			t.Errorf("a new form contains %q", wrong)
@@ -187,7 +186,7 @@ func TestDecimalLimitIsStatedAndEnforced(t *testing.T) {
 			continue
 		}
 		id := strings.TrimPrefix(entered(t, h, c, form), testsPath+"/")
-		v, _ := store.VehicleFor(testVIN)
+		v := ownedCar(t, db, testVIN)
 		if e, err := db.Test(t.Context(), v, id); err != nil || *e.Health != want || *e.Net.Current != want {
 			t.Error(value, err, e)
 		}
