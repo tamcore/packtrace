@@ -15,7 +15,7 @@ const (
 	waitingCount = 16
 	// waitingBytes keeps all pending uploads well inside the chart's memory limit.
 	waitingBytes = 2 * limit
-	// Uploads without an open vehicle use at most half of the places and bytes, so that visitors cannot block owners.
+	// Anonymous uploads use at most half of the places and bytes, so that visitors cannot block owners.
 	anonymousCount = waitingCount / 2
 	anonymousBytes = waitingBytes / 2
 )
@@ -31,7 +31,7 @@ type pending struct {
 	end               time.Time     // the first question sets it, and all further ones share it
 	taken             bool          // a request works on it
 	from              string        // the ID that it had while it waited for its vehicle
-	anonymous         bool          // waits for a vehicle, not for a profile
+	anonymous         bool          // nobody proved a right to the vehicle with a password or an account
 	owner             store.Vehicle // the vehicle that a recording names, before anybody opened it
 	nameless          bool          // a recording without a valid VIN
 	confirmed         bool          // the user named the vehicle of a nameless recording

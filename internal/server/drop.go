@@ -171,7 +171,6 @@ func (a appServer) admit(w http.ResponseWriter, r *http.Request, v store.Vehicle
 	if !a.startSession(w, r, token, vehicleLifetime) {
 		return
 	}
-	p.anonymous = false
 	a.finish(w, withSession(r, token), v, p)
 }
 

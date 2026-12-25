@@ -78,6 +78,14 @@ func (a appServer) pick(m battery.Match, want string) (battery.Profile, error) {
 // for the vehicle first.
 func (a appServer) hold(w http.ResponseWriter, r *http.Request, v store.Vehicle, p pending) {
 	p.from, p.id, p.vehicle = p.id, rand.Text(), v.Key
+	if p.anonymous = false; v.Owner == "" {
+		hash, err := a.db.Credential(r.Context(), v)
+		if err != nil {
+			fail(w, r, storeCredential, notSaved, err)
+			return
+		}
+		p.anonymous = hash == ""
+	}
 	for i := range p.parts {
 		p.parts[i].result = battery.Report{} // the limits do not count it, and the answer needs a new analysis
 	}
