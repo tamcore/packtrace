@@ -220,3 +220,24 @@ func TestAnswerForTheVehicleWaitsForASlot(t *testing.T) {
 	check(t, s.h, choose(person, id, addCar, testVIN), http.StatusSeeOther)
 	noUploads(t, s.a, "at the end")
 }
+
+func TestUploadOfAnAccountWaitsAgainAfterAFailure(t *testing.T) {
+	s := accountSite(t)
+	person := signIn(t, s.h, ownLogin)
+	id, _ := unplaced(t, s.h, person, fixture(t, startFile))
+	for _, table := range []string{"vehicles", "summaries"} { // the second save fails after the vehicle was added
+		hide(t, s.dir, table)
+		check(t, s.h, choose(person, id, addCar, testVIN), http.StatusInternalServerError)
+		reveal(t, s.dir, table)
+	}
+	check(t, s.h, choose(person, id, addCar, testVIN), http.StatusSeeOther)
+	contains(t, page(t, s.h, person, "/"), "Vehicle 1")
+	lacks(t, page(t, s.h, person, "/"), "Vehicle 2")
+	noUploads(t, s.a, "after the save")
+	id, _ = unplaced(t, s.h, person, fixture(t, startFile))
+	cancel := confirmForm(person, choosePath, url.Values{"id": {id}, fieldAction: {cancelAction}})
+	check(t, s.h, cancel, http.StatusSeeOther)
+	if n := len(s.a.waiting.items); n != 0 {
+		t.Error(n, "uploads wait after the cancellation")
+	}
+}

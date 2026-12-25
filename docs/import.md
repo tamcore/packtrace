@@ -53,6 +53,7 @@ You do not need to select the file again. The server holds the upload under thes
 - **One upload per session.** Another session cannot see it, not even a session for the same VIN or for a VIN with the same last four characters. A new upload that needs a decision replaces the old one.
 - **At most 16 uploads and 32 MiB in total** for the server. Uploads from the start page that wait for a [VIN or a password](brc.md#drop-a-recording) can use at most half of both. They belong to the browser through a separate cookie that opens no vehicle. A [ZIP archive](brc.md#drop-a-zip-archive) counts as one upload with its unpacked size. If this is full, the import stops with HTTP 503. Try again later, or select the profile in the upload form. The 16 MiB limit per request does not change.
 - **Removed** when you save, cancel, close the vehicle or open another one. A save needs a session that is still valid. A new, changed or removed password removes the uploads of all sessions of the vehicle.
+- **Kept after a failure of the server.** If the save fails, for example because the database is busy, the upload waits for the rest of its time. Repeat the step. If the vehicle is already open then, a parked upload needs no password.
 
 If the selected profile cannot analyze the files, the upload stays and you can select another one. In a ZIP archive, you can also confirm that the other recordings are imported without the unusable ones. `packtrace delete` cannot reach a held upload, because it works on the database. The logs contain neither the choice nor the reasons.
 
