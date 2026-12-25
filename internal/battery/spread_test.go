@@ -13,7 +13,7 @@ func gridOf(vs ...float64) Grid {
 	s, size := readings{values: map[Signal]float64{}}, len(vs)
 	for i, v := range vs {
 		if !math.IsNaN(v) {
-			s.values[CellVoltage+Signal(i+1)] = v
+			s.set(CellVoltage+Signal(i+1), v)
 		}
 	}
 	return s.grid(CellVoltage, &size)

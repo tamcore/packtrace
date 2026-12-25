@@ -56,6 +56,7 @@ type mark struct {
 type recorder struct {
 	cur, prev readings
 	stamps    map[Signal]float64
+	cells     ages
 	names     map[Signal]string
 	keyAt     [len(keySignals)]float64
 	origin    [len(keySignals)]float64
@@ -89,7 +90,7 @@ type recorder struct {
 
 func recording(src string, p *profile) (Report, error) {
 	rec, err := record(src, p)
-	incomplete := p.unknown && errors.Is(err, errEndpoints) && len(rec.cur.values) > 0
+	incomplete := p.unknown && errors.Is(err, errEndpoints) && !rec.cur.empty()
 	if err != nil && !incomplete {
 		return Report{}, err
 	}
@@ -207,7 +208,7 @@ func (r *recorder) store(key Signal, when, v float64) {
 	}
 	t, seen := r.stamps[key]
 	if seen && t == when {
-		if r.cur.values[key] != v {
+		if old, _ := r.cur.at(key); old != v {
 			r.flags |= flagConflict
 			r.broken = when
 		}
@@ -222,8 +223,7 @@ func (r *recorder) store(key Signal, when, v float64) {
 		}
 	}
 	r.observe(key, when, v)
-	r.stamps[key] = when
-	r.cur.values[key] = v
+	r.keep(key, when, v)
 	i := slices.Index(keySignals[:], key)
 	if i < 0 {
 		return
@@ -281,6 +281,7 @@ func (r *recorder) flush() error {
 	r.missed, r.pause, r.covered = 0, 0, 0
 	clear(r.prev.values)
 	maps.Copy(r.prev.values, r.cur.values)
+	r.prev.channels = r.cur.channels.share()
 	r.dropStale(&r.prev)
 	r.prev.bad, r.prev.stamp = r.cur.bad, r.cur.stamp
 	r.prev.lag = r.group - min(r.stamps[ChargedCharge], r.stamps[DischargedCharge])

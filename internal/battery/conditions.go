@@ -230,17 +230,18 @@ func (c Current) directed(opposed bool) string {
 
 // apart lists the cell limits of the vehicle with more than holdLimit to the latest sample of any cell group.
 func (r *recorder) apart() []Signal {
+	oldest, newest, ok := r.cells.ends()
+	if !ok {
+		return nil
+	}
 	var out []Signal
 	for _, limit := range []Signal{CellHigh, CellLow} {
 		at, ok := r.stamps[limit]
 		if !ok {
 			continue
 		}
-		for key, t := range r.stamps {
-			if key.kind() == CellVoltage && math.Abs(t-at) > holdLimit {
-				out = append(out, limit)
-				break
-			}
+		if max(math.Abs(r.stamps[oldest]-at), math.Abs(r.stamps[newest]-at)) > holdLimit {
+			out = append(out, limit)
 		}
 	}
 	return out

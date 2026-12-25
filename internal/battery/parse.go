@@ -18,11 +18,12 @@ var errNoReadings = errors.New("no supported battery readings found. Check the C
 // readings holds canonical values. A missing signal has no key.
 type readings struct {
 	*profile
-	values map[Signal]float64
-	excess map[Signal]bool // channels beyond the declared count, never part of values
-	stamp  time.Time
-	bad    bool
-	over   bool // a displayed charge was slightly above its maximum
+	values   map[Signal]float64 // without the numbered channels
+	channels channels
+	excess   map[Signal]bool // channels beyond the declared count, never part of values
+	stamp    time.Time
+	bad      bool
+	over     bool // a displayed charge was slightly above its maximum
 	// lag and energyLag are the seconds from the older Ah or kWh counter sample to the epoch of a recording.
 	lag, energyLag float64
 	apart          []Signal // cell limits of the vehicle that a recording sampled too long before or after the groups
@@ -44,9 +45,10 @@ func (s readings) exceeds(r rule, raw, unit string) bool {
 	return true
 }
 
-func (s readings) clone() readings {
-	s.values = maps.Clone(s.values)
-	return s
+func (s *readings) clone() readings {
+	c := *s
+	c.values, c.channels = maps.Clone(s.values), s.channels.share()
+	return c
 }
 
 func decimal(s string) (float64, bool) {
@@ -129,13 +131,13 @@ func snapshot(src string, p *profile) (readings, error) {
 			s.bad = true
 			continue
 		}
-		if _, exists := s.values[r.signal]; exists {
+		if _, exists := s.at(r.signal); exists {
 			return s, errors.New("duplicate sensor in snapshot")
 		}
-		s.values[r.signal] = v
+		s.set(r.signal, v)
 		s.over = s.over || r.lowers(parts[0], parts[1])
 	}
-	if len(s.values) == 0 {
+	if s.empty() {
 		return s, errNoReadings
 	}
 	return s, nil
