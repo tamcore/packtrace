@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"os"
 	"syscall"
 )
 
@@ -28,8 +29,8 @@ var FreeSpace = func(file string) (int64, error) {
 	return int64(st.Bavail * uint64(st.Bsize)), nil
 }
 
-// space is what an import can use: the free bytes of the file system, and of the pages that deletions left in the
-// database file.
+// space is what an import can use: the free bytes of the file system that no logged page needs, and the bytes of the
+// pages that deletions left in the database file.
 type space struct{ file, pages int64 }
 
 var unlimited = space{file: math.MaxInt64}
@@ -42,15 +43,29 @@ func (s space) holds(size int64) bool {
 }
 
 func (b sqliteBackend) space(ctx context.Context, tx *sql.Tx) (space, error) {
-	free, err := FreeSpace(b.file)
+	size, err := fileSize(b.file) // before the free space, so that a checkpoint in between makes the result smaller
+	free := int64(0)
+	if err == nil {
+		free, err = FreeSpace(b.file)
+	}
 	if err != nil {
 		b.unmeasured.Do(func() {
 			slog.WarnContext(ctx, "cannot read the free space, so imports have no limit", "error", err)
 		})
 		return unlimited, nil
 	}
-	s := space{file: free}
-	const query = "SELECT freelist_count*page_size FROM pragma_freelist_count,pragma_page_size"
-	err = tx.QueryRowContext(ctx, query).Scan(&s.pages)
-	return s, err
+	const query = "SELECT freelist_count*page_size,page_count*page_size " +
+		"FROM pragma_freelist_count,pragma_page_count,pragma_page_size"
+	var pages, full int64
+	err = tx.QueryRowContext(ctx, query).Scan(&pages, &full)
+	// A reader can keep the pages of many imports in the log. The database file grows by them at the next checkpoint.
+	return space{file: free - max(0, full-size), pages: pages}, err
+}
+
+func fileSize(name string) (int64, error) {
+	info, err := os.Stat(name)
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
 }

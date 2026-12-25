@@ -211,6 +211,58 @@ func TestLogOfAnImportIsNoUsedSpace(t *testing.T) {
 	}
 }
 
+// While a reader is active, imports stay in the log and need the same space again in the database file.
+func TestImportsLeaveSpaceForTheLogOfAReader(t *testing.T) {
+	sqliteOnly(t)
+	dir := t.TempDir()
+	db := openDB(t, dir)
+	a, _ := vehicles(t)
+	token := session(t, db, a)
+	free := volume(t, dir, 200*mib)
+	reader, _ := longReader(t, filepath.Join(dir, databaseFile+"-wal"))
+	save := func() ([]Saved, error) { return db.Import(t.Context(), token, a, time.Now(), inputs(t, 16*mib)) }
+	var last []Saved
+	n := 0
+	for ; ; n++ {
+		saved, err := save()
+		if errors.Is(err, ErrNoSpace) {
+			break
+		}
+		if err != nil || n > 20 {
+			t.Fatal(n, err)
+		}
+		last = saved
+	}
+	if n < 3 {
+		t.Fatal("refused with much space left, after", n)
+	}
+	if err := reader.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, databaseFile)
+	left := free()
+	before, err := fileSize(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.flush(t.Context(), db.db.pool, busyTimeout); err != nil {
+		t.Fatal(err)
+	}
+	after, err := fileSize(file)
+	if err != nil || after-before > left {
+		t.Fatalf("the checkpoint needed %d MiB of %d MiB: %v", (after-before)/mib, left/mib, err)
+	}
+	if left = free(); left < reserve {
+		t.Errorf("only %d MiB are left", left/mib)
+	}
+	if _, err = db.Remove(t.Context(), a, last[0].ID, ScopeReport, true); err != nil {
+		t.Error("deletion", err)
+	}
+	if _, err = save(); err != nil {
+		t.Error("import after the end of the reader", err)
+	}
+}
+
 func TestSpaceHoldsAnImport(t *testing.T) {
 	const largest = 34 * mib
 	for name, c := range map[string]struct {
