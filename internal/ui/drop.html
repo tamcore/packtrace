@@ -15,7 +15,7 @@
 {{define "owner"}}
 <section class="review">
 <h1>{{if .Drop.Suffix}}Enter the vehicle password{{else}}Which vehicle is this?{{end}}</h1>
-<p>Nothing is saved yet. The server keeps the upload in memory for at most {{.Drop.Minutes}} minutes and removes it when you cancel or open a vehicle.</p>
+<p>Nothing is saved yet. The server keeps the upload in memory for at most {{.Drop.Minutes}} minute{{if ne .Drop.Minutes 1}}s{{end}} and removes it when you cancel or open a vehicle.</p>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 <form class="card" action="/drop/open" method="post" data-once>
 <input type="hidden" name="id" value="{{.Drop.ID}}">

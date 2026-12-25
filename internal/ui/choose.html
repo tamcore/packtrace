@@ -1,0 +1,41 @@
+{{define "choose"}}
+<a href="/">← My reports</a>
+<section class="review">
+<h1>Which vehicle is this?</h1>
+<p>The file contains no valid VIN. Nothing is saved yet. The server keeps the upload in memory for at most {{.Choose.Minutes}} minute{{if ne .Choose.Minutes 1}}s{{end}} and removes it when you cancel or sign out.</p>
+{{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
+<form class="card" action="/import/vehicle" method="post" data-once>
+<input type="hidden" name="binding" value="{{.Binding}}">
+<input type="hidden" name="id" value="{{.Choose.ID}}">
+{{if .Vehicles}}<fieldset>
+<legend>Vehicle of this upload</legend>
+{{range .Vehicles}}<div class="option"><input type="radio" name="vehicle" id="car-{{.Number}}" value="{{.Key}}"{{if eq (len $.Vehicles) 1}} checked{{end}} required>
+<div><label for="car-{{.Number}}">{{.Label}}</label></div></div>
+{{end}}<div class="option"><input type="radio" name="vehicle" id="car-new" value="new" required>
+<div><label for="car-new">Add a vehicle</label></div></div>
+</fieldset>
+{{else}}<input type="hidden" name="vehicle" value="new">
+{{end}}{{template "vin" "vin"}}
+<input id="vin" name="vin"{{if not .Vehicles}} required{{end}} autocomplete="off" autocapitalize="characters" spellcheck="false"
+ maxlength="17" pattern="[A-HJ-NPR-Za-hj-npr-z0-9]{17}" placeholder="Enter 17 characters" aria-describedby="vin-use vin-paste">
+<p class="hint" id="vin-paste" role="status"></p>
+<p class="hint" id="vin-use">{{if .Vehicles}}Enter it only if you add a vehicle. {{end}}The server stores a digest of the VIN and its last four characters. If you have a vehicle with this VIN already, the report goes there.</p>
+<button name="action" value="save">Save and open report <span>→</span></button>
+<button class="secondary" name="action" value="cancel" formnovalidate>Cancel and remove upload</button>
+</form>
+</section>
+{{end}}
+{{define "deliver"}}
+<form class="card drop" id="drop" action="/drop" method="post" enctype="multipart/form-data" data-once data-limit="16777216">
+<h2>New report</h2>
+<input type="hidden" name="binding" value="{{.Binding}}">
+<p><span data-drop hidden><b>A file that you drop on this page uploads immediately.</b> Packtrace saves the report without another step, unless it needs the vehicle or a decision. </span>A file that you select waits for <b>Save and open report</b>.</p>
+<label for="recording">One recording (.brc or .csv), one snapshot (.txt), or one .zip with .brc recordings of one vehicle or with one CSV recording <em>up to 16 MiB</em></label>
+<input id="recording" type="file" name="start" accept=".brc,.csv,.txt,.zip,application/octet-stream,application/zip" required aria-describedby="drop-hint">
+<p class="hint" id="drop-hint">The VIN in a .brc file selects your vehicle, or adds it. For a file without a VIN, Packtrace asks for the vehicle. To compare two snapshots, open the vehicle and use <b>New report</b> there. Packtrace keeps the original file. A .brc file also contains the address of the adapter, fault codes and possibly the location. A CSV export contains less.</p>
+<button>Save and open report <span>→</span></button>
+<p class="hint" data-status role="status"></p>
+<progress aria-label="Upload" hidden></progress>
+<p class="release" hidden>Release the file to upload it now. Packtrace can save the report without another step.</p>
+</form>
+{{end}}

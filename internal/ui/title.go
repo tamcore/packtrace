@@ -31,12 +31,16 @@ var pageTitles = map[string]string{PageSignIn: "Sign in", PageAccount: "Account"
 	PageReports: "All reports", PageUnowned: "Reports without an account",
 	PageMove: "Assign entries", PageAssign: "Confirm the assignment", PageRemove: "Confirm the deletion"}
 
+const whichVehicle = "Which vehicle is this?"
+
 // state follows the order of the template.
 func (v View) state() string {
 	if title := pageTitles[v.Page]; title != "" {
 		return title
 	}
 	switch {
+	case v.Choose != nil:
+		return whichVehicle
 	case v.User.ID != "" && v.Suffix == "":
 		return "My reports"
 	}
@@ -48,7 +52,7 @@ func (v View) vehicleState() string {
 	case v.Drop != nil && v.Drop.Suffix != "":
 		return "Enter the vehicle password"
 	case v.Drop != nil:
-		return "Which vehicle is this?"
+		return whichVehicle
 	case v.Suffix == "":
 		return "Open a vehicle"
 	case v.Entry != nil && v.Latest:

@@ -22,6 +22,7 @@
 </nav></header>
 <main id="main" tabindex="-1">
 {{if .Page}}{{template "account-page" .}}
+{{else if .Choose}}{{template "choose" .}}
 {{else if and .User.ID (not .Suffix)}}{{template "mine" .}}
 {{else if .Drop}}{{template "owner" .}}
 {{else if not .Suffix}}
@@ -164,7 +165,7 @@
 {{end}}<h1>{{or .Label "Vehicle history"}}</h1>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 {{template "batch" .Batch}}
-{{template "waits" .}}
+{{if .Waits}}<aside><b>An upload waits for your decision</b><p>It is not saved yet. <a href="/import">Choose the vehicle profile</a></p></aside>{{end}}
 {{$filled := or .History .Tests}}
 <nav class="jump" aria-label="Shortcuts">
 {{if $filled}}{{if .History}}<a href="#saved">Saved reports</a> {{end}}<a href="{{.To "/trend"}}">Battery over time</a> <a href="#tests">Independent tests</a>{{end}}

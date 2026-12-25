@@ -94,10 +94,8 @@ func (a appServer) received(w http.ResponseWriter, r *http.Request, signedIn boo
 	if err != nil || len(files) != 1 {
 		return refuse("Select one recording or one ZIP archive.", http.StatusBadRequest)
 	}
-	if _, native, err := battery.EmbeddedVIN(files[0]); err == nil && !native && !battery.IsArchive(files[0]) {
-		if signedIn {
-			return refuse(noVIN, http.StatusUnprocessableEntity)
-		}
+	_, native, err := battery.EmbeddedVIN(files[0])
+	if err == nil && !native && !battery.IsArchive(files[0]) && !signedIn {
 		return refuse(noRecording, http.StatusUnprocessableEntity)
 	}
 	p, err := a.load(files)
@@ -255,7 +253,7 @@ func (a appServer) ask(w http.ResponseWriter, r *http.Request) {
 
 func (a appServer) askOwner(w http.ResponseWriter, r *http.Request, p pending, msg string, status int) {
 	a.render(w, r, ui.View{Error: msg,
-		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Count: p.natives(), Minutes: int(reviewTime.Minutes())}}, status)
+		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Count: p.natives(), Minutes: p.minutes()}}, status)
 }
 
 // reply answers the question of a parked upload and continues the import.
@@ -271,7 +269,7 @@ func (a appServer) reply(w http.ResponseWriter, r *http.Request) {
 		a.intro(w, r, nothingWaits, http.StatusGone)
 		return
 	}
-	if r.PostForm.Get("action") == "cancel" {
+	if r.PostForm.Get("action") == cancelAction {
 		a.unpark(w, r)
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return

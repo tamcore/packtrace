@@ -238,7 +238,7 @@ func (p pending) allowed(confirmed string) bool {
 
 // inquiry describes the open questions of an import. All recordings of a batch share one answer.
 func (a appServer) inquiry(p pending) (*ui.Review, error) {
-	q := &ui.Review{ID: p.id, Nameless: p.nameless, Export: p.natives() == 0, Minutes: int(reviewTime.Minutes()),
+	q := &ui.Review{ID: p.id, Nameless: p.nameless, Export: p.natives() == 0, Minutes: p.minutes(),
 		Chosen: p.chosen, Faults: p.faults(), Notes: p.extras.Notes()}
 	q.Usable = len(p.parts) - len(q.Faults)
 	left := make([]string, len(q.Faults))

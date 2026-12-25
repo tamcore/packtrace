@@ -19,7 +19,6 @@ const (
 	unknownMapping = "unknown:skoda-enyaq-en@3"
 	group108       = "\n[8C.BMS] HV Battery cell voltage #108: 3.70 V"
 	saveAction     = "save"
-	cancelAction   = "cancel"
 	assumedPack    = "77 kWh"
 	startFile      = "start.txt"
 	waitingNote    = "waits for your decision"

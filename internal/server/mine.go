@@ -36,7 +36,7 @@ func (a appServer) mine(w http.ResponseWriter, r *http.Request, who store.Accoun
 		return
 	}
 	_, waits := a.waiting.get(binding(r))
-	a.render(w, r, ui.View{Vehicles: cars, Listing: list, Waits: waits, Error: msg}, status)
+	a.render(w, r, ui.View{Binding: binding(r), Vehicles: cars, Listing: list, Waits: waits, Error: msg}, status)
 }
 
 // pageNumber returns the page in the query, or 1 without one.

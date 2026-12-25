@@ -69,6 +69,25 @@ func TestPendingUploadLifetime(t *testing.T) {
 	})
 }
 
+func TestExpiredUploadIsGoneBeforeItsCleanup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, end := newWaiting(), time.Now().Add(time.Hour)
+		w.hold("a", pending{id: "1"}, end)
+		w.items["a"].timer.Stop() // the cleanup is late
+		time.Sleep(reviewTime - time.Nanosecond)
+		if _, ok := w.get("a"); !ok {
+			t.Fatal("removed too early")
+		}
+		time.Sleep(time.Nanosecond)
+		if _, ok := w.get("a"); ok || w.take("a", "1") || len(w.items) != 1 {
+			t.Error("an expired upload was still available", ok, len(w.items))
+		}
+		if !w.hold("a", pending{id: "2"}, end) || !w.take("a", "2") {
+			t.Error("no new upload after an expired one")
+		}
+	})
+}
+
 func TestPendingUploadLimits(t *testing.T) {
 	w, end := newWaiting(), time.Now().Add(time.Hour)
 	big := pending{parts: []part{{files: []string{strings.Repeat("x", waitingBytes/2)}}}}

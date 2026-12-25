@@ -13,6 +13,7 @@ import (
 
 // vehicleRoutes are for an account session. Reports and tests keep their addresses, because subject finds the vehicle.
 func (a appServer) vehicleRoutes(m *http.ServeMux) {
+	m.HandleFunc("POST /import/vehicle", a.settle)
 	m.HandleFunc("GET /vehicles/{vehicle}", a.car)
 	m.HandleFunc("POST /vehicles/{vehicle}/reports", a.create)
 	m.HandleFunc("GET /vehicles/{vehicle}/trend", a.trend)
@@ -62,11 +63,18 @@ func (a appServer) addressed(r *http.Request, account string) (store.Vehicle, er
 
 // absent answers an account whose request names no vehicle.
 func (a appServer) absent(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == reviewPath {
-		a.intro(w, r, nothingWaits, http.StatusGone)
+	if r.URL.Path != reviewPath {
+		http.NotFound(w, r)
 		return
 	}
-	http.NotFound(w, r)
+	switch p, ok := a.waiting.get(binding(r)); {
+	case !ok || p.vehicle != "":
+		a.intro(w, r, nothingWaits, http.StatusGone)
+	case r.Method == http.MethodPost:
+		a.which(w, r, p, noChoice, http.StatusUnprocessableEntity)
+	default:
+		a.which(w, r, p, "", http.StatusOK)
+	}
 }
 
 // base starts the addresses of a vehicle of an account. It is empty for a vehicle session.
