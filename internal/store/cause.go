@@ -19,9 +19,17 @@ func (e serverError) Error() string { return e.text }
 
 // Primary result codes of SQLite.
 const (
-	sqliteBusy   = 5
-	sqliteLocked = 6
+	sqliteBusy    = 5
+	sqliteLocked  = 6
+	sqliteCorrupt = 11
+	sqliteNotADB  = 26
 )
+
+// cannotRead reports that this version cannot read a SQLite database at all.
+func cannotRead(err error) bool {
+	e, ok := errors.AsType[*sqlite.Error](err)
+	return errors.Is(err, errVersion) || ok && (e.Code()&0xff == sqliteCorrupt || e.Code()&0xff == sqliteNotADB)
+}
 
 // IsBusy reports that another write holds the lock or that no connection is free, so a new attempt can work.
 func IsBusy(err error) bool {

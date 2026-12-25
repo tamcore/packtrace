@@ -8,9 +8,11 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -38,14 +40,22 @@ func parse(name string, args []string, errw io.Writer, define func(*flag.FlagSet
 	return *dir, true
 }
 
+// untilStopped returns a context that ends at Ctrl-C or SIGTERM. The command then rolls back and removes its files.
+func untilStopped() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+}
+
+// withStore runs fn on an existing database.
 func withStore(dir string, errw io.Writer, fn func(context.Context, *store.Store) int) int {
-	db, err := openStore(dir)
+	db, err := openExisting(dir)
 	if err != nil {
 		_, _ = fmt.Fprintln(errw, err)
 		return 1
 	}
 	defer func() { _ = db.Close() }()
-	return fn(context.Background(), db)
+	ctx, stop := untilStopped()
+	defer stop()
+	return fn(ctx, db)
 }
 
 func fail(errw io.Writer, msg string, err error) int {
@@ -189,12 +199,14 @@ func restore(args []string, out, errw io.Writer) int {
 	if !onSQLite("restore", errw) {
 		return 1
 	}
+	ctx, stop := untilStopped()
+	defer stop()
 	if !yes {
 		// A verification on another machine has no data directory. Use the directory of the backup then.
 		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 			dir = filepath.Dir(file)
 		}
-		sum, err := store.Verify(context.Background(), file, dir)
+		sum, err := store.Verify(ctx, file, dir)
 		if err != nil {
 			return fail(errw, "backup verification failed", err)
 		}
@@ -202,12 +214,18 @@ func restore(args []string, out, errw io.Writer) int {
 			"to replace the database.\n", summary(sum))
 		return 0
 	}
-	return withStore(dir, errw, func(ctx context.Context, db *store.Store) int {
-		sum, err := db.Restore(ctx, file)
-		if err != nil {
-			return fail(errw, "restore failed", err)
-		}
-		_, _ = fmt.Fprintf(out, "Restored and verified: %s.\n", summary(sum))
-		return 0
-	})
+	return replace(ctx, dir, file, out, errw)
+}
+
+func replace(ctx context.Context, dir, file string, out, errw io.Writer) int {
+	sum, aside, err := store.RestoreInto(ctx, dir, file)
+	if aside != "" {
+		_, _ = fmt.Fprintf(out, "This version cannot read the former database. It is now %s. It contains private data. "+
+			"Delete it when you no longer need it.\n", aside)
+	}
+	if err != nil {
+		return fail(errw, "restore failed", err)
+	}
+	_, _ = fmt.Fprintf(out, "Restored and verified: %s.\n", summary(sum))
+	return 0
 }

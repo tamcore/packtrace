@@ -18,6 +18,15 @@ func TestSetupCode(t *testing.T) {
 	if got := setupCode([]string{dataFlag, dir, vinFlag, testVIN}, &out); got != 0 {
 		t.Fatal(got)
 	}
+	if !strings.Contains(out.String(), "a new database in "+dir) {
+		t.Error("no note about the new database", out.String())
+	}
+	var again bytes.Buffer
+	if setupCode([]string{dataFlag, dir, vinFlag, testVIN}, &again) != 0 ||
+		strings.Contains(again.String(), "new database") {
+		t.Error("a note about an existing database", again.String())
+	}
+	out = again
 	code := regexp.MustCompile(`[A-Z2-7]{4}(-[A-Z2-7]{4}){3}`).FindString(out.String())
 	if code == "" || strings.Contains(out.String(), testVIN) {
 		t.Fatal("unexpected output", out.String())

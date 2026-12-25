@@ -1,14 +1,10 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
-	"syscall"
 	"text/tabwriter"
 
 	"github.com/tamcore/packtrace/internal/store"
@@ -29,8 +25,7 @@ func copyToPostgres(args []string, out, errw io.Writer) int {
 	if !ok || url == "" {
 		return usageError(errw, "copy-to-postgres [--data DIR] [--yes], with the target in "+envURL+" or "+envFile)
 	}
-	// An interrupt rolls the target back and removes the temporary copy.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := untilStopped()
 	defer stop()
 	c, err := store.CopyToPostgres(ctx, dir, url, yes)
 	if errors.Is(err, store.ErrConflict) {

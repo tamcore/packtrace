@@ -245,7 +245,7 @@ kubectl -n packtrace exec -i packtrace-shell -- tar -C /data -xf - < packtrace-b
 
 **The release with schema 12 needs more time at its first start** if the database has many large reports, see [Upgrade to schema 12](../../docs/operations.md#upgrade-to-schema-12). The default `startupProbe` allows 60 seconds. Then Kubernetes stops the pod, and the upgrade starts again. For more than about 300 recordings with hundreds of intervals, set a higher `startupProbe.failureThreshold` for this upgrade.
 
-For a verified snapshot without downtime, run `packtrace backup` as described in [Operator data lifecycle](../../docs/operations.md). The archive contains original inputs, which can include coordinates, identifiers and timestamps. Encrypt it and restrict access. The app refuses a database from a newer schema version, so restore into the same or a newer release.
+For a verified snapshot without downtime, run `packtrace backup` as described in [Operator data lifecycle](../../docs/operations.md). In the pod, every command needs `--data /data/packtrace`, for example `kubectl exec deploy/packtrace -- packtrace backup --data /data/packtrace --out /data/backup.db`. The archive contains original inputs, which can include coordinates, identifiers and timestamps. Encrypt it and restrict access. The app refuses a database from a newer schema version, so restore into the same or a newer release.
 
 ## Tests
 

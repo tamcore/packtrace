@@ -12,7 +12,6 @@ import (
 	"slices"
 
 	"github.com/tamcore/packtrace/internal/battery"
-	"modernc.org/sqlite"
 )
 
 // Summary describes a verified database copy. Changed counts sampled reports that this build analyzes differently.
@@ -279,51 +278,4 @@ func reproduce(data, a, b, profile []byte) error {
 		return errors.New("recalculation changed the report kind")
 	}
 	return nil
-}
-
-type restorer interface {
-	NewRestore(string) (*sqlite.Backup, error)
-}
-
-// Restore replaces the live database with a copy of the backup that was verified and upgraded beforehand.
-func (s *Store) Restore(ctx context.Context, path string) (Summary, error) {
-	var live string
-	const file = "SELECT file FROM pragma_database_list WHERE name='main'"
-	if err := s.db.QueryRowContext(ctx, file).Scan(&live); err != nil {
-		return Summary{}, err
-	}
-	return rehearse(ctx, path, filepath.Dir(live), func(copied string) error {
-		if err := endAccountSessions(ctx, copied); err != nil {
-			return err
-		}
-		if err := s.replace(ctx, copied); err != nil {
-			return err
-		}
-		_, err := inspect(ctx, s.db.pool)
-		return err
-	})
-}
-
-func (s *Store) replace(ctx context.Context, path string) error {
-	dsn, err := fileDSN(path, "mode=ro")
-	if err != nil {
-		return err
-	}
-	conn, err := s.db.pool.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	err = conn.Raw(func(dc any) error {
-		r, ok := dc.(restorer)
-		if !ok {
-			return errors.New("driver cannot restore")
-		}
-		b, err := r.NewRestore(dsn)
-		if err != nil {
-			return err
-		}
-		_, err = b.Step(-1)
-		return errors.Join(err, b.Finish())
-	})
-	return errors.Join(err, conn.Close())
 }
