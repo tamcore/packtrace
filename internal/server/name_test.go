@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"uuid"
-
-	"github.com/tamcore/packtrace/internal/store"
 )
 
 const (
@@ -65,7 +63,7 @@ func TestRenameReport(t *testing.T) {
 	check(t, h, rename(other, path, "Stolen"), 404)
 	stale := rename(c, path, "Stolen")
 	stale.Header.Del("Cookie")
-	stale.AddCookie(other)
+	stale.AddCookie(login(t, h, testVIN))
 	check(t, h, stale, 409)
 	check(t, h, httptest.NewRequest("POST", path+"/name", nil), 401)
 	check(t, h, rename(c, path, strings.Repeat("x", 81)), 422)
@@ -79,7 +77,7 @@ func TestRenameReport(t *testing.T) {
 	if b := check(t, h, visit(path, c), 200).Body.String(); !strings.Contains(b, "<h1>Snapshot</h1>") {
 		t.Fatal("cleared name did not fall back", b)
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	if _, files, err := db.Get(t.Context(), v, strings.TrimPrefix(path, "/reports/"), true); err != nil ||
 		files[0] != input {
 		t.Fatal("rename changed the archived input", err)

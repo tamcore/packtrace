@@ -26,18 +26,6 @@ const (
 		"again in a moment."
 )
 
-// party tells if the request has a session of a vehicle or an account. It leaves no trace in the log or at the answer.
-func (a appServer) party(r *http.Request) party {
-	c, err := r.Cookie(cookieName)
-	if err != nil {
-		return visitor
-	}
-	if _, err = a.db.Lookup(r.Context(), c.Value, time.Now()); err != nil && a.accounts {
-		_, err = a.db.SignedIn(r.Context(), c.Value, time.Now())
-	}
-	return err == nil
-}
-
 // enter takes a slot for the work on one upload. The caller gives it back with a.uploads.leave. Without a free slot, it
 // reads the body and keeps nothing of it, because a browser shows the answer only after it sent the file. Then it calls
 // refuse, which must answer with 503.

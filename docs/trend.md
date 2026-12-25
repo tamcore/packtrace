@@ -2,7 +2,7 @@
 
 **Battery over time** on the history page compares the saved reports of one vehicle. It shows points, never a trend line, a percentage, a state of health or a verdict. Each series says how many reports it has. A few reports under different conditions do not show how a battery ages.
 
-The page uses only the reports of the VIN that is open. It works without JavaScript, and the charts are part of the page. No data goes to another service.
+The page uses only the reports of one vehicle of your account. It works without JavaScript, and the charts are part of the page. No data goes to another service.
 
 ## Series
 

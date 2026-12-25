@@ -8,16 +8,15 @@ import (
 	"time"
 
 	"github.com/tamcore/packtrace/internal/brctest"
-	"github.com/tamcore/packtrace/internal/store"
 )
 
-// neverSaved sends files to a new browser and to an open vehicle. Another vehicle with the same last characters
+// neverSaved sends files of an account and of a visitor. Another vehicle with the same last characters
 // keeps its only report.
 func neverSaved(t *testing.T, want string, files map[string]string) {
 	t.Helper()
 	h, db := app(t)
 	old := imported(t, h, login(t, h, siblingVIN), nativeFor(t, siblingVIN).BRC())
-	sibling, _ := store.VehicleFor(siblingVIN)
+	sibling := ownedCar(t, db, siblingVIN)
 	id := strings.TrimPrefix(old, "/reports/")
 	before, raw, err := db.Get(t.Context(), sibling, id, true)
 	if err != nil {
@@ -25,9 +24,11 @@ func neverSaved(t *testing.T, want string, files map[string]string) {
 	}
 	c := login(t, h, testVIN)
 	for name, src := range files {
-		for i, req := range append(everyUpload(t, c, src), dropped(t, src)) {
+		for i, req := range append(everyUpload(t, c, src), public(t, src)) {
 			w := check(t, h, req, http.StatusUnprocessableEntity)
-			contains(t, w.Body.String(), want, "Nothing was saved")
+			if req.URL.Path != publicPath { // a public report has only one recording
+				contains(t, w.Body.String(), want, "Nothing was saved")
+			}
 			noCanary(t, name, w.Body.String())
 			if len(given(w)) != 0 {
 				t.Errorf("%s, request %d changed the session", name, i)
@@ -108,6 +109,6 @@ func TestStreamedArchiveOpensHistory(t *testing.T) {
 		entries = append(entries, brctest.Entry{Name: strings.Repeat("a", i+1), Method: zip.Deflate, Streamed: true,
 			Data: tripAt(t, testVIN, i).BRC(), Tail: brctest.Tail(form[0], form[1])})
 	}
-	w := check(t, h, dropped(t, brctest.Entries(entries...)), http.StatusSeeOther)
-	tags(t, page(t, h, cookieOf(t, w, cookieName), w.Header().Get("Location")), 4, 0)
+	c := login(t, h, testVIN)
+	tags(t, page(t, h, c, listed(t, h, dropped(t, brctest.Entries(entries...), c))), 4, 0)
 }

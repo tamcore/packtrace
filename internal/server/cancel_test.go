@@ -12,16 +12,12 @@ import (
 	"slices"
 	"testing"
 	"time"
-
-	"github.com/tamcore/packtrace/internal/battery"
-	"github.com/tamcore/packtrace/internal/store"
 )
 
 func TestCancelledRequestIsNoServerError(t *testing.T) {
-	h, db := app(t)
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	session := login(t, h, siblingVIN)
-	for name, req := range map[string]*http.Request{"page": visit("/", session), "form": openReq(testVIN, password)} {
+	s := accountSite(t)
+	h, session := s.h, signIn(t, s.h, ownLogin)
+	for name, req := range map[string]*http.Request{"page": visit("/", session), "form": signInReq(ownLogin, password)} {
 		c := newClient(t, h)
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
@@ -57,17 +53,16 @@ func TestEndOfTheWaitForAPasswordCheck(t *testing.T) {
 		context.Canceled:         {"499 request"},
 		context.DeadlineExceeded: {"503 " + serverError, "503 " + requestLine},
 	} {
-		_, db := app(t)
-		a := newApp(db, false, battery.Shipped)
+		s := accountSite(t)
+		a, code := s.a, s.code(t, idA)
 		for range argonSlots {
 			a.argon <- struct{}{}
 		}
-		code := setupCode(t, db, testVIN)
 		ctx := &ending{t.Context(), make(chan struct{}), reason}
 		argonQueued = func() { close(ctx.done) }
 		var buf bytes.Buffer
 		h, w := AccessLog(slog.New(slog.NewJSONHandler(&buf, nil)), a.routes()), httptest.NewRecorder()
-		h.ServeHTTP(w, enrollReq(testVIN, code, password).WithContext(ctx))
+		h.ServeHTTP(w, codeReq(ownLogin, code, nextPassword).WithContext(ctx))
 		lines := logged(t, &buf)
 		got := make([]string, 0, len(lines))
 		for _, m := range lines {
@@ -79,8 +74,7 @@ func TestEndOfTheWaitForAPasswordCheck(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%v: %q, want %q", reason, got, want)
 		}
-		v, _ := store.VehicleFor(testVIN)
-		if valid, err := db.SetupCodeValid(t.Context(), v, code, time.Now()); err != nil || !valid {
+		if _, err := s.db.AccountForCode(t.Context(), ownLogin, code, time.Now()); err != nil {
 			t.Errorf("%v: the code is used: %v", reason, err)
 		}
 		if len(given(w)) != 0 {

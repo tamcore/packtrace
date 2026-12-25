@@ -108,7 +108,6 @@
         "key": { "type": "string", "maxLength": 253, "pattern": "^[-._a-zA-Z0-9]+$" }
       }
     },
-    "access": { "enum": ["vin", "both", "accounts"] },
     "admin": {
       "type": "object",
       "additionalProperties": false,

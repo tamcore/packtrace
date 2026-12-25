@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"log/slog"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -33,7 +32,7 @@ func hide(t *testing.T, dir, table string) {
 	_ = db.Close()
 }
 
-// later runs f when a request logs its VIN, which is right after the session lookup.
+// later runs f when a request logs its account, which is right after the session lookup.
 func later(h http.Handler, f func()) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r.WithContext(&afterCheck{r.Context(), f}))
@@ -49,17 +48,17 @@ func single(t *testing.T, h http.Handler, req *http.Request, status int) (string
 	return failed(t, c, w, lines, levelError), w
 }
 
-func TestFailedSessionLookupIsNoClosedVehicle(t *testing.T) {
+func TestFailedSessionLookupIsNoSignOut(t *testing.T) {
 	t.Parallel()
-	requests := maps.Clone(webWrites)
-	for name, a := range vehicleAnswers {
+	requests := accountWrites()
+	for name, a := range accountAnswers() {
 		requests["answer "+name] = a.prepare
 	}
 	for name, prepare := range requests {
 		t.Run(name, func(t *testing.T) {
-			h, db, dir, req := ready(t, prepare)
+			h, dir, req := parkedCar(t, prepare)
 			before := contents(t, dir)
-			hide(t, dir, "sessions")
+			hide(t, dir, "account_sessions")
 			cause, w := single(t, h, req, 500)
 			if !strings.Contains(cause, string(storeSession)+" (") || !strings.HasPrefix(w.Body.String(), lostSession) &&
 				!strings.HasPrefix(cause, string(storeEndSession)) {
@@ -70,17 +69,16 @@ func TestFailedSessionLookupIsNoClosedVehicle(t *testing.T) {
 				t.Error("leads to another page")
 			}
 			after := contents(t, dir)
-			after["sessions"] = after["hidden"]
+			after["account_sessions"] = after["hidden"]
 			delete(after, "hidden")
 			if !reflect.DeepEqual(after, before) {
 				t.Error("a request with an unknown session changed data")
 			}
-			_ = db.Close()
 		})
 	}
 }
 
-func TestClosedDatabaseIsNoClosedVehicle(t *testing.T) {
+func TestClosedDatabaseIsNoSignOut(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	_ = db.Close()
@@ -92,29 +90,6 @@ func TestClosedDatabaseIsNoClosedVehicle(t *testing.T) {
 	}
 	check(t, h, fetch("/"), 200)
 	check(t, h, fetch("/reports/unknown"), 404)
-}
-
-func TestParkedUploadSurvivesAFailedLookup(t *testing.T) {
-	dir := t.TempDir()
-	db, err := openStore(t, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	a := newApp(db, false, battery.Shipped)
-	h := a.routes()
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	other := login(t, h, siblingVIN)
-	c, id := parked(t, h, native(t).BRC())
-	hide(t, dir, "sessions")
-	req := claim(c, id, secret(password))
-	req.AddCookie(other)
-	if cause, _ := single(t, h, req, 500); !strings.HasPrefix(cause, string(storeSession)) {
-		t.Error(cause)
-	}
-	if len(a.waiting.items) != 1 {
-		t.Error("the upload is gone, so the user cannot repeat the step")
-	}
 }
 
 // Each case reads one table after the session lookup.
@@ -151,7 +126,7 @@ func TestFailedReadIsNoMistakeOfTheUser(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { _ = db.Close() })
-				h := New(db, false)
+				var h http.Handler = newGarage(t, db)
 				req := c.req(t, h, login(t, h, testVIN))
 				if hides {
 					hide(t, dir, c.table)
@@ -168,32 +143,30 @@ func TestFailedReadIsNoMistakeOfTheUser(t *testing.T) {
 	}
 }
 
-func TestDropWithoutThePreferenceSavesNothing(t *testing.T) {
-	dir := t.TempDir()
-	db, err := openStore(t, dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+func TestUploadWithoutThePreferenceSavesNothing(t *testing.T) {
+	h, db, dir := openApp(t)
+	p := newcomer(t, db, loginA)
 	hide(t, dir, "profile_preferences")
-	if cause, _ := single(t, New(db, false), dropped(t, native(t).BRC()), 500); !strings.HasPrefix(cause,
-		string(storePreference)) {
-		t.Error(cause)
+	for _, r := range []*http.Request{dropped(t, native(t).BRC(), p.cookie), public(t, native(t).BRC())} {
+		if cause, _ := single(t, h, r, 500); !strings.HasPrefix(cause, string(storePreference)) {
+			t.Error(cause)
+		}
 	}
-	if n := len(contents(t, dir)["sessions"]) + len(contents(t, dir)["reports"]); n != 0 {
-		t.Error("opened a vehicle or saved a report")
+	after := contents(t, dir)
+	if len(after["vehicles"])+len(after["reports"]) != 0 {
+		t.Error("added a vehicle or saved a report")
 	}
 }
 
-func TestUnknownSessionStaysAClosedVehicle(t *testing.T) {
+func TestUnknownSessionStaysSignedOut(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
-	if err := db.Lock(t.Context(), c.Value); err != nil {
+	if err := db.SignOut(t.Context(), c.Value); err != nil {
 		t.Fatal(err)
 	}
 	for _, k := range []*http.Cookie{c, {Name: cookieName, Value: "x"}} {
-		for path, status := range map[string]int{"/": 200, "/reports/x": 404, reviewPath: 401, trendPath: 303} {
-			if _, lines := newClient(t, h).send(visit(path, k), status); len(lines) != 1 {
+		for path, status := range map[string]int{"/": 200, "/reports/x": 404, reviewPath: 401, accountPath: 303} {
+			if _, lines := newClient(t, New(db, false)).send(visit(path, k), status); len(lines) != 1 {
 				t.Error(path, lines)
 			}
 		}

@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tamcore/packtrace/internal/server"
 	"github.com/tamcore/packtrace/internal/store"
@@ -47,6 +48,24 @@ func form(t *testing.T, path, binding, name, file string, session *http.Cookie) 
 	return r
 }
 
+// signedIn returns the ID of the first admin and the token of its session.
+func signedIn(t *testing.T, db *store.Store) (string, string) {
+	t.Helper()
+	const login = "chief"
+	if err := db.CreateFirstAdmin(t.Context(), login, "synthetic passphrase", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	who, hash, err := db.AccountCredential(t.Context(), login)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := db.SignIn(t.Context(), who, hash, false, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return who.ID, token
+}
+
 // The client leaves after the last statement of a write, so database/sql rolls the transaction back.
 func TestClientThatLeavesBeforeTheCommitIsNoServerError(t *testing.T) {
 	db, err := store.OpenBackend(t, t.TempDir())
@@ -65,22 +84,22 @@ func TestClientThatLeavesBeforeTheCommitIsNoServerError(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w
 	}
-	open := httptest.NewRequest("POST", "/open", strings.NewReader("vin="+testVIN))
-	open.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	var session *http.Cookie
-	for _, c := range send(open).Result().Cookies() {
-		if c.Name == "packtrace_vehicle" {
-			session = c
-		}
+	who, token := signedIn(t, db)
+	session := &http.Cookie{Name: "packtrace_vehicle", Value: token}
+	car, _ := store.VehicleFor(testVIN)
+	v, err := db.AddVehicle(t.Context(), token, who, car, time.Now())
+	if err != nil {
+		t.Fatal(err)
 	}
+	upload := "/vehicles/" + v.Key + "/reports"
 	home := httptest.NewRequest("GET", "/", nil)
 	home.AddCookie(session)
 	binding := bindingField.FindStringSubmatch(send(home).Body.String())[1]
-	report := send(form(t, "/reports", binding, "Before", string(scan), session)).Header().Get("Location")
+	report := send(form(t, upload, binding, "Before", string(scan), session)).Header().Get("Location")
 
 	for name, r := range map[string]*http.Request{
 		"rename": form(t, report+"/name", binding, "After", "", session),
-		"import": form(t, "/reports", binding, "After", string(scan), session),
+		"import": form(t, upload, binding, "After", string(scan), session),
 	} {
 		ctx, cancel := context.WithCancel(t.Context())
 		store.EndBeforeCommit(t, cancel)
@@ -94,7 +113,6 @@ func TestClientThatLeavesBeforeTheCommitIsNoServerError(t *testing.T) {
 			t.Errorf("%s: %s", name, lines)
 		}
 	}
-	v, _ := store.VehicleFor(testVIN)
 	if list, err := db.List(t.Context(), v); err != nil || len(list) != 1 || list[0].Name != "Before" {
 		t.Error("a request of a client that left changed data", list, err)
 	}

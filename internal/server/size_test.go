@@ -36,9 +36,10 @@ func TestRecordingWithTooManyIntervalsSavesNothing(t *testing.T) {
 	long := zigzag(0, 512)
 	everyChannel := brctest.Zigzag(recorded, testVIN, 999, 999, 512).BRC()
 	for name, req := range map[string]*http.Request{
-		"start page":                       dropped(t, long),
-		"open vehicle":                     upload(t, c, long),
-		"archive":                          dropped(t, zipped(long, zigzag(1, 512))),
+		publicUpload:                       public(t, long),
+		"start page":                       dropped(t, long, c),
+		"form of a vehicle":                upload(t, c, long),
+		"zipped":                           dropped(t, zipped(long, zigzag(1, 512)), c),
 		"unknown vehicle with all signals": uploadAs(t, c, unknown, everyChannel),
 	} {
 		body := check(t, h, req, http.StatusUnprocessableEntity).Body.String()
@@ -66,7 +67,7 @@ func TestArchiveWithTooLargeResultsSavesNothing(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	src := zigzags(17, 218)
-	contains(t, check(t, h, dropped(t, src), http.StatusUnprocessableEntity).Body.String(), archiveLimit,
+	contains(t, check(t, h, dropped(t, src, c), http.StatusUnprocessableEntity).Body.String(), archiveLimit,
 		"Nothing was saved")
 	nothingKept(t, h, db, c)
 	check(t, h, uploadAs(t, c, askFirst, src), http.StatusSeeOther)
@@ -105,7 +106,7 @@ func TestLargerSavedReportStaysUsable(t *testing.T) {
 	for _, to := range []string{path, path + "/latest"} {
 		contains(t, page(t, h, c, to+last), want...)
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	if _, err := db.Remove(t.Context(), v, strings.TrimPrefix(path, "/reports/"), store.ScopeSources, true); err != nil {
 		t.Fatal(err)
 	}

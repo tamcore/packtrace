@@ -1,6 +1,6 @@
 # Accounts and report ownership
 
-**Status: approved design for [#98](https://github.com/tamcore/packtrace/issues/98), decided by the maintainer on 2026-12-24. It is implemented, except number 20 of the [implementation issues](accounts-plan.md#implementation-issues), the removal of the vehicle passwords. It waits for at least one release with accounts (D8).** Accounts are not the default: the operator turns them on with the [access setting](accounts.md#access-setting). Without it, only the rules in [Vehicle passwords](passwords.md) apply. The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
+**Status: implemented. On 2026-12-25, the maintainer replaced D8: the access by VIN and the vehicle passwords are removed without a release before, and accounts are the only access to a history. A visitor can upload a file and gets a link to a [public report](public-reports.md).** Text about the access by VIN, vehicle passwords and `--access` describes the earlier state or the change, and is kept as a record of the decisions. The [decisions](#decisions) are at the end, and the text refers to them, for example (D3). Two more pages belong to it: [rollout and operation](accounts-rollout.md), and the [test plan and implementation issues](accounts-plan.md).
 
 **The case to solve.** A uploads a report and sells the car. B later uploads a report for the same VIN. Each sees only their own report. The VIN describes the car and gives no access.
 
@@ -9,7 +9,7 @@
 - Every report has an owner, the ID of an account. The owner is also on every table that belongs to a report or a vehicle, and every statement on these tables checks it.
 - An account has its own vehicles. Each one has a random ID, and `reports.vehicle` holds this ID instead of the digest of the VIN. So a statement needs the correct owner and the correct vehicle.
 - A VIN or a vehicle password finds only the digest of the VIN. It can never find a report of an account, in any mode.
-- One server setting, `--access`, selects the VIN access, both, or accounts only. Its default is the behavior of today.
+- Accounts are the only access. An earlier version selected it with `--access`.
 - No new dependency. Passwords, codes, limits and sessions use the mechanisms that vehicles already have. The IDs come from the package `uuid` of the Go standard library.
 
 **Not included:** public signup, e-mail, sharing between accounts, more than two roles, a lock for an account without its deletion, identity from a proxy header.
@@ -298,7 +298,7 @@ The owner and the vehicle ID both give the separation. This is the result for A 
 
 **What stays shared.** The limits for held uploads and for Argon2id are for the whole server. A 503 shows that the server is busy, and nothing about whose upload it is.
 
-**New access.** An admin sees all reports in the browser, also those of VIN histories with a vehicle password. Today only a person with access to the host can do that. [Vehicle passwords](passwords.md) must say this in its threat model when accounts are active.
+**New access.** An admin sees all reports in the browser, also those of VIN histories with a vehicle password. Today only a person with access to the host can do that. The page about vehicle passwords must say this in its threat model when accounts are active.
 
 ### My reports
 
@@ -354,7 +354,7 @@ The maintainer decided these points on 2026-12-24.
 | D5 | A new user sets the first password with a one-time code | The admin never knows the password |
 | D6 | A session lasts 12 hours. With **Remember me** it lasts 30 days for now. Use extends neither | Each session ends at the time that the sign-in stored. `RememberTTL` is the one place in the code to change the 30 days |
 | D7 | An admin reads all reports and can assign each one to another account, but not edit or delete it | An assignment corrects a mistake. The present owner is not asked |
-| D8 | Vehicle passwords end with a later schema version, after at least one release in which the maintainer runs `accounts` and `stats` shows no VIN history | `accounts` is then the only mode |
+| D8 | Replaced on 2026-12-25: vehicle passwords and the access by VIN end now, without a release before. Earlier decision: after at least one release in which the maintainer runs `accounts` and `stats` shows no VIN history | `accounts` is the only mode. VIN histories that exist stay, only for admins |
 | D9 | Schema 11 starts with a new database. No conversion and no downgrade | Existing data may be lost at this stage. The operator does the reset, never the app |
 | D10 | An account session logs account ID, username and client address, no VIN | This differs from VIN sessions, which log the VIN |
 | D11 | A sign-in with the default password has no limits. To change it is the responsibility of the user | See the [risk](#first-admin). The default `admin:admin` stays, and the chart can generate a password |

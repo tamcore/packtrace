@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -41,7 +40,7 @@ func roomy(t *testing.T) (http.Handler, *store.Store) {
 	_, db := app(t)
 	a := newApp(db, false, battery.Shipped)
 	a.uploads = &line{most: maxWaiting, mostVisitors: maxWaiting}
-	return a.routes(), db
+	return garageOf(t, db, a.routes()), db
 }
 
 func noUploads(t *testing.T, a appServer, when string) {
@@ -68,7 +67,7 @@ func refusedUpload(t *testing.T, h http.Handler, r *http.Request, want ...string
 func TestUploadsUseBoundedSlots(t *testing.T) {
 	_, db := app(t)
 	a := newApp(db, false, battery.Shipped)
-	h, src := a.routes(), native(t).BRC()
+	h, src := garageOf(t, db, a.routes()), native(t).BRC()
 	c := login(t, h, testVIN)
 	entered, open, done := make(chan struct{}, 8), make(chan struct{}), make(chan int, 8)
 	begin := func(r *http.Request) {
@@ -77,19 +76,19 @@ func TestUploadsUseBoundedSlots(t *testing.T) {
 		go func() { done <- serve(h, r) }()
 		receive(t, entered, 1, "uploads that the server reads")
 	}
-	const start, history, unsaved = `action="/drop"`, `action="/reports"`, "Nothing was saved"
+	const start, mine, history = `action="/upload"`, `action="/drop"`, `/reports" method="post"`
+	const unsaved = "Nothing was saved"
 	for range visitorUploads {
-		begin(dropped(t, src))
+		begin(public(t, src))
 	}
-	refusedUpload(t, h, dropped(t, src), start, unsaved)
-	refusedUpload(t, h, dropped(t, src, &http.Cookie{Name: cookieName, Value: "x"}), start, unsaved)
+	refusedUpload(t, h, public(t, src), start, unsaved)
 	for range uploadSlots - visitorUploads {
 		begin(upload(t, c, src))
 	}
 	refusedUpload(t, h, upload(t, c, src), history, unsaved)
-	refusedUpload(t, h, dropped(t, src, c), start, unsaved)
+	refusedUpload(t, h, dropped(t, src, c), mine, unsaved)
 	check(t, h, visit("/", c), http.StatusOK)
-	check(t, h, httptest.NewRequest("POST", "/reports", nil), http.StatusUnauthorized)
+	check(t, h, dropped(t, src), http.StatusUnauthorized)
 	close(open)
 	for _, status := range receive(t, done, uploadSlots, "uploads with a slot") {
 		if status != http.StatusSeeOther {
@@ -97,58 +96,63 @@ func TestUploadsUseBoundedSlots(t *testing.T) {
 		}
 	}
 	noUploads(t, a, "at the end")
-	if len(reports(t, db, testVIN)) != 1 {
+	if len(reports(t, db, testVIN)) != 1 || filed(t, db) != visitorUploads {
 		t.Error("the uploads with a slot are not saved once")
 	}
-	check(t, h, dropped(t, src), http.StatusSeeOther)
+	check(t, h, dropped(t, src, c), http.StatusSeeOther)
 }
 
 func TestUploadSlotIsFreeAfterEveryEnd(t *testing.T) {
 	_, db := app(t)
 	a := newApp(db, false, battery.Shipped)
-	h := AccessLog(slog.New(slog.DiscardHandler), a.routes())
+	h := AccessLog(slog.New(slog.DiscardHandler), garageOf(t, db, a.routes()))
 	c := login(t, h, testVIN)
-	broken := func(read readerFunc) *http.Request {
-		r := dropped(t, "x")
-		r.Body = io.NopCloser(io.MultiReader(io.LimitReader(r.Body, 50), read))
-		return r
-	}
-	for name, s := range map[string]struct {
-		req    *http.Request
-		status int
-	}{
-		"saved":        {upload(t, c, native(t).BRC()), 303},
-		"waits":        {dropped(t, nativeFor(t, "").BRC()), 303},
-		"no form":      {httptest.NewRequest("POST", dropPath, nil), 400},
-		"unknown file": {upload(t, c, "x"), 422},
-		"too large":    {dropped(t, strings.Repeat("x", limit)), 413},
-		"disconnect":   {broken(func() (int, error) { return 0, io.ErrUnexpectedEOF }), 400},
-		"panic":        {broken(func() (int, error) { panic("synthetic") }), 500},
-	} {
-		check(t, h, s.req, s.status)
-		noUploads(t, a, name)
+	visitors := func(src string) *http.Request { return public(t, src) }
+	for who, send := range map[string]func(string) *http.Request{"visitor": visitors,
+		"account": func(src string) *http.Request { return dropped(t, src, c) }} {
+		broken := func(read readerFunc) *http.Request {
+			r := send("x")
+			r.Body = io.NopCloser(io.MultiReader(io.LimitReader(r.Body, 50), read))
+			return r
+		}
+		incomplete := send("x")
+		incomplete.Header.Del("Content-Type")
+		for name, s := range map[string]struct {
+			req    *http.Request
+			status int
+		}{
+			"saved":        {send(native(t).BRC()), 303},
+			"waits":        {send(otherModel(t)), 303},
+			"no form":      {incomplete, 400},
+			"unknown file": {send("x"), 422},
+			"too large":    {send(strings.Repeat("x", limit)), 413},
+			"disconnect":   {broken(func() (int, error) { return 0, io.ErrUnexpectedEOF }), 400},
+			"panic":        {broken(func() (int, error) { panic("synthetic") }), 500},
+		} {
+			check(t, h, s.req, s.status)
+			noUploads(t, a, who+" "+name)
+		}
 	}
 }
 
 // The analysis of an upload that waited needs a slot too. Without one, the upload must keep waiting.
 func TestHeldUploadWaitsForASlot(t *testing.T) {
 	_, db := app(t)
-	a := newApp(db, false, twoPacks())
-	h := a.routes()
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	visitor, parkedID := parked(t, h, native(t).BRC())
+	a := newApp(db, false, battery.Shipped)
+	h := garageOf(t, db, a.routes())
+	browser, publicID := askedPublic(t, h, otherModel(t))
 	c := login(t, h, siblingVIN)
-	id := asked(t, h, c, fixture(t, startFile))
+	id := asked(t, h, c, strings.Replace(otherModel(t), testVIN, siblingVIN, 1))
 	a.uploads.total, a.uploads.visitors = uploadSlots, visitorUploads
 	const waits = "still waits"
-	refusedUpload(t, h, claim(visitor, parkedID, secret(password)), waits, `action="/drop/open"`)
-	refusedUpload(t, h, answer(c, id, saveAction, otherProfile), waits, `action="/import"`)
+	refusedUpload(t, h, publicAnswer(browser, publicID, saveAction, defaultProfile), waits, `action="/upload/answer"`)
+	refusedUpload(t, h, answer(c, id, saveAction, defaultProfile), waits, `action="/import"`)
 	if len(a.waiting.items) != 2 || a.uploads.total != uploadSlots {
 		t.Fatal("lost an upload or a slot", len(a.waiting.items), a.uploads.total)
 	}
 	a.uploads.total, a.uploads.visitors = 0, 0
-	check(t, h, claim(visitor, parkedID, secret(password)), 303)
-	check(t, h, answer(c, id, saveAction, otherProfile), 303)
+	check(t, h, publicAnswer(browser, publicID, saveAction, defaultProfile), 303)
+	check(t, h, answer(c, id, saveAction, defaultProfile), 303)
 	noUploads(t, a, "at the end")
 }
 
@@ -185,7 +189,7 @@ func connect(t *testing.T, h http.Handler, begin string) net.Conn {
 
 const (
 	slowBody   = "Content-Type: multipart/form-data; boundary=x\r\nContent-Length: 100000\r\n\r\n--x\r\n"
-	slowUpload = "POST /drop HTTP/1.1\r\nHost: x\r\n" + slowBody
+	slowUpload = "POST /upload HTTP/1.1\r\nHost: x\r\n" + slowBody
 )
 
 // drip sends one byte after every pause, until the server ends the connection.
@@ -250,7 +254,7 @@ func TestReadLimitEndsWithTheBody(t *testing.T) {
 }
 
 // An expired read deadline cancels the context of the request, so the answer must not need the store.
-func TestSlowUploadOfAnOpenVehicle(t *testing.T) {
+func TestSlowUploadToAVehicle(t *testing.T) {
 	for name, c := range map[string]struct {
 		pause, limit time.Duration
 		status       int
@@ -270,7 +274,8 @@ func TestSlowUploadOfAnOpenVehicle(t *testing.T) {
 				time.Sleep(time.Until(now)) // the clock of synctest starts in 2000
 				_, db := app(t)
 				a := newApp(db, false, battery.Shipped)
-				h, session := newClient(t, a.routes()), login(t, a.routes(), testVIN)
+				g := garageOf(t, db, a.routes())
+				h, session := newClient(t, g), login(t, g, testVIN)
 				if c.refused {
 					a.uploads.total = uploadSlots
 				}
@@ -279,7 +284,7 @@ func TestSlowUploadOfAnOpenVehicle(t *testing.T) {
 				drip(t, client, c.pause)
 				synctest.Wait()
 				if c.end {
-					check(t, a.routes(), post("/close", nil, session), http.StatusSeeOther)
+					check(t, g, post("/sign-out", nil, session), http.StatusSeeOther)
 				}
 				body := lateAnswer(t, client, c.status)
 				if took := time.Since(start); took > c.limit+c.limit/10 {
@@ -301,7 +306,7 @@ func TestSlowUploadOfAnOpenVehicle(t *testing.T) {
 				if c.end {
 					want = http.StatusUnauthorized
 				}
-				check(t, a.routes(), upload(t, session, native(t).BRC()), want)
+				check(t, g, upload(t, session, native(t).BRC()), want)
 			})
 		})
 	}
@@ -340,13 +345,11 @@ func TestAccountSessionHasTheSlotOfASession(t *testing.T) {
 	s := accountSite(t)
 	person := signIn(t, s.h, ownLogin)
 	s.a.uploads.total, s.a.uploads.visitors = visitorUploads, visitorUploads
-	refusedUpload(t, s.h, dropped(t, native(t).BRC()))
+	refusedUpload(t, s.h, public(t, native(t).BRC()))
 	check(t, s.h, dropped(t, native(t).BRC(), person), http.StatusSeeOther)
 	if s.a.uploads.total != visitorUploads {
 		t.Error("slots in use:", s.a.uploads.total)
 	}
-	s.a.accounts = false
-	refusedUpload(t, s.a.routes(), dropped(t, native(t).BRC(), signIn(t, s.h, ownLogin)))
 }
 
 func TestSlowUploadOfAnAccount(t *testing.T) {
@@ -385,10 +388,10 @@ func TestSlowUploadOfAnAccount(t *testing.T) {
 					s.a.uploads.total -= uploadSlots
 				}
 				noUploads(t, s.a, name)
-				if n := len(reports(t, s.db, testVIN)); n != 0 {
+				if n := len(rowsOf(t, s.raw, "reports")); n != 0 {
 					t.Error("saved reports:", n)
 				}
-				check(t, s.h, dropped(t, native(t).BRC()), http.StatusSeeOther)
+				published(t, s.h, native(t).BRC())
 			})
 		})
 	}

@@ -12,7 +12,7 @@ The choice applies per browser profile. Private windows and browsers that block 
 
 - `app.css` sets `color-scheme: light dark` and defines every color with `light-dark()`. Without script, the UI follows the system theme.
 - `/static/theme.js` loads in `<head>` before the page renders. It sets `data-theme` on `<html>` from the stored choice, so the page never shows the wrong theme first. The menu stays hidden when script does not run.
-- `/static/drop.js` accepts a file that you drop on the start page. In both upload forms it checks the size, announces that the upload runs, stops a second submission, and releases the form if you stop the upload. The browser sends the normal form, so the policy needs no exception and the page works without script.
+- `/static/drop.js` accepts a file that you drop on the start page. In all upload forms it checks the size, announces that the upload runs, stops a second submission, and releases the form if you stop the upload. The browser sends the normal form, so the policy needs no exception and the page works without script.
 - `/static/password.js` says while you type if a new password is too short or if the repetition differs. It never shows or sends the value. Without script, the browser checks the length and the server checks both.
 - `/static/paste.js` shows the button **Paste VIN** beside the label of each VIN field if the browser can read the clipboard and the page uses HTTPS or runs on the same computer. It reads the clipboard only when you use the button. Your browser can ask for permission first. The script removes spaces around the text and fills the field only if the complete text is a valid VIN. Otherwise your entry stays, and a message says why, without the content of the clipboard. It sends and stores nothing. You can always type the VIN or paste it into the field, also without script.
 - The Content Security Policy allows only same-origin scripts: `default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'`.
@@ -59,9 +59,9 @@ No edit changes the saved analysis.
 
 ## Page order
 
-The start page starts with the form **Open a vehicle**. The VIN field and the button are visible without scrolling, also on a phone with 320 × 568 CSS px. **Drop a recording** stands beside it on a wide screen and below it on a narrow one. A link above the forms leads to it.
+The start page of a visitor starts with **Upload without an account**. **Sign in** stands beside it on a wide screen and below it on a narrow one.
 
-**Vehicle history** starts with the result of an import and an upload that waits for a decision. Links to the saved reports, Battery over time, the independent tests, the new report, the settings and the vehicle password follow. The page shows the saved reports and tests first, then the forms. On a wide screen the forms are in the right column. A history without reports and tests shows how to record first, then the form for the first import.
+The page of a vehicle starts with the result of an import and an upload that waits for a decision. Links to the saved reports, Battery over time, the independent tests, the new report and the settings follow. The page shows the saved reports and tests first, then the forms. On a wide screen the forms are in the right column. A history without reports and tests shows how to record first, then the form for the first import.
 
 The source, the keyboard focus and the columns have the same order at every width. The links are plain anchors, so they work without script and contain no vehicle data.
 
@@ -84,7 +84,7 @@ Each row under **Saved reports** is one link to a report. It shows:
 
 ## Vehicle information
 
-The VIN identifies a history. It does not set the vehicle model or battery size. The history page shows how the next import gets its [profile](import.md). Check [export compatibility](capture.md#vehicle-compatibility) and [how to interpret the readings](analysis.md#reference-and-channel-limits).
+The VIN identifies a vehicle in your account. It does not set the vehicle model or battery size. The page of the vehicle shows how the next import gets its [profile](import.md). Check [export compatibility](capture.md#vehicle-compatibility) and [how to interpret the readings](analysis.md#reference-and-channel-limits).
 
 ## PDF
 

@@ -1,10 +1,10 @@
 # Operator data lifecycle
 
-Original exports can contain GPS coordinates, the VIN, timestamps and other driver data. A [`.brc` recording](brc.md#private-data-in-the-file) always contains the VIN and the address of the adapter. The `packtrace` binary has operator-only subcommands to inspect, back up, restore and delete this data. In a vehicle session, the web UI can delete only [entered battery tests](independent-tests.md). An [account](accounts-design.md) can also delete [its own reports](#deletion-in-an-account). No route serves the raw uploads. A person who only knows a VIN cannot download them.
+Original exports can contain GPS coordinates, the VIN, timestamps and other driver data. A [`.brc` recording](brc.md#private-data-in-the-file) always contains the VIN and the address of the adapter. The `packtrace` binary has operator-only subcommands to inspect, back up, restore and delete this data. An [account](accounts.md) can delete [its own data](#deletion-in-an-account). No route serves the raw uploads.
 
 This page describes SQLite, the default storage. [PostgreSQL](postgresql.md#commands) lists what differs there.
 
-Every command takes `--data DIR` (default `data`). It must be the directory of the server: `/data/packtrace` in the pod of the Helm chart, `/data` in the example with [`docker run`](deployment.md). A command stops with exit code 1 if this directory has no database, so a wrong path never gives an empty list or a backup of nothing. If another process holds the lock of the database for more than five seconds, the command stops with exit code 1 and says that the database is busy. Run it again. Only `restore --yes` and [`setup-code`](passwords.md) create a database, and `setup-code` says so. Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown. This applies to the output of these commands only. The HTTP access log of the server is separate and records the full VIN and the client IP on purpose, see [Storage and deployment](deployment.md). The commands do not clean or expire access logs. Set their retention where you collect them.
+Every command takes `--data DIR` (default `data`). It must be the directory of the server: `/data/packtrace` in the pod of the Helm chart, `/data` in the example with [`docker run`](deployment.md). A command stops with exit code 1 if this directory has no database, so a wrong path never gives an empty list or a backup of nothing. If another process holds the lock of the database for more than five seconds, the command stops with exit code 1 and says that the database is busy. Run it again. Only `restore --yes` creates a database. Commands that change data run as a dry run unless you add `--yes`. Their output never contains VINs, file contents, coordinates or session tokens. Report IDs and byte counts are shown. This applies to the output of these commands only. The HTTP access log of the server is separate and records the username and the client IP on purpose, see [Storage and deployment](deployment.md). The commands do not clean or expire access logs. Set their retention where you collect them.
 
 ## Start with a new database
 
@@ -17,7 +17,7 @@ Every command takes `--data DIR` (default `data`). It must be the directory of t
 - **To read old reports**, start the old release with the old directory, or restore the backup with it. The new release refuses the backup.
 - **To take a report over**, import its original file again. The report gets a new ID and the time of the new import.
 - **To go back**, start the old release with the old directory. It does not see the reports from the new one.
-- A database without these entries is upgraded. Vehicle passwords, sessions and setup codes in it stay valid.
+- A database without these entries is upgraded.
 
 ## Upgrade to schema 12
 
@@ -49,7 +49,7 @@ Deleted accounts    1        0
 Accounts: 2
 ```
 
-`With inputs` counts reports that still have their original files and can be recalculated. The second table counts the reports and the entered battery tests that belong to no account, among them the [public reports](public-reports.md) of visitors. Without accounts, these are all of them.
+`With inputs` counts reports that still have their original files and can be recalculated. The second table counts the reports and the entered battery tests that belong to no account, among them the [public reports](public-reports.md) of visitors.
 
 ## Retention
 
@@ -64,16 +64,16 @@ packtrace retention --data ./data --older-than 180d --yes    # apply
 
 ## Deletion in an account
 
-If the server has [accounts](accounts.md), a person can delete their own data in the browser:
+A person can delete their own data in the browser:
 
 - **Report.** The saved report has the link **Delete report**, with a confirmation page. The deletion removes the same data as `packtrace delete` with the scope `report`: the result, the original files, the stored profile, the confirmations, the dashboard readings and the capture date. With the last report of the vehicle, the remembered profile goes too. Battery tests stay.
 - **Vehicle.** **Remove vehicle** on the vehicle page works only without reports and battery tests. It deletes the name and the remembered profile. The number is never used again.
-- Only the owner can do this. Reports of other accounts and of the VIN history stay, also with the same VIN and the same recording. A vehicle session cannot delete a report, because everyone who knows the VIN of an unprotected vehicle can have one.
+- Only the owner can do this. Reports of other accounts stay, also with the same VIN and the same recording.
 - Older backups still contain the data. See [WAL limitations](#wal-limitations) for the traces in the files of the database.
 
 ## Delete a report or its sources
 
-List the reports of one vehicle, then delete with an explicit scope:
+An admin deletes reports without an account in the browser, see [Accounts](accounts.md#assign-reports). The command below reaches only the VIN histories of [earlier versions](accounts.md#upgrade-from-the-access-by-vin). List the reports of one of them, then delete with an explicit scope:
 
 ```sh
 packtrace delete --data ./data --vin TEST0000000000001
@@ -86,7 +86,7 @@ packtrace delete --data ./data --vin TEST0000000000001 --scope tests --yes      
 
 `--scope report` (default) deletes the report, its original inputs, its [stored profile](profiles.md#profile-stored-with-a-report), its interval confirmations, its dashboard readings and its entered capture date. `--scope sources` deletes only the original inputs and keeps the report, its profile and all entries of the user, like retention. The command matches the full VIN digest and the report ID together. It needs the ID exactly as `packtrace delete` lists it, in lower case. A report of another vehicle with the same last four characters is reported as not found and stays unchanged. Each deletion runs in one transaction. An interrupted run changes nothing.
 
-The [remembered profile](profiles.md#remembered-profile) belongs to the vehicle, not to a report. Deleting the last report of a vehicle also deletes it in the same transaction, so that no vehicle model stays behind. The next import then uses the automatic default. `--scope preference` without `--report` deletes only the remembered profile, also when no report exists. Without `--yes` it prints the profile and changes nothing. Saved reports keep their own profile. Password and setup codes stay in every case.
+The [remembered profile](profiles.md#remembered-profile) belongs to the vehicle, not to a report. Deleting the last report of a vehicle also deletes it in the same transaction, so that no vehicle model stays behind. The next import then uses the automatic default. `--scope preference` without `--report` deletes only the remembered profile, also when no report exists. Without `--yes` it prints the profile and changes nothing. Saved reports keep their own profile.
 
 [Entered battery tests](independent-tests.md) also belong to the vehicle. They stay when you delete a report, also the last one, because the user entered them independently of any report. The list of reports ends with the number of entries. `--scope tests` without `--report` deletes all entries of exactly this VIN. Without `--yes` it prints the number and changes nothing. The user deletes a single entry on its page. To remove everything that a vehicle has in the history, delete each report and the entered tests.
 
@@ -108,7 +108,7 @@ packtrace backup --data ./data --out ./packtrace-backup.db
 
 The command writes a consistent snapshot with `VACUUM INTO` while the server keeps running. The snapshot includes commits that are still only in the WAL file. The command refuses to overwrite an existing file, creates the file with mode 0600, and then verifies it: `PRAGMA integrity_check`, a complete schema for its version, a readable ID, result and profile for every report, readable and valid entered battery tests, complete references and equal owners between the tables, a rehearsed upgrade on a temporary copy and a recalculation of up to three recent reports from their stored inputs. A report saved by the same build must give the same kind of report again. A report saved by another version can give a different result because the analysis changed. The command counts it and does not fail. A recalculation uses the profile stored with the report. A sampled report whose profile this release does not contain is counted as `profile unknown to this version` and does not fail either. A failed verification deletes the file, and so does Ctrl-C or SIGTERM. The verification needs free space for one more copy of the backup in the folder of `--out`. If the process is killed (SIGKILL) or the host stops, delete the incomplete backup, a file with the same name and `-journal` at its end, and a leftover `restore-*` directory in that folder. They contain private data. The next backup with the same name is refused until then.
 
-The backup contains original inputs, stored and remembered profiles, entered battery tests and capture dates, password hashes, active sessions and the full VIN of each session. Encrypt it and restrict access. An [upload that waits for a decision](import.md#review-page) exists only in memory and is not part of a backup. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
+The backup contains original inputs, stored and remembered profiles, entered battery tests and capture dates, password hashes and active sessions. Encrypt it and restrict access. An [upload that waits for a decision](import.md#review-page) exists only in memory and is not part of a backup. Data that you delete later stays in older backups until they expire. Delete or rotate them according to your own retention period.
 
 ## Restore
 

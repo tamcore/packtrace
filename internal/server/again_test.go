@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,42 +47,44 @@ func (f failing) one(t *testing.T) pending {
 func reviewed(t *testing.T) failing {
 	t.Helper()
 	f := newFailing(t, twoPacks())
-	h := f.a.routes()
+	h := garageOf(t, f.db, f.a.routes())
 	c := login(t, h, testVIN)
 	id := asked(t, h, c, fixture(t, startFile))
 	f.step = func() *http.Request { return answer(c, id, saveAction, otherProfile) }
 	return f
 }
 
-func protected(t *testing.T) failing {
+// visited has the public upload of a visitor.
+func visited(t *testing.T) failing {
 	t.Helper()
 	f := newFailing(t, battery.Shipped)
-	h := f.a.routes()
-	enroll(t, h, testVIN, setupCode(t, f.db, testVIN), password, http.StatusSeeOther)
-	c, id := parked(t, h, native(t).BRC())
-	f.step = func() *http.Request { return claim(c, id, secret(password)) }
-	return f
-}
-
-// opened is protected, but the browser has opened the vehicle in the meantime.
-func opened(t *testing.T) failing {
-	t.Helper()
-	f := protected(t)
-	step, c := f.step, openWith(t, f.a.routes(), testVIN, password, http.StatusSeeOther)
-	f.step = func() *http.Request {
-		r := step()
-		r.AddCookie(c)
-		return r
-	}
+	c, id := askedPublic(t, f.a.routes(), otherModel(t))
+	f.step = func() *http.Request { return publicAnswer(c, id, saveAction, defaultProfile) }
 	return f
 }
 
 func nameless(t *testing.T) failing {
 	t.Helper()
 	f := newFailing(t, battery.Shipped)
-	c, id := parked(t, f.a.routes(), nativeFor(t, "").BRC())
-	f.step = func() *http.Request { return claim(c, id, named17(testVIN)) }
+	h := garageOf(t, f.db, f.a.routes())
+	c := login(t, h, testVIN)
+	id, _ := unplaced(t, h, c, nativeFor(t, "").BRC())
+	f.step = func() *http.Request { return choose(c, id, ownedCar(t, f.db, testVIN).Key, "") }
 	return f
+}
+
+// saved returns the IDs of all reports.
+func (f failing) saved(t *testing.T) []string {
+	t.Helper()
+	list, _, err := f.db.AllEntries(t.Context(), false, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make([]string, len(list))
+	for i, e := range list {
+		out[i] = e.Report.ID
+	}
+	return out
 }
 
 // reveal undoes hide.
@@ -96,38 +99,28 @@ func reveal(t *testing.T, dir, table string) {
 
 func TestUploadWaitsAgainAfterAFailure(t *testing.T) {
 	t.Parallel()
-	const saves, unlocks, profiles = "summaries", "sessions", "profile_preferences"
+	const saves = "summaries"
 	for name, c := range map[string]struct {
 		prepare func(*testing.T) failing
 		table   string // its statements fail
 	}{
-		"save after the review":           {reviewed, saves},
-		"profile before the unlock":       {protected, profiles},
-		"unlock":                          {protected, unlocks},
-		"save after the unlock":           {protected, saves},
-		"profile in the open vehicle":     {opened, profiles},
-		"save in the open vehicle":        {opened, saves},
-		"unlock for a file without a VIN": {nameless, unlocks},
-		"save for a file without a VIN":   {nameless, saves},
+		"save after the review":                 {reviewed, saves},
+		"save after the question for a vehicle": {nameless, saves},
+		"profile of the vehicle":                {nameless, "profile_preferences"},
+		"save of a public report":               {visited, saves},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := c.prepare(t)
 			h, before := f.a.routes(), f.one(t)
 			hide(t, f.dir, c.table)
-			w := check(t, h, f.step(), http.StatusInternalServerError)
+			check(t, h, f.step(), http.StatusInternalServerError)
 			if p := f.one(t); p.id != before.id || p.timer != before.timer || p.taken {
 				t.Fatal("not the same upload, or not its remaining time")
 			}
 			reveal(t, f.dir, c.table)
-			again := f.step()
-			for _, k := range given(w) { // the browser has the session that the failed request opened
-				if k.Name == cookieName && k.MaxAge > 0 {
-					again.AddCookie(k)
-				}
-			}
-			check(t, h, again, http.StatusSeeOther)
-			if list := reports(t, f.db, testVIN); len(list) != 1 || len(f.a.waiting.items) != 0 {
-				t.Error(len(list), "reports,", len(f.a.waiting.items), "uploads wait")
+			check(t, h, f.step(), http.StatusSeeOther)
+			if n := len(f.saved(t)); n != 1 || len(f.a.waiting.items) != 0 {
+				t.Error(n, "reports,", len(f.a.waiting.items), "uploads wait")
 			}
 			check(t, h, f.step(), http.StatusGone)
 		})
@@ -137,32 +130,36 @@ func TestUploadWaitsAgainAfterAFailure(t *testing.T) {
 // A server of PostgreSQL can commit and then lose the connection.
 func TestLostAnswerOfACommitSavesOneReport(t *testing.T) {
 	for name, prepare := range map[string]func(*testing.T) failing{
-		"snapshot after the review": reviewed, "recording after the unlock": protected, "file without a VIN": nameless} {
+		"after the review": reviewed, "file without a VIN": nameless, "public report": visited} {
 		t.Run(name, func(t *testing.T) {
 			f, lost := prepare(t), false
 			t.Cleanup(func() { store.AfterCommit = func() error { return nil } })
 			store.AfterCommit = func() error {
-				if lost || len(reports(t, f.db, testVIN)) == 0 {
+				if lost || len(f.saved(t)) == 0 {
 					return nil
 				}
 				lost = true
 				return errors.New("connection lost")
 			}
 			h := f.a.routes()
-			w := check(t, h, f.step(), http.StatusInternalServerError)
-			saved := reports(t, f.db, testVIN)
-			if f.one(t); !lost || len(saved) != 1 {
-				t.Fatal("the commit must succeed", lost, len(saved))
+			check(t, h, f.step(), http.StatusInternalServerError)
+			first := f.saved(t)
+			if f.one(t); !lost || len(first) != 1 {
+				t.Fatal("the commit must succeed", lost, len(first))
 			}
-			again := f.step()
-			for _, k := range given(w) {
-				if k.Name == cookieName && k.MaxAge > 0 {
-					again.AddCookie(k)
+			to := check(t, h, f.step(), http.StatusSeeOther).Header().Get("Location")
+			if !slices.Equal(f.saved(t), first) {
+				t.Error("another report")
+			}
+			id := reportID(reportPath(to))
+			if link, ok := strings.CutPrefix(to, linkPath); ok {
+				var err error
+				if id, err = f.db.Linked(t.Context(), link); err != nil {
+					t.Fatal(err)
 				}
 			}
-			to := check(t, h, again, http.StatusSeeOther).Header().Get("Location")
-			if n := len(reports(t, f.db, testVIN)); n != 1 || !strings.Contains(to, saved[0].ID) {
-				t.Error(n, "reports, and the answer leads to", to)
+			if id != first[0] {
+				t.Error("the answer leads to", to)
 			}
 		})
 	}
@@ -206,12 +203,12 @@ func TestUploadWaitsAgainAfterACancelledRequest(t *testing.T) {
 	check(t, h, f.step(), http.StatusSeeOther)
 }
 
-// A new password, the end of the session and the time limit remove an upload also while a request works on it.
+// The removal of the vehicle, the end of the session and the time limit also remove an upload that a request works on.
 func TestTakenUploadDoesNotReturnAfterItsEnd(t *testing.T) {
 	w, end := newWaiting(), time.Now().Add(time.Hour)
 	for name, remove := range map[string]func(){
-		"password change": func() { w.dropVehicle("v") },
-		"closed vehicle":  func() { w.drop("k") },
+		"removed vehicle": func() { w.dropVehicle("v") },
+		"end of session":  func() { w.drop("k") },
 		"time limit":      func() { w.end("k", "1", false) },
 	} {
 		if !w.hold("k", pending{id: "1", vehicle: "v"}, end) || !w.take("k", "1") {

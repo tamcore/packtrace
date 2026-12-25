@@ -47,8 +47,7 @@ func answer(c *http.Cookie, id, action, profile string) *http.Request {
 
 func reports(t *testing.T, db *store.Store, vin string) []store.Entry {
 	t.Helper()
-	v, _ := store.VehicleFor(vin)
-	list, err := db.List(t.Context(), v)
+	list, err := db.List(t.Context(), ownedCar(t, db, vin))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +121,7 @@ func TestDetectedPackConflictsWithEqualRememberedPack(t *testing.T) {
 	if e.Profile.Variant.String() != defaultProfile || e.Profile.Provenance != battery.Confirmed {
 		t.Fatalf("%+v", e.Profile)
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	if ref, err := db.Preference(t.Context(), v); err != nil || ref == nil || ref.String() != otherProfile {
 		t.Fatal("the import changed the preference", ref, err)
 	}
@@ -210,7 +209,7 @@ func TestDashboardReadingsWithoutEnergy(t *testing.T) {
 	bad := strings.Replace(fixture(t, "end.txt"), "Total accumulated charge", "Other", 1)
 	path := check(t, h, uploadAs(t, c, "unknown", fixture(t, startFile), bad), 303).Header().Get("Location")
 	e, _ := entry(t, db, path)
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	d := battery.Dashboard{Start: 100, End: 12}
 	if err := db.SetDashboard(t.Context(), c.Value, v, time.Now(), e.ID, store.Bounds{}, d); err != nil {
 		t.Fatal(err)
@@ -235,7 +234,7 @@ func TestOlderReportKeepsItsValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	id, err := db.Save(t.Context(), v, time.Now(), r, p, []string{raw}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -319,14 +318,14 @@ func TestPendingUploadAccess(t *testing.T) {
 	crossed := answer(c, id, saveAction, otherProfile)
 	crossed.Header.Del("Cookie")
 	crossed.AddCookie(sibling)
-	check(t, h, crossed, 409)
+	check(t, h, crossed, 410)
 	foreign := answer(c, id, saveAction, otherProfile)
 	foreign.Header.Set("Origin", "https://elsewhere.test")
 	check(t, h, foreign, 403)
 	check(t, h, httptest.NewRequest("GET", reviewPath, nil), 401)
 	check(t, h, httptest.NewRequest("POST", reviewPath, nil), 401)
 	contains(t, page(t, h, c, reviewPath), id)
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
+	check(t, h, post("/sign-out", nil, c), 303)
 	check(t, h, answer(c, id, saveAction, otherProfile), 401)
 	if len(reports(t, db, testVIN))+len(reports(t, db, siblingVIN)) != 0 {
 		t.Fatal("a rejected request stored a report")

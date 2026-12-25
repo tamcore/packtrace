@@ -107,7 +107,6 @@ func TestQuestionForTheVehicleBelongsToTheSession(t *testing.T) {
 	h, db, dir := openApp(t)
 	a, b := newcomer(t, db, loginA), newcomer(t, db, "bert")
 	v, other := a.add(t, db, testVIN), b.add(t, db, testVIN)
-	open := login(t, h, siblingVIN)
 	before := contents(t, dir)
 	id, _ := unplaced(t, h, a.cookie, fixture(t, startFile))
 	unbound := choose(b.cookie, id, v.Key, "")
@@ -116,7 +115,7 @@ func TestQuestionForTheVehicleBelongsToTheSession(t *testing.T) {
 		http.StatusGone: {choose(b.cookie, id, other.Key, ""), choose(a.cookie, "stale", v.Key, ""),
 			answer(b.cookie, id, saveAction, defaultProfile)},
 		http.StatusConflict:     {unbound},
-		http.StatusUnauthorized: {choose(open, id, v.Key, "")},
+		http.StatusUnauthorized: {choose(&http.Cookie{Name: "x"}, id, v.Key, "")},
 	} {
 		for _, r := range reqs {
 			check(t, h, r, want)
@@ -139,7 +138,6 @@ func TestProfileQuestionFollowsTheVehicle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		_, db, _ := openApp(t)
 		app := newApp(db, false, twoPacks())
-		app.accounts = true
 		h := app.routes()
 		a := newcomer(t, db, loginA)
 		v := a.add(t, db, testVIN)
@@ -188,8 +186,7 @@ func TestAnswerAfterTheSessionSavesNothing(t *testing.T) {
 	person := signIn(t, s.h, ownLogin)
 	id, _ := unplaced(t, s.h, person, fixture(t, startFile))
 	answers := map[string]*http.Request{}
-	for now, c := range map[string]*http.Cookie{"no cookie": {Name: "x"}, "ended cookie": person,
-		"history of the VIN": login(t, s.h, testVIN)} {
+	for now, c := range map[string]*http.Cookie{"no cookie": {Name: "x"}, "ended cookie": person} {
 		answers[now] = choose(person, id, addCar, testVIN)
 		answers[now].Header.Set("Cookie", c.String())
 	}

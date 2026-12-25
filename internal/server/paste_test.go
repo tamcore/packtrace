@@ -3,7 +3,6 @@ package server
 import (
 	"html"
 	"net/http"
-	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -16,36 +15,29 @@ var vinField = regexp.MustCompile(`(?s)<div class="vin"><label for="([^"]*)">Veh
 	`(<button [^>]*>Paste VIN</button></div>)\s*(<input id="[^"]*" name="vin"[^>]*>)\s*(<p [^>]*></p>)`)
 
 // Without the script, the page must stay as it is, so the button is hidden. It must never submit the form.
-func TestEveryVINFieldHasAPasteButton(t *testing.T) {
+func TestVINFieldHasAPasteButton(t *testing.T) {
 	h, _ := app(t)
-	start := check(t, h, httptest.NewRequest("GET", "/", nil), http.StatusOK)
-	if policy := start.Header().Get("Permissions-Policy"); policy != "" {
+	c := login(t, h, testVIN)
+	_, body := unplaced(t, h, c, fixture(t, startFile))
+	if policy := check(t, h, visit(reviewPath, c), http.StatusOK).Header().Get("Permissions-Policy"); policy != "" {
 		t.Errorf("a policy can forbid the clipboard: %q", policy)
 	}
-	c, _ := parked(t, h, nativeFor(t, "").BRC())
-	for _, p := range []struct {
-		body string
-		want []string
-	}{{start.Body.String(), []string{fieldVIN, "setup-vin"}}, {page(t, h, c, dropPath), []string{fieldVIN}}} {
-		contains(t, p.body, `<script src="/static/paste.js"></script>`)
-		fields := vinField.FindAllStringSubmatch(p.body, -1)
-		if len(fields) != len(p.want) || strings.Count(p.body, `name="vin"`) != len(p.want) {
-			t.Fatalf("%d VIN fields with a button, want %v", len(fields), p.want)
-		}
-		for i, id := range p.want {
-			contains(t, fields[i][3], `id="`+id+`"`, id+`-paste"`)
-			contains(t, fields[i][2], `type="button"`, ` hidden>`, `aria-controls="`+id+`"`)
-			contains(t, fields[i][4], `id="`+id+`-paste"`, `role="status"`)
-		}
+	contains(t, body, `<script src="/static/paste.js"></script>`)
+	field := vinField.FindStringSubmatch(body)
+	if field == nil || strings.Count(body, `name="vin"`) != 1 {
+		t.Fatal("want one VIN field with a button")
 	}
+	contains(t, field[3], `id="vin"`, `vin-paste"`)
+	contains(t, field[2], `type="button"`, ` hidden>`, `aria-controls="vin"`)
+	contains(t, field[4], `id="vin-paste"`, `role="status"`)
 }
 
 // The script checks a pasted VIN with the pattern of the field.
 func TestVINPatternEqualsTheServerRule(t *testing.T) {
 	h, _ := app(t)
-	body := check(t, h, httptest.NewRequest("GET", "/", nil), http.StatusOK).Body.String()
+	_, body := unplaced(t, h, login(t, h, testVIN), fixture(t, startFile))
 	patterns := regexp.MustCompile(`name="vin"[^>]* pattern="([^"]*)"`).FindAllStringSubmatch(body, -1)
-	if len(patterns) != 2 {
+	if len(patterns) != 1 {
 		t.Fatal(len(patterns))
 	}
 	for _, p := range patterns {

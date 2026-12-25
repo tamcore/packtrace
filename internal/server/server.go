@@ -27,14 +27,10 @@ type appServer struct {
 	waiting  *waiting
 	notices  *notices
 
-	line             *line     // waits for an Argon2id slot
-	uploads          *line     // has a slot for the work on an upload
-	passwords, codes *throttle // attempts to use them
-	logins, invites  *throttle // attempts to sign in, and to use the code of an account
-	own              *throttle // attempts with the present password of an account
-
-	accounts     bool // adds the routes of accounts and accepts their sessions
-	onlyAccounts bool // a VIN opens nothing, and the sessions of vehicles are ignored
+	line            *line     // waits for an Argon2id slot
+	uploads         *line     // has a slot for the work on an upload
+	logins, invites *throttle // attempts to sign in, and to use the code of an account
+	own             *throttle // attempts with the present password of an account
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
@@ -43,14 +39,14 @@ func New(db *store.Store, secure bool) http.Handler { return handler(db, secure,
 func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
 	return appServer{db, ui.New(), secure, make(chan struct{}, argonSlots), profiles, newWaiting(),
 		&notices{items: map[string]notice{}}, passwordLine(), uploadLine(),
-		newThrottle(), newThrottle(), newThrottle(), newThrottle(), newThrottle(), false, false}
+		newThrottle(), newThrottle(), newThrottle()}
 }
 
 func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {
 	return newApp(db, secure, profiles).routes()
 }
 
-// pages has every route of the access setting.
+// pages has every route.
 func (a appServer) pages() *http.ServeMux {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", a.home)
@@ -71,14 +67,8 @@ func (a appServer) pages() *http.ServeMux {
 	m.HandleFunc("POST /reports/{id}/dashboard", a.dashboard)
 	a.testRoutes(m)
 	a.trendRoutes(m)
-	if a.onlyAccounts {
-		a.publicRoutes(m)
-	} else {
-		a.vinRoutes(m)
-	}
-	if a.accounts {
-		a.accountRoutes(m)
-	}
+	a.publicRoutes(m)
+	a.accountRoutes(m)
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	m.HandleFunc("GET /readyz", a.ready)
 	return m
@@ -101,12 +91,7 @@ func (a appServer) home(w http.ResponseWriter, r *http.Request) {
 		a.mine(w, r, who, "", http.StatusOK)
 		return
 	}
-	v, ok := a.vehicle(r)
-	if !ok {
-		a.intro(w, r, "", 200)
-		return
-	}
-	a.history(w, r, v, "", 200)
+	a.start(w, r, "", http.StatusOK)
 }
 
 func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehicle, msg string, status int) {
@@ -114,13 +99,6 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 	if err != nil {
 		fail(w, r, storeReports, "History unavailable", err)
 		return
-	}
-	hash := ""
-	if v.Owner == "" { // the password of the VIN says nothing about the vehicle of an account
-		if hash, err = a.db.Credential(r.Context(), v); err != nil {
-			fail(w, r, storeCredential, "History unavailable", err)
-			return
-		}
 	}
 	next, err := a.choice(r.Context(), v)
 	if err != nil {
@@ -136,7 +114,7 @@ func (a appServer) history(w http.ResponseWriter, r *http.Request, v store.Vehic
 	p, waits := a.waiting.get(binding(r))
 	page := pageOf(r, v)
 	page.History, page.Tests, page.Error = list, tests, msg
-	page.Protected, page.Next, page.Waits = hash != "", next, waits && p.vehicle == v.Key
+	page.Next, page.Waits = next, waits && p.vehicle == v.Key
 	page.Variants, page.Batch = a.profiles.Current().Variants, a.notices.of(r)
 	if msg != "" && strings.HasSuffix(r.URL.Path, "/reports") {
 		page.Refused = ui.Refused{Name: r.PostForm.Get("name"), Profile: r.PostForm.Get("profile")}
@@ -190,12 +168,11 @@ func readFiles(r *http.Request) ([]string, error) {
 	return files, nil
 }
 
-// uploaded checks the size and binding of the upload form of an open vehicle.
+// uploaded checks the size and binding of the upload form of a vehicle.
 func (a appServer) uploaded(w http.ResponseWriter, r *http.Request, v store.Vehicle) bool {
 	msg, status := parseUpload(w, r)
 	if status == 0 && r.PostForm.Get("binding") != binding(r) {
-		msg, status = "Another vehicle was opened in this browser. Nothing was saved. Check the VIN, then repeat the "+
-			"upload.", http.StatusConflict
+		msg, status = otherSession, http.StatusConflict
 	}
 	switch status {
 	case 0:
@@ -229,7 +206,7 @@ func (a appServer) create(w http.ResponseWriter, r *http.Request) {
 	v, status := a.subject(r)
 	switch status {
 	case http.StatusUnauthorized:
-		a.intro(w, r, "Open the vehicle again, then repeat the upload. Nothing was saved.", status)
+		a.intro(w, r, signInFirst, status)
 		return
 	case http.StatusNotFound:
 		http.NotFound(w, r)

@@ -1,28 +1,12 @@
 # Accounts
 
-With accounts, each person signs in with a username and a password and sees only their own vehicles and reports. A VIN gives no access then. **Accounts are not the default.** A server without this setting works as before.
+Each person signs in with a username and a password and sees only their own vehicles and reports. A VIN describes a vehicle and gives no access. Without an account, a visitor can only upload a file for a [public report](public-reports.md).
 
 This page is for the operator. The [design](accounts-design.md) explains the reasons, and [rollout and operation](accounts-rollout.md) the details of assignment, deletion and backup.
 
-## Access setting
-
-`packtrace serve --access VALUE` selects who can open reports:
-
-| Value | VIN and vehicle password | Accounts |
-| --- | --- | --- |
-| `vin`, the default | Open the history of the VIN, see [Vehicle passwords](passwords.md) | Off. No sign-in, and account sessions are ignored |
-| `both` | The same, for reports without an account | On |
-| `accounts` | Open nothing. The start page has the sign-in and the upload of a [public report](public-reports.md), and vehicle sessions are ignored | On |
-
-- A report belongs to an account or to a VIN history, never to both. In `both`, the VIN does not show the reports of an account, also not with the vehicle password, and an account does not show the history of the VIN.
-- You can change the value at each start. No change of the value deletes data. With `vin`, the reports of accounts stay hidden until accounts are on again.
-- A change of the value ends no session. An ignored session works again when its access is on again, until its normal end. To end it before, sign out or set a new password.
-- `both` is for the time of the change. Keep it short, because a VIN history without a vehicle password is open to everyone who knows the VIN.
-- **An admin can read all reports** in `both` and `accounts`, also those of a VIN history with a vehicle password.
-
 ## First admin
 
-On the first start with `both` or `accounts`, Packtrace creates one admin before it accepts requests.
+On the first start, Packtrace creates one admin before it accepts requests.
 
 | Variables | First admin |
 | --- | --- |
@@ -37,15 +21,17 @@ On the first start with `both` or `accounts`, Packtrace creates one admin before
 - There is no flag for the password, because every local user can read the process list.
 - The Helm chart can create the password or take it from your Secret, see its [README](../charts/packtrace/README.md#accounts).
 
-## Change to accounts
+## Upgrade from the access by VIN
+
+Versions before the first release let people open a history with a VIN and an optional vehicle password. This access, `--access`, `setup-code` and all vehicle passwords are gone.
 
 1. Back up the database, see [Operator data lifecycle](operations.md).
-2. Set both variables, or close the server to the network. Start with `--access both`, sign in, and change a default password under **Account**.
-3. Add an account for each person under **Admin**, and give them their one-time code through a private channel. The code is valid for 24 hours, and the person sets the password with it.
-4. [Assign](#assign-reports) the reports without an owner to the accounts, or delete them. A VIN is no proof, so confirm the owner first. `packtrace stats` shows [how many are left](operations.md#counts-and-size-by-age).
-5. Start with `--access accounts`.
+2. Remove `--access` from the command, or `access` from the Helm values. The server and the chart refuse it.
+3. Set both variables for the first admin, or close the server to the network. Start the new version and sign in.
+4. Add an account for each person under **Admin**, and give them their one-time code through a private channel. The code is valid for 24 hours, and the person sets the password with it.
+5. [Assign](#assign-reports) the reports without an owner to the accounts, or delete them. Only admins see them. A VIN is no proof, so confirm the owner first. `packtrace stats` shows [how many are left](operations.md#counts-and-size-by-age).
 
-**Way back:** start with the value of the step before. After an assignment, a report belongs to its account and does not come back under the VIN.
+**Way back:** the older version with the backup.
 
 ## What a person can do
 
@@ -67,9 +53,9 @@ On the first start with `both` or `accounts`, Packtrace creates one admin before
 
 Open a report or a battery test under **Admin** and select the link to assign it. The page lists the entries at the same place, at most 500 reports and 500 tests. Select each entry on its own, because one VIN history can have entries of an earlier and of the present owner.
 
-- For a VIN history, also enter the VIN. The server stores only a digest and compares it with your entry.
+- For a VIN history of an earlier version, also enter the VIN. The server stores only a digest and compares it with your entry.
 - The entries go to the vehicle of the account with the same VIN, or to a new one. All others stay at their place.
-- The earlier owner cannot see the entries any more and must sign in again. For a VIN history, everyone who has the vehicle open must open it again.
+- The earlier owner cannot see the entries any more and must sign in again.
 - On the same page you can delete entries without an owner. You cannot delete entries of an account.
 
 ## Lost access
@@ -83,3 +69,26 @@ Open a report or a battery test under **Admin** and select the link to assign it
 A session ends 12 hours after the sign-in, or 30 days after it with **Remember me**. Use does not extend it. A new password, a changed role and a deleted account end all sessions of the account.
 
 The access log has the account ID and the username for each request of an account, and no VIN. See [Storage and deployment](deployment.md).
+
+## Passwords, limits and TLS
+
+The database stores an Argon2id hash of each password (salted, with versioned parameters) and a SHA-256 digest of each code and session, never the plaintext. The app does not log passwords, codes or session tokens. An account does not protect against the operator, an admin, a host compromise, or anyone who can read the database or a backup, because reports are not encrypted.
+
+**TLS:** passwords and session cookies must not cross an untrusted network in clear text. Terminate TLS at a reverse proxy on the same host or a trusted network, and start the server with `--secure-cookies`, so that the browser sends the session cookie over HTTPS only. Cookies are always `HttpOnly` and `SameSite=Strict`. Keep the default plain HTTP only for `127.0.0.1`.
+
+No limit uses the address of the client, because the app cannot verify it behind a proxy.
+
+| Limit | Value | Answer above it |
+| --- | --- | --- |
+| Attempts with a password | 5 per username in one minute | 429 for the rest of the minute |
+| Attempts with a one-time code | 5 per username in one minute, with their own counter | 429 for the rest of the minute |
+| Attempts with the present password in a session | 5 per account in one minute | 429 for the rest of the minute |
+| Counted usernames | 1,000 at a time in each counter | 429 for a username that is not counted yet, until an entry ends after at most one minute |
+| Argon2id operations | 2 at the same time for the whole server, about 40 MiB of memory | The request waits |
+| Requests that wait for Argon2id | 16, at most 8 of them without a session | 503 at once |
+
+- The app counts each attempt before it verifies it, so parallel requests cannot exceed the limit. A successful attempt resets the counter. An attempt that gets 503 also counts.
+- Known and unknown usernames get the same answers.
+- The limits do not keep the sign-in available: a person who knows a username can delay its owner by one minute at a time, and a flood of requests can delay everybody who signs in. Open sessions continue to work.
+- A cancelled request frees its place. The limits are in memory, so a restart resets them.
+- If the line is full, the [log](deployment.md) has the cause `overload: wait for a password check`.

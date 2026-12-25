@@ -14,7 +14,6 @@ import (
 
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/brctest"
-	"github.com/tamcore/packtrace/internal/store"
 )
 
 const trendPath = "/trend"
@@ -35,14 +34,14 @@ func lacks(t *testing.T, body string, bad ...string) {
 func reportID(path string) string { return strings.TrimPrefix(path, "/reports/") }
 
 func TestTrendNeedsASession(t *testing.T) {
-	h, _ := app(t)
-	if to := check(t, h, visit(trendPath, &http.Cookie{Name: cookieName, Value: "x"}), 303).Header(); to.Get(
-		"Location") != "/" {
-		t.Error(to)
-	}
+	h, db := app(t)
 	c := login(t, h, testVIN)
+	address := home(ownedCar(t, db, testVIN)) + trendPath
+	if to := check(t, h, fetch(address), 303).Header().Get("Location"); to != "/" {
+		t.Error("leads to", to)
+	}
 	contains(t, page(t, h, c, trendPath), "No reports yet")
-	lacks(t, page(t, h, c, "/"), `href="/trend"`)
+	lacks(t, page(t, h, c, "/"), `/trend"`)
 }
 
 func TestTrendShowsEveryReport(t *testing.T) {
@@ -50,7 +49,7 @@ func TestTrendShowsEveryReport(t *testing.T) {
 	c := login(t, h, testVIN)
 	scan, ride := imported(t, h, c, fixture(t, "snapshot.txt")), imported(t, h, c, fixture(t, "drive.csv"))
 	pair := check(t, h, upload(t, c, fixture(t, "start.txt"), fixture(t, "end.txt")), 303).Header().Get("Location")
-	contains(t, page(t, h, c, "/"), `href="/trend"`)
+	contains(t, page(t, h, c, "/"), `/trend"`)
 	w := check(t, h, visit(trendPath, c), 200)
 	body := w.Body.String()
 	contains(t, body, "One snapshot measures no energy", "2000-01-01 12:00:00, time zone unknown",
@@ -76,7 +75,7 @@ func TestTrendIsIsolated(t *testing.T) {
 	check(t, h, capture(other, path, ""), 404)
 	crossed := capture(mine, path, "2026-01-02")
 	crossed.Header.Del("Cookie")
-	crossed.AddCookie(other)
+	crossed.AddCookie(login(t, h, testVIN))
 	check(t, h, crossed, 409)
 	contains(t, page(t, h, mine, trendPath+"?report="+reportID(path)), "Unknown")
 	lacks(t, page(t, h, mine, trendPath), "2026-01-02")
@@ -144,7 +143,7 @@ func TestTrendShowsIndependentTestsApart(t *testing.T) {
 	later := matchingForm()
 	later.Set(fieldDate, "2001-01-30")
 	entered(t, h, c, later)
-	contains(t, page(t, h, c, "/"), `href="/trend"`)
+	contains(t, page(t, h, c, "/"), `/trend"`)
 	body := page(t, h, c, trendPath)
 	contains(t, body, "No reports yet", battery.EnteredLabel, testCompany, `href="`+first+`"`, "2 tests, 2 with a date",
 		"87.5%")
@@ -232,7 +231,7 @@ func TestTrendNavigationKeepsTheAxisAndStoresNothing(t *testing.T) {
 func TestTrendIsBounded(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	p, err := battery.Shipped.Apply(battery.Shipped.Default, battery.ByDefault)
 	if err != nil {
 		t.Fatal(err)

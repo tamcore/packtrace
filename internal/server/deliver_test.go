@@ -36,11 +36,10 @@ func into(r *http.Request, v store.Vehicle) *http.Request {
 	return r
 }
 
-// The VIN selects or adds a vehicle of the own account. The history of the VIN and its password have no part in it.
+// The VIN selects or adds a vehicle of the own account.
 func TestDropOfAnAccount(t *testing.T) {
 	h, db, _ := openApp(t)
-	open := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	check(t, h, dropped(t, native(t).BRC(), open), 303)
+	oldReport(t, db, "")
 	a, b := newcomer(t, db, loginA), newcomer(t, db, "bert")
 	at := map[string]string{}
 	for _, p := range []driver{a, b} {
@@ -61,7 +60,7 @@ func TestDropOfAnAccount(t *testing.T) {
 	if list := cars(t, db, a); len(list) != 2 || list[0].Suffix != list[1].Suffix || count(t, db, list[1]) != 1 {
 		t.Errorf("vehicles %+v", list)
 	}
-	if len(cars(t, db, b)) != 1 || len(reports(t, db, testVIN)) != 1 {
+	if len(cars(t, db, b)) != 1 || filed(t, db) != 1 {
 		t.Error("the drop changed the reports of others")
 	}
 }
@@ -136,7 +135,6 @@ func csvZIP(t *testing.T) string {
 func TestHeldUploadOfAnAccount(t *testing.T) {
 	_, db, _ := openApp(t)
 	app := newApp(db, false, battery.Shipped)
-	app.accounts = true
 	h := app.routes()
 	a, b := newcomer(t, db, loginA), newcomer(t, db, "bert")
 	one, two := a.add(t, db, testVIN), a.add(t, db, siblingVIN)
@@ -177,25 +175,7 @@ func TestHeldUploadOfAnAccount(t *testing.T) {
 	}
 }
 
-// The questions for a visitor, who names or unlocks a VIN, are not for an account.
-func TestAccountDoesNotUnlockAVIN(t *testing.T) {
-	h, db, _ := openApp(t)
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	browser, id := parked(t, h, native(t).BRC())
-	a := newcomer(t, db, loginA)
-	for _, r := range []*http.Request{claim(browser, id, secret(password)), visit(dropPath, browser)} {
-		r.AddCookie(a.cookie)
-		w := check(t, h, r, http.StatusGone)
-		contains(t, w.Body.String(), nothingWaits, "<h1>My reports</h1>")
-		if got := given(w); len(got) != 0 {
-			t.Error("cookies", got)
-		}
-	}
-	check(t, h, visit("/", a.cookie), http.StatusOK)
-}
-
-// The page of an account stays open in a tab while another tab ends or replaces its session. Its form must not go on as
-// the form of a visitor or of a vehicle.
+// The page of an account stays open in a tab while another tab ends or replaces its session.
 func TestFormOfAnEndedAccountSessionSavesNothing(t *testing.T) {
 	for name, src := range map[string]string{"recording": native(t).BRC(), "archive": zipped(threeTrips(t)...),
 		"without a VIN": nativeFor(t, "").BRC(), "needs an answer": zipped(native(t).BRC(), atRest(t, 9))} {
@@ -211,17 +191,20 @@ func TestFormOfAnEndedAccountSessionSavesNothing(t *testing.T) {
 				return r
 			}
 			forms := map[string]*http.Request{"no cookie": stale(), "ended cookie": stale(person),
-				"vehicle":            stale(login(t, s.h, siblingVIN)),
-				"vehicle of the VIN": stale(login(t, s.h, testVIN))}
+				anotherAccount: stale(signIn(t, s.h, otherLogin))}
 			check(t, s.h, post("/sign-out", nil, person), 303)
 			before := contents(t, s.dir)
 			for now, r := range forms {
 				w := httptest.NewRecorder()
-				if status := serveTo(s.h, w, r); status != http.StatusConflict {
+				want := http.StatusUnauthorized
+				if now == anotherAccount {
+					want = http.StatusConflict
+				}
+				if status := serveTo(s.h, w, r); status != want {
 					t.Errorf("%s: status %d", now, status)
 				}
 				contains(t, w.Body.String(), "Nothing was saved", `role="alert"`)
-				lacks(t, w.Body.String(), ownLogin, "VIN ····", "Vehicle history")
+				lacks(t, w.Body.String(), "signed in as "+ownLogin)
 				if got := given(w); len(got) != 0 {
 					t.Errorf("%s: cookies %v", now, got)
 				}

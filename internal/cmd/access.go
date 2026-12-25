@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tamcore/packtrace/internal/server"
 	"github.com/tamcore/packtrace/internal/store"
 )
 
@@ -19,12 +18,9 @@ const (
 	envAdminPass = "PACKTRACE_ADMIN_PASS"
 )
 
-// prepareAccess creates the first admin before the server accepts requests, and warns about the default password. The
-// access by VIN uses no account. Its errors are safe to print.
-func prepareAccess(ctx context.Context, access server.Access, db *store.Store, log *slog.Logger) error {
-	if access == server.ByVIN {
-		return nil
-	}
+// prepareAccess creates the first admin before the server accepts requests, and warns about the default password. Its
+// errors are safe to print.
+func prepareAccess(ctx context.Context, db *store.Store, log *slog.Logger) error {
 	login, named := os.LookupEnv(envAdminUser)
 	password, secret := os.LookupEnv(envAdminPass)
 	if (named || secret) && login == "" {

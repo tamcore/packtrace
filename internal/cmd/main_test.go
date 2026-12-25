@@ -60,7 +60,7 @@ func TestInheritedSettingsStayUnused(t *testing.T) {
 		c := exec.CommandContext(t.Context(), os.Args[0], "-test.run=.", "-test.v")
 		c.Env = append(os.Environ(), inner+"=1", pgtest.Env+"=", name+"="+value)
 		out, err := c.CombinedOutput()
-		if err != nil || !bytes.Contains(out, []byte("--- PASS: TestSetupCode")) {
+		if err != nil || !bytes.Contains(out, []byte("--- PASS: TestUsage")) {
 			t.Error(name, "changes the tests", err)
 		}
 		if bytes.Contains(out, []byte("hidden")) || bytes.Contains(out, []byte(address)) {

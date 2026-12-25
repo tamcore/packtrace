@@ -57,7 +57,7 @@ The app creates and upgrades the schema at startup, in one transaction. If sever
 
 ## Several processes
 
-Each process opens at most 10 connections. Writes for one vehicle run one after another, also across processes. The check of the session, the search for an equal recording, revisions of battery tests, setup codes and password changes happen under the same lock as the write. Different vehicles do not wait for each other. The clean-up of ended sessions and setup codes concerns all vehicles, so it leaves out the rows that another write holds, and the next one deletes them. Retention, upgrades and the copy wait for all writes and keep out new ones. A write that waits longer than 5 seconds fails, and the user can repeat it. A session or a setup code that ends during the wait is refused. So the operator commands are safe while the server runs.
+Each process opens at most 10 connections. Writes of one account run one after another, also across processes. The check of the session, the search for an equal recording, revisions of battery tests and password changes happen under the same lock as the write. Different accounts do not wait for each other. The clean-up of ended sessions concerns all accounts, so it leaves out the rows that another write holds, and the next one deletes them. Retention, upgrades and the copy wait for all writes and keep out new ones. A write that waits longer than 5 seconds fails, and the user can repeat it. A session or a code that ends during the wait is refused. So the operator commands are safe while the server runs.
 
 **Run one server replica.** The database allows several, but these things exist only in the memory of one process:
 
@@ -65,13 +65,13 @@ Each process opens at most 10 connections. Writes for one vehicle run one after 
 - The limits for wrong passwords and for simultaneous password checks. With N replicas an attacker has N times as many attempts.
 - The limit for [simultaneous uploads](deployment.md#memory-and-simultaneous-uploads), which protects the memory of each process.
 
-The Helm chart allows one replica only. If you run several yourself, the proxy must send each browser to the same replica (sticky sessions), and it must limit requests to `/open`, `/drop/open`, `/password` and `/enroll` itself.
+The Helm chart allows one replica only. If you run several yourself, the proxy must send each browser to the same replica (sticky sessions), and it must limit requests to `/sign-in` and `/code` itself.
 
 ## Commands
 
 | Command | With PostgreSQL |
 | --- | --- |
-| `stats`, `setup-code`, `admin-code`, `delete`, `retention` | The same as with SQLite. |
+| `stats`, `admin-code`, `delete`, `retention` | The same as with SQLite. |
 | `backup`, `restore` | Refused. Use `pg_dump` and `pg_restore`, see below. |
 | `copy-to-postgres` | Copies a SQLite database, see below. |
 | `/readyz` | Returns 503 if there is no answer within a second, if the server accepts no writes, for example as a standby, or if another release changed the schema. It writes nothing, so it does not detect a full disk of the database server. |
@@ -98,9 +98,9 @@ psql --set=ON_ERROR_STOP=1 --single-transaction --dbname="$(cat url)" \
   --command="DELETE FROM \"$schema\".account_codes"
 ```
 
-**Start Packtrace only if the last command succeeded.** It deletes the sessions and codes of [accounts](accounts-design.md), because an account can be changed or deleted after the dump. `packtrace restore` does this for SQLite. If the dump has no account, the next start with [accounts](accounts.md#first-admin) creates the first admin again.
+**Start Packtrace only if the last command succeeded.** It deletes the sessions and codes of [accounts](accounts-design.md), because an account can be changed or deleted after the dump. `packtrace restore` does this for SQLite. If the dump has no account, the next start creates the [first admin](accounts.md#first-admin) again.
 
-These commands show the connection string in the process list. On a shared host use a [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html). The PostgreSQL tools do not accept `default_query_exec_mode` and `search_path` in the connection string. A dump contains the original inputs with coordinates, all reports, password hashes and active sessions with the full VIN. Encrypt it and restrict access. A restore brings back the passwords and sessions from the time of the dump. Test your restore: the checks of `packtrace backup` do not apply to a dump.
+These commands show the connection string in the process list. On a shared host use a [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html). The PostgreSQL tools do not accept `default_query_exec_mode` and `search_path` in the connection string. A dump contains the original inputs with coordinates, all reports, password hashes and active sessions. Encrypt it and restrict access. A restore brings back the passwords and sessions from the time of the dump. Test your restore: the checks of `packtrace backup` do not apply to a dump.
 
 ### What deletion means
 
@@ -135,10 +135,10 @@ credentials          1       1       0        0              9a0f…
 
 - **The source stays unchanged.** The command opens it read-only. It works on a temporary copy in a directory `restore-*` beside the database, checks it like a [restore](operations.md#restore), and upgrades only this copy. The volume needs free space for it. If the process is killed, delete a leftover `restore-*` directory, because it contains private data.
 - **Everything is compared.** The command reads each row back and compares every column with the source.
-- **Sessions and codes stay behind**, also those of accounts. Passwords are copied. Issue new setup codes after the move.
+- **Sessions and codes stay behind**. Passwords are copied. Issue new one-time codes after the move.
 - **An interruption leaves nothing.** The copy is one transaction. Run the same command again.
 - **A complete copy can be repeated.** The command then compares all rows, reports `already has the same data` and changes nothing.
-- **A target that somebody has opened is a conflict.** A session or a setup code in the target would open the copied history without its password. The command refuses such a target, also if all other data is the same. So a repetition works only until the first user opens a vehicle in PostgreSQL.
+- **A target that somebody has opened is a conflict.** A session or a code in the target could open the copied reports. The command refuses such a target, also if all other data is the same. So a repetition works only until the first person signs in with PostgreSQL.
 - **Other data is a conflict.** If the target has any other row, a changed row or only a part of the rows, the command refuses it and changes nothing. It never merges, because it cannot know which side is right, and because it would bring back deleted reports. Use an empty database or schema.
 - **A source in use is refused** if the server writes to it during the copy. The command cannot detect a write after its end, so stop the server first.
 - **A source from before schema 11 is refused** if it has reports or entries, see [Start with a new database](operations.md#start-with-a-new-database). The same applies to such a target.

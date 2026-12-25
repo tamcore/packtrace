@@ -23,7 +23,7 @@ var firstVersion = battery.Ref{ID: "skoda-enyaq-77", Version: 1}
 func TestRememberedOldVersionUsesNewest(t *testing.T) {
 	h, db := app(t)
 	c := login(t, h, testVIN)
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	if err := db.Remember(t.Context(), c.Value, v, time.Now(), firstVersion); err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestSavedOldVersionRecalculates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	id, err := db.Save(t.Context(), v, time.Now(), r, p, []string{src}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestChargeAboveFullUsesNewestVersion(t *testing.T) {
 			t.Run(form+" "+old.String(), func(t *testing.T) {
 				h, db := app(t)
 				c := login(t, h, testVIN)
-				if a, _ := store.VehicleFor(testVIN); old != (battery.Ref{}) {
+				if a := ownedCar(t, db, testVIN); old != (battery.Ref{}) {
 					if err := db.Remember(t.Context(), c.Value, a, time.Now(), old); err != nil {
 						t.Fatal(err)
 					}

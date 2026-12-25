@@ -18,11 +18,9 @@ type sessionGate struct {
 	http.ResponseWriter
 	r             *http.Request
 	check         func() error // nil while the request uses no session
-	lost          error        // the session lookup failed, so nobody knows if a vehicle is open
+	lost          error        // the session lookup failed, so nobody knows if one is open
 	started, shut bool
-	user          store.Account // of an account session
-	accounts      bool          // the server has accounts
-	onlyAccounts  bool
+	user          store.Account
 }
 
 func gateOf(r *http.Request) *sessionGate {
@@ -38,18 +36,6 @@ func lose(r *http.Request, err error) {
 }
 
 const signInAgain = "Sign in again"
-
-// ended tells how to get a new session.
-func ended(r *http.Request) string {
-	g := gateOf(r)
-	switch {
-	case g != nil && (g.onlyAccounts || g.user.ID != ""):
-		return signInAgain
-	case g != nil && g.accounts && g.check == nil: // nobody knows the kind of the earlier session
-		return "Sign in or open the vehicle again"
-	}
-	return "Open the vehicle again"
-}
 
 func (g *sessionGate) WriteHeader(status int) {
 	if g.started {
@@ -94,21 +80,10 @@ func (g *sessionGate) SetReadDeadline(t time.Time) error {
 
 func (a appServer) gated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		g := &sessionGate{ResponseWriter: w, accounts: a.accounts, onlyAccounts: a.onlyAccounts}
+		g := &sessionGate{ResponseWriter: w}
 		g.r = r.WithContext(context.WithValue(r.Context(), gateKey{}, g))
 		next.ServeHTTP(g, g.r)
 	})
-}
-
-// unread answers a request that would act without a vehicle although its session lookup failed. All other handlers
-// only write an answer then, which the gate replaces.
-func unread(w http.ResponseWriter, r *http.Request) bool {
-	g := gateOf(r)
-	if g == nil || g.lost == nil {
-		return false
-	}
-	w.WriteHeader(http.StatusInternalServerError)
-	return true
 }
 
 // uses ties the answer of r to a session.

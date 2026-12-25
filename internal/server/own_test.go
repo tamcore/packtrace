@@ -256,7 +256,7 @@ func TestPresentPasswordIsLimitedPerAccount(t *testing.T) {
 
 func TestAccountPageNeedsASession(t *testing.T) {
 	s := accountSite(t)
-	for _, c := range []*http.Cookie{{Name: cookieName, Value: "x"}, login(t, s.h, testVIN)} {
+	for _, c := range []*http.Cookie{{Name: cookieName, Value: "x"}, {Name: "x", Value: "x"}} {
 		w := check(t, s.h, visit(accountPath, c), http.StatusSeeOther)
 		if to := w.Header().Get("Location"); to != signInAddress {
 			t.Error("leads to", to)
@@ -288,18 +288,4 @@ func TestAccountChangesInTheLog(t *testing.T) {
 	send("wrong password", bound("/username", url.Values{fieldCurrent: {wrong}, fieldLogin: {typed}}), 401, own)
 	send("new login", bound("/username", url.Values{fieldCurrent: {nextPassword}, fieldLogin: {newName}}), 303, own)
 	send("page", fetch(accountPath+"?saved=username"), 200, [2]any{idA, newName})
-}
-
-// With accounts, nobody knows the kind of a session that has ended.
-func TestTextForAnEndedSessionFitsBothKinds(t *testing.T) {
-	s := accountSite(t)
-	for name, c := range map[string]struct {
-		h    http.Handler
-		want string
-	}{"with accounts": {s.h, "Sign in or open the vehicle again\n"}, "without": {New(s.db, false), endedAnswer}} {
-		req := visit(reviewPath, &http.Cookie{Name: cookieName, Value: "x"})
-		if got := check(t, c.h, req, http.StatusUnauthorized).Body.String(); got != c.want {
-			t.Errorf("%s: %q", name, got)
-		}
-	}
 }

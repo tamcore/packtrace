@@ -17,7 +17,7 @@ func (a appServer) removalRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /vehicles/{vehicle}/delete", a.deleteVehicle)
 }
 
-// askReport shows the confirmation step. A vehicle session gets the same answer as for an unknown address.
+// askReport shows the confirmation step.
 func (a appServer) askReport(w http.ResponseWriter, r *http.Request) {
 	v, status := a.subject(r)
 	if status != 0 || v.Owner == "" {

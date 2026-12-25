@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"sync"
@@ -100,7 +98,7 @@ func (a appServer) argon2(ctx context.Context, who party, f func()) bool {
 	return true
 }
 
-// throttle counts the attempts of each key, for example of a vehicle.
+// throttle counts the attempts of each key, for example of a login.
 // ponytail: in-memory limit fits the documented single replica; move to the database for several replicas.
 type throttle struct {
 	mu    sync.Mutex
@@ -141,19 +139,7 @@ func (t *throttle) reset(key string) {
 	delete(t.fails, key)
 }
 
-// verify returns 0 on success, otherwise the HTTP status of the generic failure.
-func (a appServer) verify(ctx context.Context, who party, key, hash, password string) int {
-	if !a.passwords.reserve(key, time.Now()) {
-		return http.StatusTooManyRequests
-	}
-	status := a.compare(ctx, who, hash, password)
-	if status == 0 {
-		a.passwords.reset(key)
-	}
-	return status
-}
-
-// compare is verify without a limit for the attempts.
+// compare returns 0 on success, otherwise the HTTP status of the generic failure.
 func (a appServer) compare(ctx context.Context, who party, hash, password string) int {
 	ok := false
 	if !a.argon2(ctx, who, func() { ok = verifyPassword(hash, password) }) {
@@ -181,104 +167,4 @@ func newPassword(form url.Values) (string, string) {
 		return "", "Use 12 to 128 characters for the new password."
 	}
 	return pw, ""
-}
-
-func (a appServer) enroll(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
-	if r.ParseForm() != nil {
-		a.intro(w, r, "Invalid request", 400)
-		return
-	}
-	v, ok := store.VehicleFor(r.PostForm.Get("vin"))
-	if !ok {
-		a.intro(w, r, badVIN, 400)
-		return
-	}
-	annotate(r, slog.String("vin", v.VIN))
-	pw, msg := newPassword(r.PostForm)
-	if msg != "" {
-		a.intro(w, r, msg, 400)
-		return
-	}
-	now := time.Now()
-	if !a.codes.reserve(v.Key, now) {
-		a.intro(w, r, busy, http.StatusTooManyRequests)
-		return
-	}
-	token, status, err := a.claim(r.Context(), v, r.PostForm.Get("code"), pw, now)
-	if status == 0 {
-		a.codes.reset(v.Key)
-		a.waiting.dropVehicle(v.Key)
-	}
-	if status == http.StatusInternalServerError {
-		fail(w, r, storeEnroll, "Cannot set password", err)
-		return
-	}
-	if status != 0 {
-		a.intro(w, r, failure[status], status)
-		return
-	}
-	a.grant(w, r, token, vehicleLifetime)
-}
-
-// claim consumes code and stores pw. It returns 0 or the HTTP status of the failure, with the error of a status 500.
-func (a appServer) claim(ctx context.Context, v store.Vehicle, code, pw string, now time.Time) (string, int,
-	error) {
-	valid, err := a.db.SetupCodeValid(ctx, v, code, now)
-	if err != nil {
-		return "", http.StatusInternalServerError, err
-	}
-	if !valid {
-		return "", http.StatusUnauthorized, nil
-	}
-	hash := a.hash(ctx, visitor, pw)
-	if hash == "" {
-		return "", http.StatusServiceUnavailable, nil
-	}
-	token, err := a.db.Enroll(ctx, v, code, hash, now)
-	if errors.Is(err, store.ErrDenied) {
-		return "", http.StatusUnauthorized, nil
-	}
-	if err != nil {
-		return "", http.StatusInternalServerError, err
-	}
-	return token, 0, nil
-}
-
-func (a appServer) password(w http.ResponseWriter, r *http.Request) {
-	v, ok := a.boundWithin(w, r, formLimit)
-	if !ok {
-		return
-	}
-	hash, err := a.db.Credential(r.Context(), v)
-	if err != nil {
-		fail(w, r, storeCredential, "Cannot change password", err)
-		return
-	}
-	if hash == "" {
-		a.history(w, r, v, "This vehicle has no password.", http.StatusConflict)
-		return
-	}
-	if status := a.verify(r.Context(), member, v.Key, hash, r.PostForm.Get("current")); status != 0 {
-		a.history(w, r, v, failure[status], status)
-		return
-	}
-	next := ""
-	if r.PostForm.Get("action") != "remove" {
-		pw, msg := newPassword(r.PostForm)
-		if msg != "" {
-			a.history(w, r, v, msg, 400)
-			return
-		}
-		if next = a.hash(r.Context(), member, pw); next == "" {
-			a.history(w, r, v, failure[http.StatusServiceUnavailable], http.StatusServiceUnavailable)
-			return
-		}
-	}
-	token, err := a.db.SetPassword(r.Context(), session(r), v, time.Now(), hash, next)
-	if writeFailed(w, r, storePassword, err, "Cannot change password") {
-		return
-	}
-	a.waiting.dropVehicle(v.Key)
-	a.grant(w, r, token, vehicleLifetime)
 }

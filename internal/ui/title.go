@@ -52,12 +52,6 @@ func (v View) state() string {
 
 func (v View) vehicleState() string {
 	switch {
-	case v.Drop != nil && v.Drop.Suffix != "":
-		return "Enter the vehicle password"
-	case v.Drop != nil:
-		return whichVehicle
-	case v.Suffix == "":
-		return "Open a vehicle"
 	case v.Entry != nil && v.Latest:
 		return "Recalculated preview"
 	case v.Entry != nil:

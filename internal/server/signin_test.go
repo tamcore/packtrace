@@ -29,7 +29,7 @@ const (
 	idC           = "01900000-0000-7000-8000-00000000000c"
 )
 
-// site is an app with accounts. Two of them have the same password, and one has none yet.
+// site is an app with three accounts. Two of them have the same password, and one has none yet.
 type site struct {
 	a   appServer
 	h   http.Handler
@@ -47,9 +47,8 @@ func accountSite(t *testing.T) site {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	a := newApp(db, false, battery.Shipped)
-	a.accounts = true
 	raw, _ := direct(t, dir)
-	s := site{a, a.routes(), db, raw, dir}
+	s := site{a, garageOf(t, db, a.routes()), db, raw, dir}
 	hash := store.HashPassword(password)
 	for id, row := range map[string]string{idA: "'" + ownLogin + "','user','" + hash + "'",
 		idB: "'" + otherLogin + "','admin','" + hash + "'", idC: "'" + noPassword + "','user',''"} {
@@ -108,7 +107,7 @@ func TestSignInStoresAFixedEndAndSetsTheMatchingCookie(t *testing.T) {
 	}
 }
 
-func TestAccountCookieHasTheRulesOfTheVehicleCookie(t *testing.T) {
+func TestSessionCookieAttributes(t *testing.T) {
 	s := accountSite(t)
 	for _, secure := range []bool{false, true} {
 		s.a.secure = secure
@@ -177,7 +176,6 @@ func TestFailedSignInsAreAlike(t *testing.T) {
 
 func TestSignInIsLimitedPerLogin(t *testing.T) {
 	s := accountSite(t)
-	enroll(t, s.h, testVIN, setupCode(t, s.db, testVIN), password, http.StatusSeeOther)
 	calls := counted(t)
 	bodies := map[string]string{}
 	for _, login := range []string{ownLogin, stranger} {
@@ -197,7 +195,6 @@ func TestSignInIsLimitedPerLogin(t *testing.T) {
 	if bodies[ownLogin] != bodies[stranger] {
 		t.Error("the limit shows which login exists")
 	}
-	openWith(t, s.h, testVIN, password, http.StatusSeeOther)
 	signIn(t, s.h, otherLogin)
 
 	for range maxFailures - 1 {
@@ -307,7 +304,7 @@ func TestSignOutEndsOnlyThisSession(t *testing.T) {
 
 func TestFailedSignInKeepsTheSessionOfTheBrowser(t *testing.T) {
 	s := accountSite(t)
-	for _, c := range []*http.Cookie{login(t, s.h, testVIN), signIn(t, s.h, otherLogin)} {
+	for _, c := range []*http.Cookie{signIn(t, s.h, ownLogin), signIn(t, s.h, otherLogin)} {
 		req := signInReq(ownLogin, wrong)
 		req.AddCookie(c)
 		if w := check(t, s.h, req, http.StatusUnauthorized); len(given(w)) != 0 {
@@ -323,20 +320,5 @@ func TestSignInFormIsSmall(t *testing.T) {
 	s := accountSite(t)
 	contains(t, page(t, s.h, &http.Cookie{Name: "x", Value: "x"}, signInAddress), `name="remember"`, "shared device")
 	check(t, s.h, signInReq(ownLogin, strings.Repeat("x", formLimit)), http.StatusBadRequest)
-	contains(t, check(t, s.h, httptest.NewRequest("GET", "/", nil), http.StatusOK).Body.String(), `href="/sign-in"`)
-}
-
-// Without a setting, a release has only the access by VIN.
-func TestAccountsAreInactive(t *testing.T) {
-	s := accountSite(t)
-	c := signIn(t, s.h, ownLogin)
-	h := New(s.db, false)
-	for _, req := range []*http.Request{visit(signInAddress, c), signInReq(ownLogin, password),
-		post("/sign-out", nil, c)} {
-		check(t, h, req, http.StatusNotFound)
-	}
-	lacks(t, page(t, h, c, "/"), signInAddress, ownLogin, "Sign")
-	if _, err := s.db.SignedIn(t.Context(), c.Value, time.Now()); err != nil {
-		t.Error("the inactive server ended the session", err)
-	}
+	contains(t, check(t, s.h, httptest.NewRequest("GET", "/", nil), http.StatusOK).Body.String(), `action="/sign-in"`)
 }

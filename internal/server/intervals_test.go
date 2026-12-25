@@ -67,7 +67,7 @@ func TestConfirmAmbiguous(t *testing.T) {
 	check(t, h, confirmReq(other, path+"/intervals", "0", "false"), 404)
 	stale := confirmReq(c, path+"/intervals", "0", "false")
 	stale.Header.Del("Cookie")
-	stale.AddCookie(other)
+	stale.AddCookie(login(t, h, testVIN))
 	check(t, h, stale, 409)
 	check(t, h, httptest.NewRequest("POST", path+"/intervals", nil), 401)
 	for _, latest := range []string{"false", "true"} {
@@ -149,7 +149,8 @@ func TestShortRestTellsWhatToRecord(t *testing.T) {
 	rec.VIN = testVIN
 	h, _ := app(t)
 	c := login(t, h, testVIN)
-	for _, req := range []*http.Request{upload(t, c, src), upload(t, c, rec.BRC()), dropped(t, rec.BRC())} {
+	for _, req := range []*http.Request{upload(t, c, src), upload(t, c, rec.BRC()), dropped(t, rec.BRC(), c),
+		public(t, rec.BRC())} {
 		w := check(t, h, req, http.StatusUnprocessableEntity)
 		contains(t, w.Body.String(), "too small for a measurement",
 			"Record a longer drive or charge, or export a snapshot of all sensors")

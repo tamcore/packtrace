@@ -3,7 +3,6 @@ package server
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -43,7 +42,7 @@ func threeTrips(t *testing.T) []string {
 func listed(t *testing.T, h http.Handler, req *http.Request) string {
 	t.Helper()
 	to := check(t, h, req, http.StatusSeeOther).Header().Get("Location")
-	if at, _, _ := strings.Cut(to, "?batch="); at == to || at != "/" && !strings.HasPrefix(at, "/vehicles/") {
+	if at, _, _ := strings.Cut(to, "?batch="); at == to || !strings.HasPrefix(at, "/vehicles/") {
 		t.Fatal("no result page", to)
 	}
 	return to
@@ -59,7 +58,7 @@ func tags(t *testing.T, body string, fresh, known int) {
 func TestArchiveWithOneRecordingOpensReport(t *testing.T) {
 	h, db := app(t)
 	src := native(t).BRC()
-	path, c := saved(t, h, dropped(t, zipped(src)))
+	path, c := saved(t, h, zipped(src))
 	if _, raw := entry(t, db, path); len(raw) != 1 || raw[0] != src {
 		t.Fatal("must keep only the recording, byte for byte")
 	}
@@ -89,15 +88,15 @@ func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(db, false)
+	h := newGarage(t, db)
 	old := imported(t, h, login(t, h, testVIN), fixture(t, "snapshot.txt"))
 	other := imported(t, h, login(t, h, siblingVIN), fixture(t, "snapshot.txt"))
 	trips := threeTrips(t)
 	src := brctest.ZIP(brctest.Named("canary/a.brc", trips[2]), brctest.Named("canary/b.brc", trips[0]),
 		brctest.Named("canary/c.brc", trips[2]), brctest.Named("canary/d.brc", trips[1]),
 		brctest.Named("canary.csv", "canary;1"), brctest.Named("__MACOSX/._canary", "\x00"))
-	w := check(t, h, dropped(t, src), http.StatusSeeOther)
-	to, c := w.Header().Get("Location"), cookieOf(t, w, cookieName)
+	c := login(t, h, testVIN)
+	to := listed(t, h, dropped(t, src, c))
 	for range 2 {
 		body := page(t, h, c, to)
 		tags(t, body, 3, 0)
@@ -124,7 +123,7 @@ func TestArchiveOpensHistoryAndSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	h = New(db, false)
+	h = newGarage(t, db)
 	c = login(t, h, testVIN)
 	for i, e := range before[:3] {
 		path := "/reports/" + e.ID
@@ -152,9 +151,9 @@ func TestBatchOnTrend(t *testing.T) {
 	to := listed(t, h, dropped(t, src, c))
 	body := page(t, h, c, to)
 	tags(t, body, 3, 0)
-	split := regexp.MustCompile(`(?s)<section class="card batch".*?href="#saved".*?href="/trend".*?` +
+	split := regexp.MustCompile(`(?s)<section class="card batch".*?href="#saved".*?/trend".*?` +
 		`<div class="split">\s*<section class="history">\s*<h2 id="saved">.*?(<a class="row".*?</a>\s*){3}.*?</section>`)
-	if !split.MatchString(body) || strings.Count(body, `href="/trend"`) != 1 {
+	if !split.MatchString(body) || strings.Count(body, `/trend"`) != 1 {
 		t.Error("the result, the link to the trend and the reports must follow each other")
 	}
 	trend := page(t, h, c, trendPath)
@@ -179,27 +178,9 @@ func TestBatchOnTrend(t *testing.T) {
 	lacks(t, body, "Capture time: 2026-02-09")
 }
 
-func TestArchiveForProtectedVehicleAsksOnce(t *testing.T) {
-	h, db := app(t)
-	enroll(t, h, testVIN, setupCode(t, db, testVIN), password, http.StatusSeeOther)
-	c, id := parked(t, h, zipped(threeTrips(t)...))
-	body := page(t, h, c, dropPath)
-	contains(t, body, "The 3 recordings belong", "···· 0001")
-	noCanary(t, "password page", body)
-	check(t, h, claim(c, id, secret(wrong)), http.StatusUnauthorized)
-	if len(reports(t, db, testVIN)) != 0 {
-		t.Fatal("saved before the password")
-	}
-	w := check(t, h, claim(c, id, secret(password)), http.StatusSeeOther)
-	tags(t, page(t, h, cookieOf(t, w, cookieName), w.Header().Get("Location")), 3, 0)
-	check(t, h, claim(c, id, secret(password)), http.StatusGone)
-	if len(reports(t, db, testVIN)) != 3 {
-		t.Fatal("one report per recording")
-	}
-}
-
 func TestArchiveNeedsOneVehicle(t *testing.T) {
 	h, db := app(t)
+	c := login(t, h, siblingVIN)
 	a, b, none := tripAt(t, testVIN, 0).BRC(), tripAt(t, siblingVIN, 1).BRC(), tripAt(t, "", 2).BRC()
 	for want, files := range map[string][]string{
 		"different vehicles":            {a, b},
@@ -207,30 +188,17 @@ func TestArchiveNeedsOneVehicle(t *testing.T) {
 		"recording 2 of 2 has no valid": {a, none},
 		"recording 1 of 2 has no valid": {none, tripAt(t, "", 3).BRC()},
 	} {
-		w := check(t, h, dropped(t, zipped(files...)), http.StatusUnprocessableEntity)
-		contains(t, w.Body.String(), want, "Nothing was saved")
-		noCanary(t, want, w.Body.String())
-		if len(given(w)) != 0 {
-			t.Error(want, "opened a vehicle")
+		for _, req := range everyUpload(t, c, zipped(files...)) {
+			w := check(t, h, req, http.StatusUnprocessableEntity)
+			contains(t, w.Body.String(), want, "Nothing was saved")
+			noCanary(t, want, w.Body.String())
 		}
 	}
-	c := login(t, h, siblingVIN)
 	src := zipped(a, tripAt(t, testVIN, 1).BRC())
-	for _, req := range everyUpload(t, c, src) {
+	for _, req := range everyForm(t, c, src) {
 		contains(t, check(t, h, req, http.StatusConflict).Body.String(), "belongs to another vehicle")
 	}
 	nothingKept(t, h, db, c)
-}
-
-func TestArchiveWithOneNamelessRecording(t *testing.T) {
-	h, db := app(t)
-	c, id := parked(t, h, zipped(nativeFor(t, "").BRC()))
-	contains(t, page(t, h, c, dropPath), "no valid VIN", `name="confirm"`)
-	manual, _ := url.ParseQuery("vin=" + siblingVIN + "&confirm=yes")
-	saved(t, h, claim(c, id, manual))
-	if len(reports(t, db, siblingVIN)) != 1 {
-		t.Fatal("not saved")
-	}
 }
 
 func TestArchiveInFormOfOpenVehicle(t *testing.T) {
@@ -271,9 +239,9 @@ IF (SELECT count(*) FROM reports)=2 THEN RAISE 'canary'; END IF; RETURN NEW; END
 		start, end = "CREATE TRIGGER late BEFORE INSERT ON reports FOR EACH ROW EXECUTE FUNCTION late()", end+" ON reports"
 	}
 	exec(start)
-	h, src := New(db, false), zipped(threeTrips(t)...)
-	noCanary(t, "error", check(t, h, dropped(t, src), http.StatusInternalServerError).Body.String())
+	h, src := newGarage(t, db), zipped(threeTrips(t)...)
 	c := login(t, h, testVIN)
+	noCanary(t, "error", check(t, h, dropped(t, src, c), http.StatusInternalServerError).Body.String())
 	nothingKept(t, h, db, c)
 	exec(end)
 	tags(t, page(t, h, c, listed(t, h, dropped(t, src, c))), 3, 0)
@@ -298,12 +266,12 @@ func TestRejectedArchiveStoresNothing(t *testing.T) {
 		"2 different CSV recordings": brctest.ZIP(brctest.Named("canary.csv", native(t).Long()),
 			brctest.Named("b.csv", native(t).Wide(";"))),
 	} {
-		for _, req := range append(everyUpload(t, c, src), dropped(t, src)) {
+		for _, req := range append(everyUpload(t, c, src), public(t, src)) {
 			w := check(t, h, req, http.StatusUnprocessableEntity)
 			contains(t, w.Body.String(), want, "Nothing was saved")
 			noCanary(t, want, w.Body.String())
 		}
 	}
-	check(t, h, dropped(t, whole+strings.Repeat("x", limit)), http.StatusRequestEntityTooLarge)
+	check(t, h, dropped(t, whole+strings.Repeat("x", limit), c), http.StatusRequestEntityTooLarge)
 	nothingKept(t, h, db, c)
 }

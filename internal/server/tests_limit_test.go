@@ -15,7 +15,7 @@ import (
 func confirmedReports(t *testing.T, db *store.Store, c *http.Cookie, from time.Time, count int) {
 	t.Helper()
 	const intervals = 100
-	v, _ := store.VehicleFor(testVIN)
+	v := ownedCar(t, db, testVIN)
 	r, err := battery.Analyze([]string{fixture(t, "duplicates.csv")})
 	if err != nil {
 		t.Fatal(err)

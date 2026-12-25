@@ -60,16 +60,16 @@ func reads(name string) bool { return name == doList || name == doShow || name =
 func TestAdminRoutesNeedAnAdmin(t *testing.T) {
 	t.Parallel()
 	s := accountSite(t)
-	user, vehicle := signIn(t, s.h, ownLogin), login(t, s.h, testVIN)
+	user := signIn(t, s.h, ownLogin)
 	missing := check(t, s.h, visit("/admin/nothing", user), http.StatusNotFound).Body.String()
 	before := s.accounts(t)
 	for name, prepare := range adminRequests {
 		if got := check(t, s.h, prepare(user), http.StatusNotFound).Body.String(); got != missing {
 			t.Errorf("%s: a user gets %q", name, got)
 		}
-		for _, c := range []*http.Cookie{vehicle, {Name: cookieName, Value: "x"}} {
+		for _, c := range []*http.Cookie{{Name: "x", Value: "x"}, {Name: cookieName, Value: "x"}} {
 			if got := check(t, s.h, prepare(c), http.StatusUnauthorized).Body.String(); got != signInAgain+"\n" {
-				t.Errorf("%s without an account session: %q", name, got)
+				t.Errorf("%s without a session: %q", name, got)
 			}
 		}
 	}
@@ -194,14 +194,10 @@ func TestAdminChangesAnotherAccount(t *testing.T) {
 func TestDeletionNamesWhatStays(t *testing.T) {
 	s := accountSite(t)
 	admin := signIn(t, s.h, otherLogin)
-	s.exec(t, "INSERT INTO vehicles VALUES('vehicle-a','"+idA+"','digest','0001',1,NULL,1)")
-	v, _ := store.VehicleFor(testVIN)
-	c := login(t, s.h, testVIN)
-	imported(t, s.h, c, fixture(t, startFile))
-	entered(t, s.h, c, minimal())
-	for _, table := range []string{"reports", "independent_tests"} {
-		s.exec(t, "UPDATE "+table+" SET owner='"+idA+"',vehicle='vehicle-a' WHERE vehicle='"+v.Key+"'")
-	}
+	own := driver{store.Account{ID: idA, Login: ownLogin}, signIn(t, s.h, ownLogin)}
+	v := own.add(t, s.db, testVIN)
+	saveFor(t, s.h, own.cookie, v, "")
+	check(t, s.h, confirmForm(own.cookie, home(v)+testsPath, minimal()), http.StatusSeeOther)
 	contains(t, page(t, s.h, admin, pathA+"/delete"), "Delete "+ownLogin+"?", "1 report and 1 entered battery test.",
 		"Keep the account")
 	to := check(t, s.h, adminRequests[doDelete](admin), http.StatusSeeOther).Header().Get("Location")

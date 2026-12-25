@@ -36,7 +36,7 @@ func anyone(path string) *http.Request { return httptest.NewRequest(http.MethodG
 
 func TestVisitorGetsALinkForEachFormat(t *testing.T) {
 	_, db := app(t)
-	h := NewFor(ByAccount, db, false)
+	h := New(db, false)
 	for name, src := range map[string]string{"brc": native(t).BRC(), "snapshot": fixture(t, startFile),
 		"csv": fixture(t, "constant.csv"), "zip": zipped(native(t).BRC())} {
 		to := published(t, h, src)
@@ -60,7 +60,7 @@ func TestVisitorGetsALinkForEachFormat(t *testing.T) {
 
 func TestLinkIsTheOnlyWayToAPublicReport(t *testing.T) {
 	_, db := app(t)
-	h := NewFor(ByAccount, db, false)
+	h := New(db, false)
 	src := native(t).BRC()
 	to, again := published(t, h, src), published(t, h, src)
 	if to == again {
@@ -89,7 +89,7 @@ func TestLinkIsTheOnlyWayToAPublicReport(t *testing.T) {
 func TestLinkIsNotInTheLog(t *testing.T) {
 	_, db, dir := openApp(t)
 	var log bytes.Buffer
-	h := AccessLog(slog.New(slog.NewJSONHandler(&log, nil)), NewFor(ByAccount, db, false))
+	h := AccessLog(slog.New(slog.NewJSONHandler(&log, nil)), New(db, false))
 	to := published(t, h, native(t).BRC())
 	link := strings.TrimPrefix(to, linkPath)
 	for _, path := range append(reportPages(to), "/"+to, to+"/unknown") {
@@ -106,7 +106,7 @@ func TestLinkIsNotInTheLog(t *testing.T) {
 
 func TestAdminDeletesAPublicReport(t *testing.T) {
 	_, db := app(t)
-	h := NewFor(ByAccount, db, false)
+	h := New(db, false)
 	to := published(t, h, native(t).BRC())
 	id, err := db.Linked(t.Context(), strings.TrimPrefix(to, linkPath))
 	if err != nil {
@@ -135,7 +135,7 @@ func TestAdminDeletesAPublicReport(t *testing.T) {
 
 func TestRefusedPublicUploadSavesNothing(t *testing.T) {
 	_, db, dir := openApp(t)
-	h := NewFor(ByAccount, db, false)
+	h := New(db, false)
 	before := contents(t, dir)
 	for text, src := range map[string]string{"exactly one recording": zipped(threeTrips(t)...),
 		"battery": "x", "": zipped()} {
@@ -147,28 +147,45 @@ func TestRefusedPublicUploadSavesNothing(t *testing.T) {
 	}
 }
 
+// askedPublic uploads a file that needs an answer. It returns the cookie of the browser and the ID in the form.
+func askedPublic(t *testing.T, h http.Handler, src string) (*http.Cookie, string) {
+	t.Helper()
+	w := check(t, h, public(t, src), http.StatusSeeOther)
+	if to := w.Header().Get("Location"); to != publicPath {
+		t.Fatal("no question", to)
+	}
+	c := cookieOf(t, w, dropCookie)
+	if !c.HttpOnly || c.SameSite != http.SameSiteStrictMode {
+		t.Error("cookie attributes", c)
+	}
+	body := page(t, h, c, publicPath)
+	contains(t, body, "Unknown vehicle", `action="/upload/answer"`)
+	lacks(t, body, "vehicle that is open", "sign out", "close the vehicle")
+	return c, importID.FindStringSubmatch(body)[1]
+}
+
+func publicAnswer(c *http.Cookie, id, action, profile string) *http.Request {
+	return confirmForm(c, publicPath+"/answer", url.Values{"id": {id}, fieldAction: {action}, fieldProfile: {profile}})
+}
+
+// filed counts the reports without an account.
+func filed(t *testing.T, db *store.Store) int {
+	t.Helper()
+	_, total, err := db.AllEntries(t.Context(), true, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return total
+}
+
 func TestVisitorAnswersTheProfileQuestion(t *testing.T) {
 	_, db := app(t)
-	a := newApp(db, false, twoPacks())
-	a.accounts, a.onlyAccounts = true, true
-	h := a.routes()
+	h := newApp(db, false, twoPacks()).routes()
 	src := strings.Replace(fixture(t, startFile), "Selected connection profile:Skoda Enyaq", "", 1)
-	ask := func() (*http.Cookie, string) {
-		w := check(t, h, public(t, src), http.StatusSeeOther)
-		if to := w.Header().Get("Location"); to != publicPath {
-			t.Fatal("no question", to)
-		}
-		c := cookieOf(t, w, dropCookie)
-		body := page(t, h, c, publicPath)
-		contains(t, body, "Synthetic B", "Unknown vehicle", `action="/upload/answer"`)
-		lacks(t, body, "vehicle that is open", "sign out", "close the vehicle")
-		return c, importID.FindStringSubmatch(body)[1]
-	}
 	reply := func(c *http.Cookie, id, action, profile string, status int) string {
-		form := url.Values{"id": {id}, fieldAction: {action}, fieldProfile: {profile}}
-		return check(t, h, confirmForm(c, publicPath+"/answer", form), status).Header().Get("Location")
+		return check(t, h, publicAnswer(c, id, action, profile), status).Header().Get("Location")
 	}
-	c, id := ask()
+	c, id := askedPublic(t, h, src)
 	check(t, h, anyone(publicPath), http.StatusGone)
 	reply(c, "stale", saveAction, otherProfile, http.StatusGone)
 	reply(c, id, saveAction, "", http.StatusUnprocessableEntity)
@@ -176,20 +193,44 @@ func TestVisitorAnswersTheProfileQuestion(t *testing.T) {
 	to := reply(c, id, saveAction, otherProfile, http.StatusSeeOther)
 	contains(t, page(t, h, c, to), "Synthetic B")
 	reply(c, id, saveAction, otherProfile, http.StatusGone)
-	c, id = ask()
+	c, id = askedPublic(t, h, src)
 	if to = reply(c, id, cancelAction, "", http.StatusSeeOther); to != "/" {
 		t.Error("cancel leads to", to)
 	}
 	check(t, h, visit(publicPath, c), http.StatusGone)
-	if _, total, err := db.AllEntries(t.Context(), true, 1); err != nil || total != 1 {
-		t.Error("one answer must give one report", total, err)
+	if filed(t, db) != 1 {
+		t.Error("one answer must give one report")
+	}
+}
+
+func TestPublicQuestionBelongsToOneBrowser(t *testing.T) {
+	_, db := app(t)
+	a := newApp(db, false, battery.Shipped)
+	h, src := garageOf(t, db, a.routes()), otherModel(t)
+	c, id := askedPublic(t, h, src)
+	stranger, _ := askedPublic(t, h, src)
+	check(t, h, publicAnswer(stranger, id, saveAction, defaultProfile), http.StatusGone)
+	check(t, h, publicAnswer(&http.Cookie{Name: "x"}, id, saveAction, defaultProfile), http.StatusGone)
+	foreign := publicAnswer(c, id, saveAction, defaultProfile)
+	foreign.Header.Set("Origin", "https://elsewhere.test")
+	check(t, h, foreign, http.StatusForbidden)
+	for name, end := range map[string]*http.Request{"new upload": public(t, src),
+		signedOut: post("/sign-out", nil, nil)} {
+		end.AddCookie(stranger)
+		check(t, h, end, http.StatusSeeOther)
+		if _, ok := a.waiting.get(dropKey(stranger.Value)); ok {
+			t.Error(name, "leaves the earlier upload")
+		}
+	}
+	check(t, h, publicAnswer(c, id, saveAction, defaultProfile), http.StatusSeeOther)
+	if filed(t, db) != 1 {
+		t.Error("only one answer was given")
 	}
 }
 
 func TestVisitorsLeaveASlotForAccounts(t *testing.T) {
 	_, db := app(t)
 	a := newApp(db, false, battery.Shipped)
-	a.accounts, a.onlyAccounts = true, true
 	h := a.routes()
 	to := published(t, h, native(t).BRC())
 	if !a.uploads.join(visitor) {

@@ -1,10 +1,10 @@
-suite: access and first admin
+suite: first admin
 templates:
   - templates/deployment.yaml
   - templates/admin-secret.yaml
 set: {goMemoryLimit: ""}
 tests:
-  - it: keeps the access by VIN without a Secret or a variable by default
+  - it: sets no Secret and no variable by default
     template: templates/deployment.yaml
     asserts:
       - equal:
@@ -14,16 +14,10 @@ tests:
   - it: creates no Secret by default
     template: templates/admin-secret.yaml
     asserts: [{hasDocuments: {count: 0}}]
-  - it: passes the access setting
+  - it: refuses the access setting of older charts
     template: templates/deployment.yaml
-    set: {access: accounts}
-    asserts:
-      - contains: {path: "spec.template.spec.containers[0].args", content: --access=accounts}
-      - notExists: {path: "spec.template.spec.containers[0].env"}
-  - it: refuses another access setting
-    template: templates/deployment.yaml
-    set: {access: all}
-    asserts: [{failedTemplate: {errorPattern: "/access"}}]
+    set: {access: vin}
+    asserts: [{failedTemplate: {errorPattern: "access"}}]
   - it: generates a password that stays after an uninstall
     template: templates/admin-secret.yaml
     set: {admin.generateSecret: true}
@@ -35,7 +29,7 @@ tests:
       - matchRegex: {path: data.password, pattern: "^[a-zA-Z0-9]{32}$", decodeBase64: true}
   - it: refers to the generated Secret
     template: templates/deployment.yaml
-    set: {access: both, admin.generateSecret: true, admin.key: other}
+    set: {admin.generateSecret: true, admin.key: other}
     asserts:
       - equal:
           path: "spec.template.spec.containers[0].env"
@@ -68,7 +62,7 @@ tests:
       - matchRegex: {path: data.password, pattern: "^[a-zA-Z0-9]{32}$", decodeBase64: true}
   - it: uses your own Secret with its key
     template: templates/deployment.yaml
-    set: {access: both, admin.username: chief, admin.existingSecret: my-admin, admin.key: pass}
+    set: {admin.username: chief, admin.existingSecret: my-admin, admin.key: pass}
     asserts:
       - equal:
           path: "spec.template.spec.containers[0].env"
@@ -105,7 +99,7 @@ tests:
     asserts: [{hasDocuments: {count: 0}}]
   - it: sets both variables beside PostgreSQL and the memory target of Go
     template: templates/deployment.yaml
-    set: {postgresql.existingSecret: packtrace-db, access: both, admin.existingSecret: my-admin, goMemoryLimit: 300MiB}
+    set: {postgresql.existingSecret: packtrace-db, admin.existingSecret: my-admin, goMemoryLimit: 300MiB}
     asserts:
       - lengthEqual: {path: "spec.template.spec.containers[0].env", count: 4}
       - contains:
@@ -123,10 +117,10 @@ tests:
     template: templates/deployment.yaml
     set: {admin.username: "no name"}
     asserts: [{failedTemplate: {errorPattern: "/admin/username"}}]
-  # helm upgrade --reuse-values takes the defaults of the old chart, which has neither value.
+  # helm upgrade --reuse-values takes the defaults of the old chart, which has no such value.
   - it: renders the default with the values of an older chart
     template: templates/deployment.yaml
-    set: {access: null, admin: null}
+    set: {admin: null}
     asserts:
       - equal:
           path: "spec.template.spec.containers[0].args"
@@ -134,7 +128,7 @@ tests:
       - notExists: {path: "spec.template.spec.containers[0].env"}
   - it: creates no Secret with the values of an older chart
     template: templates/admin-secret.yaml
-    set: {access: null, admin: null}
+    set: {admin: null}
     asserts: [{hasDocuments: {count: 0}}]
   - it: takes the default name and key without them
     template: templates/deployment.yaml

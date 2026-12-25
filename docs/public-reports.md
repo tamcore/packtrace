@@ -1,6 +1,6 @@
 # Public reports
 
-With [`--access accounts`](accounts.md#access-setting), a visitor can upload one Car Scanner file on the start page without an account. Packtrace saves the report and opens it at its own address, `/r/` and 48 random characters. This address is permanent.
+A visitor can upload one Car Scanner file on the start page without an account. Packtrace saves the report and opens it at its own address, `/r/` and 48 random characters. This address is permanent.
 
 - **The link is the only key.** Everyone who has it can open the report, its recalculated preview and its PDFs. Nobody can change the report with it, and it does not give access to the original file.
 - **Packtrace cannot show a link again.** The database stores only its digest. If you lose the link, only an admin can find the report.

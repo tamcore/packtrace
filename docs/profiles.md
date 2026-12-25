@@ -94,14 +94,14 @@ The snapshot never changes. A changed preference, a new registry version or a re
 
 The history page shows under **Vehicle profile** how the next import gets its profile. Select a variant and **Remember this profile** to store it for this vehicle. **Clear remembered profile** returns to the automatic selection. An import never changes this setting. Packtrace asks if an export [contradicts](import.md#matching-rule) the remembered profile.
 
-- The setting belongs to the full VIN. Another VIN with the same last four characters has its own.
-- It needs the same session, password and session-bound form value as an upload. After the password changes, old sessions cannot change it.
-- A vehicle without a password can be opened by anyone who knows the VIN. That person can also change this setting. Saved reports stay unchanged and each one shows its own profile.
+- The setting belongs to one vehicle of your account.
+- It needs the same session and session-bound form value as an upload. After the password changes, old sessions cannot change it.
+- Saved reports stay unchanged and each one shows its own profile.
 - It names a vehicle and pack. If a release has a newer version of the variant, the next import uses the newest version without a question, and the report stores that version as `confirmed`. This is correct because all versions of one ID describe the same make, model and pack. The registry refuses anything else. The stored setting keeps the version that the user remembered, and `packtrace delete` shows that version. A selection from an upload form that is older than the release works the same way.
 - If a release does not contain the remembered variant, imports stop with a message until a user clears it. Packtrace does not fall back to the default silently.
-- The access log records the request path and the VIN, as for every request, but not the profile.
+- The access log records the request path, but not the profile.
 
-The operator can remove it, see [Delete a report or its sources](operations.md#delete-a-report-or-its-sources).
+**Clear remembered profile** and the deletion of the last report remove it.
 
 ## Comparable reports
 

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -224,7 +225,7 @@ func TestConfirmationOfAnOldPlaceMovesNothing(t *testing.T) {
 func TestOnlyAnAdminMovesEntries(t *testing.T) {
 	x := fullArchive(t)
 	target := newcomer(t, x.db, "receiver")
-	open := login(t, x.h, testVIN)
+	open := &http.Cookie{Name: "x", Value: "x"}
 	before := contents(t, x.dir)
 	for _, entry := range []string{x.own, x.former, x.public, x.entry} {
 		for c, status := range map[*http.Cookie]int{x.a.cookie: 404, target.cookie: 404, open: 401} {
@@ -249,12 +250,12 @@ func TestFormerAdminMovesNothing(t *testing.T) {
 			entry := []string{x.own, x.entry}[i]
 			r := x.post(entry, sure(assignTo(newcomer(t, x.db, "receiver"), "", entry)))
 			var before map[string][]string
-			interrupt(t, r, func() {
+			r.Body = io.NopCloser(&trigger{r.Body, func() {
 				if err := end(); err != nil {
 					t.Error(err)
 				}
 				before = contents(t, x.dir)
-			})
+			}})
 			check(t, x.h, r, http.StatusUnauthorized)
 			if before == nil || !reflect.DeepEqual(contents(t, x.dir), before) {
 				t.Error("moved an entry after the end of the role")

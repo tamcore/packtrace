@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http"
 	"net/url"
 	"strings"
 	"testing"
@@ -8,35 +9,27 @@ import (
 	"time"
 
 	"github.com/tamcore/packtrace/internal/battery"
-	"github.com/tamcore/packtrace/internal/store"
 )
 
 func TestSessionEndRemovesPendingUpload(t *testing.T) {
-	_, db := app(t)
-	a := newApp(db, false, twoPacks())
-	h := a.routes()
-	src := fixture(t, startFile)
-	gone := func(why string) {
-		t.Helper()
-		if n := len(a.waiting.items); n != 0 {
-			t.Fatal(why, n)
+	for name, end := range map[string]func(c *http.Cookie) *http.Request{
+		signedOut:      func(c *http.Cookie) *http.Request { return post("/sign-out", nil, c) },
+		"everywhere":   func(c *http.Cookie) *http.Request { return ownReq(c, "/sign-out", url.Values{}) },
+		"new password": func(c *http.Cookie) *http.Request { return passwordReq(c, password) },
+		"other account": func(c *http.Cookie) *http.Request {
+			r := signInReq(otherLogin, password)
+			r.AddCookie(c)
+			return r
+		},
+	} {
+		s := accountSite(t)
+		c := signIn(t, s.h, ownLogin)
+		unplaced(t, s.h, c, fixture(t, startFile))
+		check(t, s.h, end(c), http.StatusSeeOther)
+		if n := len(s.a.waiting.items); n != 0 {
+			t.Fatal(name, n)
 		}
 	}
-	c := login(t, h, testVIN)
-	asked(t, h, c, src)
-	check(t, h, post("/close", nil, c), 303)
-	gone("closed vehicle")
-	c = login(t, h, testVIN)
-	asked(t, h, c, src)
-	check(t, h, post("/open", url.Values{fieldVIN: {siblingVIN}}, c), 303)
-	gone("switched vehicle")
-	c = login(t, h, testVIN)
-	asked(t, h, c, src)
-	owner := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	gone("new password")
-	asked(t, h, openWith(t, h, testVIN, password, 303), src)
-	check(t, h, confirmForm(owner, "/password", change(password+"2")), 303)
-	gone("password change from another session")
 }
 
 func TestPendingUploadLifetime(t *testing.T) {
@@ -110,7 +103,7 @@ func TestPendingUploadLimits(t *testing.T) {
 func TestFullWaitingRoomExplains(t *testing.T) {
 	_, db := app(t)
 	a := newApp(db, false, twoPacks())
-	h := a.routes()
+	h := garageOf(t, db, a.routes())
 	c := login(t, h, testVIN)
 	for i := range waitingCount {
 		a.waiting.hold(strings.Repeat("k", i+1), pending{}, time.Now().Add(time.Hour))
@@ -133,7 +126,7 @@ func TestVisitorsCannotFillWaitingRoom(t *testing.T) {
 		}
 	}
 	if w.hold("more", pending{anonymous: true}, end) || !w.hold("session", pending{}, end) {
-		t.Fatal("visitors must leave places for open vehicles")
+		t.Fatal("visitors must leave places for accounts")
 	}
 	w = newWaiting()
 	half := []part{{files: []string{strings.Repeat("x", anonymousBytes/2)}}}
@@ -145,62 +138,15 @@ func TestVisitorsCannotFillWaitingRoom(t *testing.T) {
 	}
 	_, db := app(t)
 	a := newApp(db, false, battery.Shipped)
-	for i := range anonymousCount {
-		a.waiting.hold(key(i), pending{anonymous: true}, end)
-	}
-	full := check(t, a.routes(), dropped(t, nativeFor(t, "").BRC()), 503).Body.String()
-	contains(t, full, "Nothing was saved")
-	saved(t, a.routes(), dropped(t, native(t).BRC()))
-}
-
-// Everybody can open a vehicle without a password, so these sessions share the places of the visitors.
-func TestOpenVehiclesLeavePlacesForOwners(t *testing.T) {
-	_, db := app(t)
-	a := newApp(db, false, twoPacks())
-	a.accounts = true
-	h, src := a.routes(), fixture(t, startFile)
-	owner := enroll(t, h, siblingVIN, setupCode(t, db, siblingVIN), password, 303)
-	user := newcomer(t, db, loginA)
-	car := user.add(t, db, testVIN)
+	h := garageOf(t, db, a.routes())
 	for range anonymousCount {
-		asked(t, h, login(t, h, testVIN), src)
+		askedPublic(t, h, otherModel(t))
 	}
-	stranger := login(t, h, testVIN)
-	contains(t, check(t, h, upload(t, stranger, src), 503).Body.String(), "select the profile in the form")
-	check(t, h, uploadAs(t, stranger, otherProfile, src), 303)
-	check(t, h, dropped(t, nativeFor(t, "").BRC()), 503)
-	asked(t, h, owner, src)
-	r := uploadAs(t, user.cookie, askFirst, src)
-	r.URL.Path = home(car) + "/reports"
-	if to := check(t, h, r, 303).Header().Get("Location"); to != reviewPath {
-		t.Error("the upload of an account does not wait", to)
-	}
-	if n := len(a.waiting.items); n != anonymousCount+2 {
+	full := check(t, h, public(t, otherModel(t)), http.StatusServiceUnavailable).Body.String()
+	contains(t, full, "Nothing was saved", `role="alert"`)
+	published(t, h, native(t).BRC())
+	asked(t, h, login(t, h, testVIN), otherModel(t))
+	if n := len(a.waiting.items); n != anonymousCount+1 {
 		t.Error(n, "uploads wait")
-	}
-}
-
-// The password changes after the check and before the save.
-func TestDropRechecksAuthorization(t *testing.T) {
-	h, db := app(t)
-	owner := enroll(t, h, testVIN, setupCode(t, db, testVIN), password, 303)
-	c, id := parked(t, h, native(t).BRC())
-	v, _ := store.VehicleFor(testVIN)
-	original := verifyPassword
-	t.Cleanup(func() { verifyPassword = original })
-	verifyPassword = func(hash, pw string) bool {
-		if _, err := db.SetPassword(t.Context(), owner.Value, v, time.Now(), hash, "changed"); err != nil {
-			t.Error(err)
-		}
-		return original(hash, pw)
-	}
-	w := check(t, h, claim(c, id, secret(password)), 401)
-	for _, c := range given(w) {
-		if c.Name == cookieName {
-			t.Error("opened a session")
-		}
-	}
-	if len(reports(t, db, testVIN)) != 0 {
-		t.Fatal("saved with an old password")
 	}
 }
