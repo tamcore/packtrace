@@ -58,6 +58,7 @@ var adminRequests = map[string]func(*http.Cookie) *http.Request{
 func reads(name string) bool { return name == doList || name == doShow || name == doAsk }
 
 func TestAdminRoutesNeedAnAdmin(t *testing.T) {
+	t.Parallel()
 	s := accountSite(t)
 	user, vehicle := signIn(t, s.h, ownLogin), login(t, s.h, testVIN)
 	missing := check(t, s.h, visit("/admin/nothing", user), http.StatusNotFound).Body.String()
@@ -91,6 +92,7 @@ func TestAdminRoutesNeedAnAdmin(t *testing.T) {
 
 // The admin loses the session or the role before the request, while the server reads the form, or before the answer.
 func TestFormerAdminChangesAndSeesNothing(t *testing.T) {
+	t.Parallel()
 	ends := func(t *testing.T, s site, c *http.Cookie) map[string]func() error {
 		return map[string]func() error{
 			signedOut: func() error { return s.db.SignOut(t.Context(), c.Value) },

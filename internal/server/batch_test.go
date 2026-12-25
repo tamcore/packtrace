@@ -280,6 +280,7 @@ IF (SELECT count(*) FROM reports)=2 THEN RAISE 'canary'; END IF; RETURN NEW; END
 }
 
 func TestRejectedArchiveStoresNothing(t *testing.T) {
+	t.Parallel()
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	good := native(t).BRC()

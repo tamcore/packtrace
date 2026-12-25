@@ -15,6 +15,7 @@ func reportPath(location string) string {
 
 // A failed upload must lead to a page with the form, so that the user can try again.
 func TestFailedUploadOffersTheFormAgain(t *testing.T) {
+	t.Parallel()
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	crossed := upload(t, login(t, h, siblingVIN), native(t).BRC())

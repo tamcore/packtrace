@@ -19,6 +19,7 @@ func crowded() string {
 }
 
 func TestReportSaysThatChargeReadingsAreUnchecked(t *testing.T) {
+	t.Parallel()
 	h, db := app(t)
 	c := login(t, h, testVIN)
 	path := imported(t, h, c, crowded())

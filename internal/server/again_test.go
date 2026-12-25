@@ -95,6 +95,7 @@ func reveal(t *testing.T, dir, table string) {
 }
 
 func TestUploadWaitsAgainAfterAFailure(t *testing.T) {
+	t.Parallel()
 	const saves, unlocks, profiles = "summaries", "sessions", "profile_preferences"
 	for name, c := range map[string]struct {
 		prepare func(*testing.T) failing

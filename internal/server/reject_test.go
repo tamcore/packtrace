@@ -54,6 +54,7 @@ func neverSaved(t *testing.T, want string, files map[string]string) {
 
 // Every recording of a batch must prove its vehicle, also one that would give no report.
 func TestUnverifiedRecordingRejectsArchive(t *testing.T) {
+	t.Parallel()
 	good, rest := tripAt(t, testVIN, 0).BRC(), atRest(t, 1)
 	other := tripAt(t, testVIN, 2).BRC()
 	nameless := strings.Replace(rest, testVIN, "TESTI0000000O0001", 1)

@@ -200,6 +200,7 @@ func (x archive) demotion(t *testing.T) func() error {
 }
 
 func TestFormerAdminGetsNoData(t *testing.T) {
+	t.Parallel()
 	for route := range adminAnswers(noArchive) {
 		t.Run(route, func(t *testing.T) {
 			x := fullArchive(t)
@@ -214,6 +215,7 @@ func TestFormerAdminGetsNoData(t *testing.T) {
 }
 
 func TestLinksOfAnAdminWork(t *testing.T) {
+	t.Parallel()
 	x := fullArchive(t)
 	seen := crawl(t, x.h, x.admin.cookie, adminReports, func(body string) { lacks(t, body, "Close vehicle") })
 	for _, want := range []string{"/admin" + x.own + "/latest", "/admin" + x.public, "/admin" + x.entry,
@@ -225,6 +227,7 @@ func TestLinksOfAnAdminWork(t *testing.T) {
 }
 
 func TestPagesOfTheListOfAnAdmin(t *testing.T) {
+	t.Parallel()
 	const total = 205
 	h, db, _ := openApp(t)
 	admin := chief(t, db)

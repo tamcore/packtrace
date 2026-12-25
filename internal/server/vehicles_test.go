@@ -1,6 +1,7 @@
 package server
 
 import (
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -126,6 +127,7 @@ func accountOf(t *testing.T, db *store.Store, r *http.Request) store.Account {
 }
 
 func TestLiveAccountWrites(t *testing.T) {
+	t.Parallel()
 	for name, prepare := range accountWrites() {
 		t.Run(name, func(t *testing.T) {
 			g, dir, req := parkedCar(t, prepare)
@@ -139,6 +141,7 @@ func TestLiveAccountWrites(t *testing.T) {
 }
 
 func TestLiveAccountGetsItsAnswer(t *testing.T) {
+	t.Parallel()
 	for name, a := range accountAnswers() {
 		t.Run(name, func(t *testing.T) {
 			g, _, req := parkedCar(t, a.prepare)
@@ -153,18 +156,19 @@ func TestLiveAccountGetsItsAnswer(t *testing.T) {
 }
 
 func TestEndedAccountSessionChangesNothing(t *testing.T) {
+	t.Parallel()
 	for name, prepare := range accountWrites() {
 		for how, end := range accessEnds {
 			t.Run(name+"/"+how, func(t *testing.T) {
 				g, dir, req := parkedCar(t, prepare)
 				revoke := end(t, g.db, req)
 				var before map[string][]string
-				interrupt(t, req, func() {
+				req.Body = io.NopCloser(&trigger{req.Body, func() {
 					if err := revoke(); err != nil {
 						t.Error(err)
 					}
 					before = contents(t, dir)
-				})
+				}})
 				check(t, g, req, 401)
 				if before == nil {
 					t.Fatal("the session did not end")
@@ -178,6 +182,7 @@ func TestEndedAccountSessionChangesNothing(t *testing.T) {
 }
 
 func TestEndedAccountSessionGetsNoVehicleData(t *testing.T) {
+	t.Parallel()
 	for name, a := range accountAnswers() {
 		for how, end := range accessEnds {
 			t.Run(name+"/"+how, func(t *testing.T) {
