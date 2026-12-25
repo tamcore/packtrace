@@ -16,6 +16,7 @@ This page is for the operator. The [design](accounts-design.md) explains the rea
 
 - A report belongs to an account or to a VIN history, never to both. In `both`, the VIN does not show the reports of an account, also not with the vehicle password, and an account does not show the history of the VIN.
 - You can change the value at each start. No change of the value deletes data. With `vin`, the reports of accounts stay hidden until accounts are on again.
+- A change of the value ends no session. An ignored session works again when its access is on again, until its normal end. To end it before, sign out or set a new password.
 - `both` is for the time of the change. Keep it short, because a VIN history without a vehicle password is open to everyone who knows the VIN.
 - **An admin can read all reports** in `both` and `accounts`, also those of a VIN history with a vehicle password.
 
