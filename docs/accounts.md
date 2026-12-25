@@ -10,7 +10,8 @@ On the first start, Packtrace creates one admin before it accepts requests.
 
 | Variables | First admin |
 | --- | --- |
-| None | Username `admin`, password `admin` |
+| None, with an empty database | Username `admin`, password `admin` |
+| None, with reports or battery tests in the database | The server does not start and changes nothing. Set both variables. Otherwise everybody could read these reports with the default password |
 | `PACKTRACE_ADMIN_USER` and `PACKTRACE_ADMIN_PASS` | Your values. The username has 3 to 32 of the characters `a-z`, `0-9`, `.`, `_` and `-`, the password 12 to 128 characters. A line break at the end of the password does not count |
 | Only one of them, or an invalid or empty value | The server does not start. The message names the variables and never their values |
 
@@ -27,7 +28,7 @@ Versions before the first release let people open a history with a VIN and an op
 
 1. Back up the database, see [Operator data lifecycle](operations.md).
 2. Remove `--access` from the command, or `access` from the Helm values. The server and the chart refuse it.
-3. Set both variables for the first admin, or close the server to the network. Start the new version and sign in.
+3. Set both variables for the first admin. Without them, the server does not start if the database has reports or battery tests. Start the new version and sign in.
 4. Add an account for each person under **Admin**, and give them their one-time code through a private channel. The code is valid for 24 hours, and the person sets the password with it.
 5. [Assign](#assign-reports) the reports without an owner to the accounts, or delete them. Only admins see them. A VIN is no proof, so confirm the owner first. `packtrace stats` shows [how many are left](operations.md#counts-and-size-by-age).
 

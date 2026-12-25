@@ -28,8 +28,10 @@ func prepareAccess(ctx context.Context, db *store.Store, log *slog.Logger) error
 	}
 	password = strings.TrimRight(password, "\r\n") // a file in a Secret often ends with a line break
 	err := db.CreateFirstAdmin(ctx, login, password, time.Now())
-	if errors.Is(err, store.ErrFirstAdmin) {
-		return fmt.Errorf("check %s and %s: %w", envAdminUser, envAdminPass, store.ErrFirstAdmin)
+	for _, reason := range []error{store.ErrFirstAdmin, store.ErrOwnAdmin} {
+		if errors.Is(err, reason) {
+			return fmt.Errorf("check %s and %s: %w", envAdminUser, envAdminPass, reason)
+		}
 	}
 	if err != nil {
 		return errors.New("cannot prepare the accounts: " + store.ErrorClass(err))

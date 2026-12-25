@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/pgtest"
 	"github.com/tamcore/packtrace/internal/store"
 )
@@ -118,6 +119,48 @@ func TestInvalidVariablesStopTheFirstStart(t *testing.T) {
 				t.Error("created an account")
 			}
 		})
+	}
+}
+
+// oldHistory saves a report like a version without accounts, and returns a check that it is unchanged.
+func oldHistory(t *testing.T, db *store.Store) func() {
+	t.Helper()
+	const export = "synthetic"
+	v, _ := store.VehicleFor(vinA)
+	p, err := battery.Shipped.Apply(battery.Shipped.Default, battery.ByDefault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := db.Save(t.Context(), v, time.Now(), battery.Report{}, p, []string{export}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if _, raw, err := db.Get(t.Context(), v, id, true); err != nil || raw[0] != export {
+			t.Error("the report changed", err)
+		}
+	}
+}
+
+func TestReportsWithoutAnAccountNeedAnOwnAdmin(t *testing.T) {
+	db := openAccess(t)
+	unchanged := oldHistory(t, db)
+	for range 2 {
+		log, err := start(t, db)
+		if err == nil || !strings.Contains(err.Error(), envAdminPass) || !strings.Contains(err.Error(), "no account") ||
+			strings.Contains(err.Error()+log, vinA) || admits(t, db, builtIn, builtIn) {
+			t.Fatal("must refuse the default password", err, log)
+		}
+		unchanged()
+	}
+	for _, login := range []string{adminName, "another"} { // the second start changes nothing
+		setAdmin(t, login, adminPass)
+		if log, err := start(t, db); err != nil || log != "" || !admits(t, db, adminName, adminPass) ||
+			admits(t, db, "another", adminPass) {
+			t.Fatal("only the first own admin can sign in", err, log)
+		}
+		unchanged()
 	}
 }
 

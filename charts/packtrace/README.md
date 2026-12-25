@@ -92,7 +92,7 @@ Keep the original Host header. ingress-nginx does this by default. Behind TLS at
 
 People sign in with an account. Read [Accounts](../../docs/accounts.md) first.
 
-**Set the first admin before the service can be reached.** Without one of the two Secrets, the username and the password are both `admin`, and everyone who reaches the server can take it over.
+**Set the first admin before the service can be reached.** Without one of the two Secrets, the username and the password are both `admin`, and everyone who reaches the server can take it over. If the database already has reports but no account, the pod does not start without a Secret.
 
 ```sh
 helm upgrade --install packtrace oci://ghcr.io/tamcore/charts/packtrace --version X.Y.Z \
