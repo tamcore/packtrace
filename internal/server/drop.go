@@ -35,7 +35,7 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer a.uploads.leave(slot)
-	p, id, msg, status := a.received(w, r, signedIn)
+	p, id, msg, status := a.received(w, r, signedIn, slot)
 	if status == http.StatusRequestTimeout {
 		a.cutOff(w, r, msg, status)
 		return
@@ -73,16 +73,22 @@ func (a appServer) drop(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// received reads the recordings of a drop. It returns the message and status of a failure, or 0.
-func (a appServer) received(w http.ResponseWriter, r *http.Request, signedIn bool) (pending, identity, string, int) {
+// received reads the recordings of a drop. It returns the message and status of a failure, or 0. Only the form of an
+// account sends a binding, which is valid only in its live session. The cookie of an ended session has the same one.
+func (a appServer) received(w http.ResponseWriter, r *http.Request, signedIn bool, live party) (pending, identity,
+	string, int) {
 	refuse := func(msg string, status int) (pending, identity, string, int) {
 		return pending{}, identity{}, msg, status
 	}
 	if msg, status := parseUpload(w, r); status != 0 {
 		return refuse(msg, status)
 	}
-	if signedIn && r.PostForm.Get("binding") != binding(r) {
-		return refuse(otherAccount, http.StatusConflict)
+	sent := r.PostForm.Get("binding")
+	if (signedIn || sent != "") && (live == visitor || sent != binding(r)) {
+		if live == visitor {
+			a.vehicle(r) // tells the gate about a failed lookup, which is no ended session
+		}
+		return refuse(otherSession, http.StatusConflict)
 	}
 	files, err := readFiles(r)
 	if err != nil || len(files) != 1 {

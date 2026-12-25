@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	otherAccount = "Another account signed in after this page was opened. Nothing was saved. Check the username, then " +
-		"select the file again."
+	otherSession = "Your session ended or changed after this page was opened. Nothing was saved. Check if you are " +
+		"signed in, then select the file again."
 	otherCar = "This recording belongs to another vehicle than this one. Nothing was saved. Upload it on My reports, " +
 		"where its VIN selects the vehicle."
 	noVIN = "This file contains no valid VIN. Nothing was saved. Open its vehicle and upload the file there."

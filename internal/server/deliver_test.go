@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -105,7 +106,7 @@ func TestRefusedUploadOfAnAccountSavesNothing(t *testing.T) {
 		"no result":         {dropped(t, atRest(t, 9), a.cookie), 422, []string{start}},
 		"another vehicle":   {into(upload(t, a.cookie, native(t).BRC()), v), 409, []string{car, unsaved}},
 		"archive elsewhere": {into(upload(t, a.cookie, zipped(threeTrips(t)...)), v), 409, []string{car, unsaved}},
-		"signed in again":   {swapped, 409, []string{start, "Another account", unsaved}},
+		"signed in again":   {swapped, 409, []string{start, "session ended or changed", unsaved}},
 		"incomplete":        {incomplete, 400, []string{start, unsaved}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -193,6 +194,49 @@ func TestAccountDoesNotUnlockAVIN(t *testing.T) {
 		}
 	}
 	check(t, h, visit("/", a.cookie), http.StatusOK)
+}
+
+// The page of an account stays open in a tab while another tab ends or replaces its session. Its form must not go on as
+// the form of a visitor or of a vehicle.
+func TestFormOfAnEndedAccountSessionSavesNothing(t *testing.T) {
+	for name, src := range map[string]string{"recording": native(t).BRC(), "archive": zipped(threeTrips(t)...),
+		"without a VIN": nativeFor(t, "").BRC(), "needs an answer": zipped(native(t).BRC(), atRest(t, 9))} {
+		t.Run(name, func(t *testing.T) {
+			s := accountSite(t)
+			person := signIn(t, s.h, ownLogin)
+			stale := func(cookies ...*http.Cookie) *http.Request {
+				r := dropped(t, src, person)
+				r.Header.Del("Cookie")
+				for _, c := range cookies {
+					r.AddCookie(c)
+				}
+				return r
+			}
+			forms := map[string]*http.Request{"no cookie": stale(), "ended cookie": stale(person),
+				"vehicle":            stale(login(t, s.h, siblingVIN)),
+				"vehicle of the VIN": stale(login(t, s.h, testVIN))}
+			check(t, s.h, post("/sign-out", nil, person), 303)
+			before := contents(t, s.dir)
+			for now, r := range forms {
+				w := httptest.NewRecorder()
+				if status := serveTo(s.h, w, r); status != http.StatusConflict {
+					t.Errorf("%s: status %d", now, status)
+				}
+				contains(t, w.Body.String(), "Nothing was saved", `role="alert"`)
+				lacks(t, w.Body.String(), ownLogin, "VIN ····", "Vehicle history")
+				if got := given(w); len(got) != 0 {
+					t.Errorf("%s: cookies %v", now, got)
+				}
+				if n := len(s.a.waiting.items); n != 0 {
+					t.Errorf("%s: %d uploads wait", now, n)
+				}
+			}
+			if got := contents(t, s.dir); !reflect.DeepEqual(got, before) {
+				t.Error("the database changed")
+			}
+			noUploads(t, s.a, name)
+		})
+	}
 }
 
 func TestLogOfADropNamesNoCar(t *testing.T) {
