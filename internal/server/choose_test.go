@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/tamcore/packtrace/internal/store"
 )
@@ -132,24 +134,42 @@ func TestQuestionForTheVehicleBelongsToTheSession(t *testing.T) {
 	}
 }
 
+// The questions for the vehicle and for the profile share the time limit of the upload.
 func TestProfileQuestionFollowsTheVehicle(t *testing.T) {
-	_, db, _ := openApp(t)
-	app := newApp(db, false, twoPacks())
-	app.accounts = true
-	h := app.routes()
-	a := newcomer(t, db, loginA)
-	v := a.add(t, db, testVIN)
-	id, _ := unplaced(t, h, a.cookie, fixture(t, startFile))
-	if to := check(t, h, choose(a.cookie, id, v.Key, ""), 303).Header().Get("Location"); to != reviewPath {
-		t.Fatal("no question for the profile", to)
-	}
-	body := page(t, h, a.cookie, reviewPath)
-	contains(t, body, "Choose the vehicle profile", v.Label())
-	next := importID.FindStringSubmatch(body)[1]
-	check(t, h, answer(a.cookie, next, saveAction, otherProfile), 303)
-	if count(t, db, v) != 1 {
-		t.Error("the report is missing")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		_, db, _ := openApp(t)
+		app := newApp(db, false, twoPacks())
+		app.accounts = true
+		h := app.routes()
+		a := newcomer(t, db, loginA)
+		v := a.add(t, db, testVIN)
+		// ask answers the first question late and returns the ID of the second one.
+		ask := func(late time.Duration, first, second string) string {
+			t.Helper()
+			id, body := unplaced(t, h, a.cookie, fixture(t, startFile))
+			contains(t, body, first)
+			time.Sleep(late)
+			if to := check(t, h, choose(a.cookie, id, v.Key, ""), 303).Header().Get("Location"); to != reviewPath {
+				t.Fatal("no question for the profile", to)
+			}
+			body = page(t, h, a.cookie, reviewPath)
+			contains(t, body, "Choose the vehicle profile", v.Label(), second)
+			return importID.FindStringSubmatch(body)[1]
+		}
+		const whole = "at most 10 minutes"
+		id := ask(6*time.Minute, whole, "at most 4 minutes")
+		time.Sleep(4*time.Minute + time.Second)
+		synctest.Wait()
+		check(t, h, answer(a.cookie, id, saveAction, otherProfile), http.StatusGone)
+		if count(t, db, v) != 0 {
+			t.Error("an expired answer saved a report")
+		}
+		id = ask(9*time.Minute, whole, "at most 1 minute and")
+		check(t, h, answer(a.cookie, id, saveAction, otherProfile), 303)
+		if count(t, db, v) != 1 {
+			t.Error("the report is missing")
+		}
+	})
 }
 
 func TestUploadFormOfMyReports(t *testing.T) {

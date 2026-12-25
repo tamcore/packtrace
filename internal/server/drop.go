@@ -253,7 +253,7 @@ func (a appServer) ask(w http.ResponseWriter, r *http.Request) {
 
 func (a appServer) askOwner(w http.ResponseWriter, r *http.Request, p pending, msg string, status int) {
 	a.render(w, r, ui.View{Error: msg,
-		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Count: p.natives(), Minutes: int(reviewTime.Minutes())}}, status)
+		Drop: &ui.Drop{ID: p.id, Suffix: p.owner.Suffix, Count: p.natives(), Minutes: p.minutes()}}, status)
 }
 
 // reply answers the question of a parked upload and continues the import.

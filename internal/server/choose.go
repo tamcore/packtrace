@@ -24,7 +24,7 @@ func (a appServer) which(w http.ResponseWriter, r *http.Request, p pending, msg 
 		return
 	}
 	a.render(w, r, ui.View{Binding: binding(r), Vehicles: list, Error: msg,
-		Choose: &ui.Choose{ID: p.id, Minutes: int(reviewTime.Minutes())}}, status)
+		Choose: &ui.Choose{ID: p.id, Minutes: p.minutes()}}, status)
 }
 
 // settle continues an upload with the vehicle that the user selected or adds.

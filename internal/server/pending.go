@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math"
 	"sync"
 	"time"
 
@@ -26,6 +27,7 @@ type pending struct {
 	extras            battery.Extras // what an archive contains besides them
 	chosen            string         // the last answer to the profile question
 	timer             *time.Timer
+	end               time.Time     // the first question sets it, and all further ones share it
 	anonymous         bool          // waits for a vehicle, not for a profile
 	owner             store.Vehicle // the vehicle that a recording names, before anybody opened it
 	nameless          bool          // a recording without a valid VIN
@@ -43,6 +45,9 @@ func (p pending) size() int {
 	return n
 }
 
+// minutes returns the time that is left for an answer, rounded up.
+func (p pending) minutes() int { return max(1, int(math.Ceil(time.Until(p.end).Minutes()))) }
+
 // waiting holds at most one upload per session, under the session-bound form value.
 // ponytail: in-memory state fits the documented single replica, like throttle.
 type waiting struct {
@@ -57,7 +62,13 @@ func (w *waiting) hold(key string, p pending, sessionEnd time.Time) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.remove(key)
-	life := min(reviewTime, time.Until(sessionEnd))
+	if p.end.IsZero() {
+		p.end = time.Now().Add(reviewTime)
+	}
+	if p.end.After(sessionEnd) {
+		p.end = sessionEnd
+	}
+	life := time.Until(p.end)
 	if life <= 0 || !w.fits(p, waitingCount, waitingBytes, func(pending) bool { return true }) ||
 		p.anonymous && !w.fits(p, anonymousCount, anonymousBytes, func(o pending) bool { return o.anonymous }) {
 		return false

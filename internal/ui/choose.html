@@ -2,7 +2,7 @@
 <a href="/">← My reports</a>
 <section class="review">
 <h1>Which vehicle is this?</h1>
-<p>The file contains no valid VIN. Nothing is saved yet. The server keeps the upload in memory for at most {{.Choose.Minutes}} minutes and removes it when you cancel or sign out.</p>
+<p>The file contains no valid VIN. Nothing is saved yet. The server keeps the upload in memory for at most {{.Choose.Minutes}} minute{{if ne .Choose.Minutes 1}}s{{end}} and removes it when you cancel or sign out.</p>
 {{with .Error}}<aside role="alert"><b>Request failed</b><p>{{.}}</p></aside>{{end}}
 <form class="card" action="/import/vehicle" method="post" data-once>
 <input type="hidden" name="binding" value="{{.Binding}}">
