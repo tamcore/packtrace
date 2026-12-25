@@ -354,3 +354,31 @@ func TestLastReturnUsesHeldCounters(t *testing.T) {
 		}
 	}
 }
+
+// Most recordings count from midnight, and a copy for others must not show when the car was used.
+func TestSanitizedReportHasNoTimeOfDay(t *testing.T) {
+	const evening = 63720.0 // 17:42:00
+	for name, list := range map[string][]int{"one": {7}, "several": {4, 10}} {
+		late := since(0, misread(charging(), list...), func(b *block) { b.at += evening })
+		r, err := Analyze([]string{write(late)})
+		if err != nil || len(r.Misread) != 2 || !strings.Contains(strings.Join(r.Misread, ""), " at 17:") {
+			t.Fatal(name, r.Misread, err)
+		}
+		clean := r.Sanitized()
+		text := strings.Join(clean.Misread, "\n")
+		if strings.Contains(text, ":0") || strings.Contains(text, "17") || strings.Count(text, "5.0%") != len(list) {
+			t.Errorf("%s: %s", name, text)
+		}
+		for i, iv := range clean.Intervals {
+			if was := r.Intervals[i]; iv.To-iv.From != was.To-was.From || iv.From != was.From-r.Intervals[0].From {
+				t.Errorf("%s: %s became %s", name, was.Span(), iv.Span())
+			}
+		}
+		if r.Intervals[0].From < evening || !strings.Contains(r.Misread[0], " at 17:") {
+			t.Error("the report itself changed")
+		}
+	}
+	if r := (Report{Energy: driveEnergy}).Sanitized(); r.Energy != driveEnergy || r.Intervals != nil {
+		t.Error("a report without a recording changed", r)
+	}
+}
