@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -61,6 +62,52 @@ func TestAdminReadsEveryEntry(t *testing.T) {
 	}
 	contains(t, page(t, x.h, x.admin.cookie, "/admin"+x.entry), testCompany, loginA+" · Vehicle 1")
 	lacks(t, page(t, x.h, x.admin.cookie, "/"), canaryName, formerName, publicName)
+}
+
+var (
+	rowLink = regexp.MustCompile(`(?s)<a class="row" href="([^"]+)">(.*?)</a>`)
+	markup  = regexp.MustCompile(`<[^>]*>`)
+)
+
+// rows returns the visible text of each entry in a list by its address.
+func rows(body string) map[string]string {
+	out := map[string]string{}
+	for _, m := range rowLink.FindAllStringSubmatch(body, -1) {
+		out[m[1]] = markup.ReplaceAllString(m[2], "")
+	}
+	return out
+}
+
+// Former accounts can have vehicles with the same number and VIN ending, and reports with the same name.
+func TestAdminTellsEqualEntriesOfFormerAccountsApart(t *testing.T) {
+	h, db, _ := openApp(t)
+	admin := chief(t, db)
+	want := map[string]string{} // the ID by the address
+	for _, name := range []string{loginA, loginB} {
+		b := newcomer(t, db, name)
+		v := b.add(t, db, testVIN)
+		for _, path := range []string{saveFor(t, h, b.cookie, v, formerName),
+			check(t, h, confirmForm(b.cookie, home(v)+testsPath, matchingForm()), 303).Header().Get("Location")} {
+			want["/admin"+path] = path[strings.LastIndex(path, "/")+1:]
+		}
+		for path, text := range rows(page(t, h, b.cookie, "/")) {
+			if strings.Contains(text, " ID: ") {
+				t.Error("My reports shows an ID", path, text)
+			}
+		}
+		if err := db.DeleteAccount(t.Context(), admin.cookie.Value, b.ID, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := rows(page(t, h, admin.cookie, adminReports+"?owner=none"))
+	if len(got) != len(want) {
+		t.Fatal(got)
+	}
+	for path, id := range want {
+		if !strings.Contains(got[path], " ID: "+id) {
+			t.Errorf("no visible ID in %s: %q", path, got[path])
+		}
+	}
 }
 
 func TestAdminChangesNoEntryOfAnotherAccount(t *testing.T) {
