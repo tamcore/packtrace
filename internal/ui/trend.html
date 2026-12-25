@@ -31,9 +31,9 @@
 <table role="table"><caption class="hint">One value per report. A reason replaces the value of a report that is in no series of this figure.</caption>
 <thead role="rowgroup"><tr role="row"><th role="columnheader">Report</th><th role="columnheader">Capture time</th><th role="columnheader">Odometer</th>{{range $.Trend.Figures}}<th role="columnheader">{{.}}</th>{{end}}</tr></thead>
 <tbody role="rowgroup">{{range .Rows}}<tr role="row"{{if and $.Trend.Selected (eq .ID $.Trend.Selected.ID)}} class="selected"{{end}}>
-<th role="rowheader"><a href="{{$.Trend.Href .ID}}">{{.Label}}</a><span>Import {{.Imported.Format "02 Jan 2006"}}</span></th>
+<th role="rowheader"><a href="{{$.Trend.Href .ID}}">{{.Label}}</a> <span>Import {{.Imported.Format "02 Jan 2006"}}</span></th>
 <td role="cell" data-label="Capture time">{{.When}}</td><td role="cell" data-label="Odometer">{{with .End.Distance}}{{.}} km{{else}}Unknown{{end}}</td>
-{{range $i, $c := .Cells}}<td role="cell" data-label="{{index $.Trend.Figures $i}}">{{if .Reason}}<span>{{.Reason}}</span>{{else if .Value}}<b>{{.Text}} kWh</b>{{with .Window}}<span>{{.}}</span>{{end}}{{else}}{{.Text}}{{end}}</td>
+{{range $i, $c := .Cells}}<td role="cell" data-label="{{index $.Trend.Figures $i}}">{{if .Reason}}<span>{{.Reason}}</span>{{else if .Value}}<b>{{.Text}} kWh</b>{{with .Window}} <span>{{.}}</span>{{end}}{{else}}{{.Text}}{{end}}</td>
 {{end}}</tr>{{end}}</tbody></table></details>
 </section>{{end}}
 {{if .Tests}}<section class="card trend">
@@ -62,5 +62,5 @@
 {{end}}{{range .X}}<text x="{{.X}}" y="184" text-anchor="{{.Anchor}}">{{.Label}}</text>
 {{end}}{{$figure := .Figure}}{{$mark := .Mark}}{{range .Dots}}<a href="{{.Href}}" tabindex="-1"><title>{{.Title}}</title><svg x="{{.X}}" y="{{.Y}}" overflow="visible"><circle class="hit" r="13"/><path class="f{{printf "%d" $figure}}{{if .On}} on{{end}}" d="{{$mark}}"/></svg></a>
 {{end}}</svg>
-<figcaption>{{.Named}}.{{if .Missing}} {{.Missing}} {{if eq .Missing 1}}is{{else}}are{{end}} not in the chart, because {{if eq .Missing 1}}its{{else}}their{{end}} {{if .Distance}}odometer reading{{else}}capture time{{end}} is unknown.{{end}} {{.Figure.Origin}}.{{with .Methods}} Method: {{.}}.{{end}} The vertical axis does not start at zero.</figcaption>
+<figcaption>{{.Named}}.{{if .Missing}} {{.Missing}} {{if eq .Missing 1}}is{{else}}are{{end}} not in the chart, because {{if eq .Missing 1}}its{{else}}their{{end}} {{if .Distance}}odometer reading{{else}}capture time{{end}} is unknown.{{end}} {{.Figure.Origin}}.{{with .Methods}} Method: {{.}}.{{end}}{{if not .FromZero}} The vertical axis does not start at zero.{{end}}</figcaption>
 </figure>{{end}}

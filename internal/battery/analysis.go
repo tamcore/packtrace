@@ -150,7 +150,10 @@ func (r Report) intervalWarnings() []string {
 			return slices.ContainsFunc(r.Intervals, func(iv Interval) bool { return iv.Status == status })
 		}
 		w := []string{"No interval passed every check."}
-		if has(Ambiguous) {
+		switch {
+		case slices.ContainsFunc(r.Intervals, func(iv Interval) bool { return iv.Confirmed }):
+			w[0] += " You confirmed an interval. Select it to see its figures."
+		case has(Ambiguous):
 			w[0] += " Review and confirm one before using any figures."
 		}
 		if has(Unresolved) {

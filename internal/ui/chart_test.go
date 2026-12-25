@@ -232,3 +232,29 @@ func TestMarkContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptionNamesTheStartOfTheAxis(t *testing.T) {
+	const note = "The vertical axis does not start at zero."
+	for from, shown := range map[float64]bool{10: true, 76: false} {
+		samples := drives(t, [2]float64{80, from}, [2]float64{80, from})
+		samples[0].Corrected, samples[1].Corrected = firstDay, "2026-02-02"
+		p := NewTrend(battery.Trend(samples), false)
+		if len(p.Groups[0].Charts) != 1 {
+			t.Fatal(from, len(p.Groups[0].Charts), "charts")
+		}
+		if got := strings.Contains(trendPage(t, p), note); got != shown {
+			t.Errorf("80 to %v %%: %t", from, got)
+		}
+	}
+}
+
+func TestValuesOfOneCellAreApart(t *testing.T) {
+	samples := drives(t, [2]float64{100, 10})
+	body := trendPage(t, NewTrend(battery.Trend(samples), false))
+	contains(t, body, "<b>63.00 kWh</b> <span>100.0 → 10.0%</span>", "</a> <span>Import ")
+}
+
+// CI has no browser. A long name or address without a space must wrap everywhere on the page.
+func TestLongTextOfTheTrendCanWrap(t *testing.T) {
+	contains(t, stylesheet, ".trend{overflow-wrap:anywhere}")
+}

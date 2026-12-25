@@ -111,6 +111,9 @@ func (TrendPage) Figures() []battery.Figure {
 	return []battery.Figure{battery.Gateway, battery.Energy, battery.Projection, battery.Lowest}
 }
 
+// FromZero reports whether the vertical axis starts at zero.
+func (c Chart) FromZero() bool { return len(c.Y) > 0 && c.Y[0].Label == "0" }
+
 // Mark is the shape of the figure.
 func (c Chart) Mark() string { return marks[c.Figure] }
 

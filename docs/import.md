@@ -13,7 +13,7 @@ Packtrace compares every export with its [profiles](profiles.md) before it saves
 
 An export that fits the shipped Škoda Enyaq variant needs no extra step. A full snapshot with all channels is `detected`. A CSV recording has no profile name and a short snapshot has no channels, so both stay `default`. A native [`.brc` recording](brc.md) has a profile name, so it can be `detected` if it contains all channels.
 
-**Vehicle profile** in the upload form changes this for one import. **Show matches and ask** always opens the review page. A selected variant or **Unknown** applies directly, with the provenance `manual` or `unknown`, also when it differs from the remembered profile. If the export has more channels than the selected variant, the report shows the [warning about extra channels](profiles.md#vehicle-variants).
+**Vehicle profile** in the upload form changes this for one import. If Packtrace refuses an upload, the form keeps this selection and the report name. Select the file again. **Show matches and ask** always opens the review page. A selected variant or **Unknown** applies directly, with the provenance `manual` or `unknown`, also when it differs from the remembered profile. If the export has more channels than the selected variant, the report shows the [warning about extra channels](profiles.md#vehicle-variants).
 
 The start page takes only `.brc` files and ZIP archives, see [Drop a recording](brc.md#drop-a-recording). A ZIP archive with [one CSV recording](brc.md#a-csv-recording-in-an-archive), as a phone exports it, works too. **New report** in an open vehicle takes one of these: one or two TXT snapshots, one CSV or `.brc` recording, or one ZIP archive with `.brc` recordings of this vehicle or with one CSV recording.
 

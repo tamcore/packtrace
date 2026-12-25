@@ -64,3 +64,25 @@ func TestRepeatedUploadSaysThatItIsKnown(t *testing.T) {
 		t.Fatal("saved twice")
 	}
 }
+
+// The browser keeps no file, but the name and the profile must stay, because nobody can change the profile later.
+func TestRefusedUploadKeepsNameAndProfile(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	const name = `Trip "A" <b>`
+	form := func(profile, name string, files ...string) *http.Request {
+		return uploadForm(t, c, map[string]string{fieldProfile: profile, fieldName: name}, files...)
+	}
+	for _, profile := range []string{unknown, askFirst, defaultProfile} {
+		body := check(t, h, form(profile, name, "Unknown sensor: 30 V"), 422).Body.String()
+		contains(t, body, `value="Trip &#34;A&#34; &lt;b&gt;"`, `<option value="`+profile+`" selected>`)
+		if n := strings.Count(body, " selected>"); n != 1 {
+			t.Error(n, "selected options")
+		}
+	}
+	body := check(t, h, form(unknown, "東京", fixture(t, startFile)), 422).Body.String()
+	contains(t, body, `value="東京"`, `<option value="unknown" selected>`)
+	contains(t, check(t, h, form(unknown, name), 400).Body.String(), `<option value="unknown" selected>`)
+	lacks(t, check(t, h, prefer(c, "remember", "synthetic-z@1"), 422).Body.String(), " selected>")
+	lacks(t, page(t, h, c, "/"), " selected>", "Trip")
+}

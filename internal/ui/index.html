@@ -100,7 +100,7 @@
 {{else}}<h2 class="tools">Edit the saved report</h2>
 <details><summary>Rename report</summary>
 <form method="post" action="/reports/{{.ID}}/name">
-<input type="hidden" name="binding" value="{{$.Binding}}">
+<input type="hidden" name="binding" value="{{$.Binding}}">{{if .Intervals}}<input type="hidden" name="was" value="{{$.Shown}}">{{end}}
 <p class="hint" id="name-hint">Changes the name of the saved report. The history, the preview and private PDFs show it too. The analysis stays unchanged.{{if $.Latest}} After you save, the saved report opens.{{end}}</p>
 <label for="name">Report name <em>up to 80 characters, leave empty to use “{{.Kind}}”</em></label>
 <input id="name" name="name" maxlength="80" autocomplete="off" value="{{.Name}}" aria-describedby="name-hint">
@@ -108,7 +108,7 @@
 </form></details>
 <details><summary>Capture date{{with .Corrected}} · {{.}}, entered by the user{{end}}</summary>
 <form method="post" action="/reports/{{.ID}}/captured">
-<input type="hidden" name="binding" value="{{$.Binding}}">
+<input type="hidden" name="binding" value="{{$.Binding}}">{{if .Intervals}}<input type="hidden" name="was" value="{{$.Shown}}">{{end}}
 <p class="hint" id="captured-hint">Enter the day of the readings if the export states none or a wrong one. <a href="{{$.To "/trend"}}">Battery over time</a> then uses it. It belongs to the saved report. The analysis, the export and the PDF stay unchanged. Leave it empty to remove your entry.{{if $.Latest}} After you save, the saved report opens.{{end}}</p>
 <label for="captured">Capture date</label>
 <input id="captured" name="captured" type="date" min="2000-01-01" value="{{.Corrected}}" aria-describedby="captured-hint">
@@ -194,16 +194,16 @@
 <p>Choose one or two all-sensors snapshots (.txt) in order, one continuous recording (.csv or .brc), or one ZIP archive with .brc recordings of this vehicle or with one CSV recording. Nothing is uploaded until you use <b>Generate report</b>.</p>
 <form action="{{.To "/reports"}}" method="post" enctype="multipart/form-data" data-once data-limit="16777216">
 <input type="hidden" name="binding" value="{{.Binding}}">
-<label>Report name <em>optional</em><input name="name" maxlength="80" autocomplete="off" placeholder="For example Road trip 21.12.26"></label>
+<label>Report name <em>optional</em><input name="name" maxlength="80" autocomplete="off" value="{{.Refused.Name}}" placeholder="For example Road trip 21.12.26"></label>
 <label>Snapshot or recording<input type="file" name="start" accept=".txt,.csv,.brc,.zip,application/octet-stream,application/zip" required aria-describedby="brc-hint"></label>
 <p class="hint" id="brc-hint"><b>Before you upload a .brc file:</b> it contains the VIN, the network address of the adapter, fault codes and possibly the location. Packtrace uses the VIN in the file only to check that the file belongs to this vehicle. It keeps the original file. A CSV export contains less.</p>
 <label>End snapshot <em>optional</em><input type="file" name="end" accept=".txt"></label>
 <label for="profile">Vehicle profile</label>
 <select id="profile" name="profile" aria-describedby="profile-hint">
 <option value="">Automatic</option>
-<option value="review">Show matches and ask</option>
-{{range .Variants}}<option value="{{.Ref}}">{{.Name}}</option>
-{{end}}<option value="unknown">Unknown vehicle</option>
+<option value="review"{{if eq .Refused.Profile "review"}} selected{{end}}>Show matches and ask</option>
+{{range .Variants}}<option value="{{.Ref}}"{{if eq .Ref.String $.Refused.Profile}} selected{{end}}>{{.Name}}</option>
+{{end}}<option value="unknown"{{if eq .Refused.Profile "unknown"}} selected{{end}}>Unknown vehicle</option>
 </select>
 <p class="hint" id="profile-hint">Packtrace compares the export with its profiles on this server. It never looks up the VIN.</p>
 <p class="hint">16 MiB total. Original files stay in this server’s database for recalculation until the operator removes them. Exports can contain GPS coordinates.{{if not .Base}} While a vehicle is open, the access log of this server records its full VIN.{{end}}</p>

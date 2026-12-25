@@ -126,5 +126,5 @@ func (a appServer) correct(w http.ResponseWriter, r *http.Request) {
 	if testFailed(w, r, storeCapture, err) {
 		return
 	}
-	http.Redirect(w, r, "/reports/"+id, http.StatusSeeOther)
+	http.Redirect(w, r, edited(id, r.PostForm), http.StatusSeeOther)
 }

@@ -14,10 +14,14 @@ import (
 	"github.com/tamcore/packtrace/internal/store"
 )
 
-const tripName = "Road trip 21.12.26"
+const (
+	tripName      = "Road trip 21.12.26"
+	fieldName     = "name"
+	fieldCaptured = "captured"
+)
 
 func rename(c *http.Cookie, path, name string) *http.Request {
-	return confirmForm(c, path+"/name", url.Values{"name": {name}})
+	return confirmForm(c, path+"/name", url.Values{fieldName: {name}})
 }
 
 func TestNamedImport(t *testing.T) {
@@ -138,5 +142,34 @@ func TestAddressesNeedTheCanonicalID(t *testing.T) {
 	}
 	if body := page(t, h, c, path); strings.Contains(body, tripName) {
 		t.Error("a wrong address changed the report")
+	}
+}
+
+// The name and the capture date belong to the report. Their forms must not change the shown interval.
+func TestSavingAnEditKeepsTheInterval(t *testing.T) {
+	h, _ := app(t)
+	c := login(t, h, testVIN)
+	path := imported(t, h, c, fixture(t, "conflict.csv"))
+	hidden := regexp.MustCompile(`name="was" value="([^"]+)"`)
+	for _, view := range []string{path + "?interval=2", path + "/latest?interval=2"} {
+		was := hidden.FindAllStringSubmatch(page(t, h, c, view), -1)
+		if len(was) != 2 {
+			t.Fatalf("%s: %d forms keep the interval", view, len(was))
+		}
+		for field, value := range map[string]string{fieldName: tripName, fieldCaptured: "2026-01-02"} {
+			form := url.Values{field: {value}, "was": {was[0][1]}}
+			to := check(t, h, confirmForm(c, path+"/"+field, form), 303).Header().Get("Location")
+			body := page(t, h, c, to)
+			contains(t, body, "55.67 kWh", path+"/pdf?interval=2")
+			lacks(t, body, "Another interval")
+		}
+	}
+	strange := url.Values{fieldName: {tripName}, "was": {"x&interval=9#\"><b>"}}
+	to := check(t, h, confirmForm(c, path+"/name", strange), 303).Header().Get("Location")
+	contains(t, page(t, h, c, to), "7.00 kWh")
+	scan := imported(t, h, c, fixture(t, startFile))
+	lacks(t, page(t, h, c, scan), `name="was"`)
+	if to = check(t, h, rename(c, scan, tripName), 303).Header().Get("Location"); to != scan {
+		t.Error("leads to", to)
 	}
 }
