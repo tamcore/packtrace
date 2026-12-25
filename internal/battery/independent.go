@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -204,11 +205,13 @@ func OwnMethod() (method, window string) { return counterProjection, displayedWi
 
 // Compare sets the entry beside the capacity estimate of a report. Without evidence that both describe the same
 // quantity, it returns the reason and false.
-func (t IndependentTest) Compare(r Report) (string, bool) {
-	q, ok := r.estimate()
+func (t IndependentTest) Compare(s Sample) (string, bool) {
+	q, ok := s.estimate()
 	switch {
 	case !ok:
 		return "The report has no capacity estimate.", false
+	case s.Start != nil && s.Check != nil && s.Check.Status == Inconsistent:
+		return "The integrated cross-check of the report is inconsistent.", false
 	case q.Kind == Undocumented:
 		return "What the vehicle estimate covers is undocumented.", false
 	}
@@ -230,8 +233,22 @@ func (t IndependentTest) Compare(r Report) (string, bool) {
 	if reason := q.differs(own, "test"); reason != "" {
 		return fmt.Sprintf("%s. The report uses: %s, %s.", reason, q.Method, q.Window), false
 	}
-	return fmt.Sprintf("Packtrace: %s %s capacity. Entered test: %s. %s %s %s %s", kWh(q.Value), q.Kind,
-		kWh(own.Value), difference(q.Value, own.Value), t.elapsed(r.End), t.driven(r.End), uncertain(q)), true
+	return strings.Join(slices.DeleteFunc([]string{
+		fmt.Sprintf("Packtrace: %s %s capacity. Entered test: %s.", kWh(q.Value), q.Kind, kWh(own.Value)),
+		difference(q.Value, own.Value), s.byUser(), t.elapsed(s), t.driven(s.End), uncertain(q),
+	}, func(part string) bool { return part == "" }), " "), true
+}
+
+// byUser names what the user added to the figure of the report.
+func (s Sample) byUser() string {
+	confirmed := s.Selected >= 0 && s.Selected < len(s.Intervals) && s.Intervals[s.Selected].Status == Ambiguous
+	switch {
+	case s.usesManual():
+		return "The Packtrace figure uses the dashboard readings of the user."
+	case confirmed:
+		return "The user confirmed the interval of the Packtrace figure in spite of open questions."
+	}
+	return ""
 }
 
 func uncertain(q Quantity) string {
@@ -256,10 +273,18 @@ func difference(own, entered float64) string {
 	return "The Packtrace figure is " + kWh(-d) + " lower."
 }
 
-func (t IndependentTest) elapsed(p Point) string {
+func (t IndependentTest) elapsed(s Sample) string {
+	text := t.days(s)
+	if s.Corrected != "" {
+		text += " The user entered the capture date of the report."
+	}
+	return text
+}
+
+func (t IndependentTest) days(s Sample) string {
 	tested, errTest := time.Parse(time.DateOnly, t.Date)
-	captured, errPoint := time.Parse(time.DateTime, p.context().Captured)
-	if errTest != nil || errPoint != nil {
+	captured, known := s.Moment()
+	if errTest != nil || !known {
 		return "The report has no capture time, so the difference in time is unknown."
 	}
 	days, side := int(captured.Truncate(24*time.Hour).Sub(tested).Hours()/24), "after"

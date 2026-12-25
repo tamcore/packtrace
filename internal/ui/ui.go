@@ -129,6 +129,8 @@ type TestPage struct {
 	Compared []Comparison
 	// Reasons says why the other reports are not compared.
 	Reasons []string
+	// Newest imports of Total reports are compared.
+	Newest, Total int
 	// Problems are the refused values of Form in the order of the page.
 	Problems []battery.Problem
 }
@@ -140,7 +142,7 @@ const (
 )
 
 // Comparison is one report beside an independent test.
-type Comparison struct{ ID, Label, Text string }
+type Comparison struct{ Path, Label, Text string }
 
 // Drop asks for the vehicle of an upload from the start page. Suffix is empty when the file names no vehicle.
 type Drop struct {

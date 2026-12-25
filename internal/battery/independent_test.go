@@ -13,6 +13,7 @@ const (
 	fieldMethod   = "method"
 	fieldProvider = "provider"
 	christmasEve  = "2026-12-24"
+	noEstimate    = "no capacity estimate"
 )
 
 func fullTest() IndependentTest {
@@ -142,11 +143,11 @@ func TestCompareNeedsTheSameQuantity(t *testing.T) {
 			"no usable capacity at the test", false},
 		"gateway maximum": {func(_ *IndependentTest, r *Report) { r.Start, r.End.Maximum = nil, "70.00" },
 			"covers is undocumented", false},
-		"no estimate": {func(_ *IndependentTest, r *Report) { r.Projected = "" }, "no capacity estimate", false},
+		"no estimate": {func(_ *IndependentTest, r *Report) { r.Projected = "" }, noEstimate, false},
 	} {
 		e, r := matching(), projected()
 		c.change(&e, &r)
-		got, ok := e.Compare(r)
+		got, ok := e.Compare(Sample{Report: r})
 		if ok != c.ok || !strings.Contains(got, c.want) || strings.Contains(got, "new-pack value") {
 			t.Errorf("%s: %v %q", name, ok, got)
 		}
@@ -175,7 +176,7 @@ func TestCompareNamesTimeDistanceAndUncertainty(t *testing.T) {
 	} {
 		e, r := matching(), projected()
 		c.change(&e, &r)
-		got, ok := e.Compare(r)
+		got, ok := e.Compare(Sample{Report: r})
 		for _, w := range c.want {
 			if !ok || !strings.Contains(got, w) {
 				t.Errorf("%s: %q lacks %q", name, got, w)
@@ -201,5 +202,44 @@ func TestMissingValuesAreNotZero(t *testing.T) {
 	}
 	if lineOf(e.Details(), "Odometer") != "0 km" {
 		t.Error("an entered zero must stay")
+	}
+}
+
+func TestCompareUsesTheEntriesOfTheUser(t *testing.T) {
+	const byUser = "The user entered the capture date"
+	disputed := projected()
+	disputed.Projected, disputed.Unresolved = "", true
+	entered := disputed
+	entered.Manual = &Manual{Dashboard: Dashboard{100, 12}, Kind: kindDischarge, Projected: "72.4"}
+	rejected := disputed
+	rejected.Manual = &Manual{Reason: "too high"}
+	undated, contradictory, confirmed := projected(), projected(), projected()
+	undated.End.Context = nil
+	contradictory.Check = &CrossCheck{Status: Inconsistent}
+	confirmed.Intervals = []Interval{{Status: Ambiguous, Confirmed: true}}
+	for name, c := range map[string]struct {
+		s          Sample
+		ok         bool
+		want, lack string
+	}{
+		"export only": {Sample{Report: projected()}, true, "3 days after the test", byUser},
+		"wrong clock": {Sample{Report: projected(), Corrected: "2026-12-22"}, true,
+			"2 days after the test. " + byUser, "3 days"},
+		"no time in the CSV": {Sample{Report: undated, Corrected: "2026-12-19"}, true,
+			"1 day before the test. " + byUser, "unknown, so"},
+		"dashboard readings": {Sample{Report: entered}, true, "Packtrace: 72.4 kWh usable capacity", "71.1"},
+		"rejected readings":  {Sample{Report: rejected}, false, noEstimate, unitKWh},
+		"no readings":        {Sample{Report: disputed}, false, noEstimate, unitKWh},
+		"cross-check": {Sample{Report: contradictory}, false,
+			"integrated cross-check of the report is inconsistent", unitKWh},
+		"confirmed interval": {Sample{Report: confirmed}, true, "The user confirmed the interval", "inconsistent"},
+	} {
+		got, ok := matching().Compare(c.s)
+		if ok != c.ok || !strings.Contains(got, c.want) || strings.Contains(got, c.lack) {
+			t.Errorf("%s: %v %q", name, ok, got)
+		}
+	}
+	if got, _ := matching().Compare(Sample{Report: entered}); !strings.Contains(got, "dashboard readings of the user") {
+		t.Error(got)
 	}
 }

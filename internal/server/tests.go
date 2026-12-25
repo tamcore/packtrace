@@ -59,26 +59,31 @@ func (a appServer) showEntry(w http.ResponseWriter, r *http.Request, v store.Veh
 	case "/tests/" + e.ID + "/delete":
 		p.Mode = ui.TestDelete
 	default:
-		reports, err := a.db.List(r.Context(), v)
+		reports, total, err := a.db.Past(r.Context(), v, trendReports)
 		if testFailed(w, r, storeReports, err) {
 			return
 		}
-		p.Compared, p.Reasons = compare(e.IndependentTest, reports)
+		samples, err := a.samples(r.Context(), v, reports)
+		if testFailed(w, r, storeReport, err) {
+			return
+		}
+		p.Compared, p.Reasons = compare(e.IndependentTest, samples)
+		p.Newest, p.Total = len(reports), total
 	}
 	page := foreign(pageOf(r, v), place)
 	page.Test = &p
 	a.render(w, r, page, 200)
 }
 
-// compare sets the entry beside every report as the history shows it, and counts the reasons against it.
-func compare(t battery.IndependentTest, reports []store.Entry) ([]ui.Comparison, []string) {
+// compare sets the entry beside every report with its entries of the user, and counts the reasons against it.
+func compare(t battery.IndependentTest, reports []battery.Sample) ([]ui.Comparison, []string) {
 	var found []ui.Comparison
 	var order []string
 	count := map[string]int{}
 	for _, e := range reports {
-		text, ok := t.Compare(e.Report)
+		text, ok := t.Compare(e)
 		if ok {
-			found = append(found, ui.Comparison{ID: e.ID, Label: e.Label(), Text: text})
+			found = append(found, ui.Comparison{Path: e.Path(), Label: e.Label, Text: text})
 			continue
 		}
 		if count[text]++; count[text] == 1 {

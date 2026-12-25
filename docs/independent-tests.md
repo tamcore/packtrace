@@ -35,11 +35,12 @@ Packtrace never corrects a value and never calculates a state of health from the
 
 ## Comparison with reports
 
-The page of an entry compares it with the capacity estimate that each original report shows. A comparison needs the same capacity kind, method and charge window on both sides. It names the difference in energy, in days and in kilometers, and says that no uncertainty is known. Differences keep the decimals of both values. The page calls two values equal only if they are identical. It gives no percentage.
+The page of an entry compares it with the capacity estimate of each saved report. It uses the same figure as [Battery over time](trend.md#series): that of the interval that the report shows first, or of the widest interval that you confirmed, and your dashboard readings if the charge channels disagree. The text names a confirmation and dashboard readings. As in Battery over time, it covers the 200 newest imports, and says so if there are more. A comparison needs the same capacity kind, method and charge window on both sides. It names the difference in energy, in days and in kilometers, and says that no uncertainty is known. Differences keep the decimals of both values. The page calls two values equal only if they are identical. It gives no percentage.
 
 - A report with a full-pack projection estimates **usable** capacity. Its method is `linear projection of the pack counters` and its window is `displayed 0 to 100%`. The entry needs a usable capacity at the test and the answer **Same as Packtrace** for both. Select it only if the certificate describes that method. Packtrace never selects it for you: similar words are not compared, and it rejects its own words as a text from the certificate.
 - A gateway maximum is never compared, because [what it covers is undocumented](analysis.md#reference-and-channel-limits).
-- The date of a report is its [capture time](analysis.md#test-conditions), never the import time. The capture time has no known time zone, so the number of days can be wrong by one. If the capture time or an odometer reading is missing, the page says that the difference is unknown.
+- A report with an [inconsistent cross-check](analysis.md#integrated-cross-check) is not compared, because its counters are in doubt.
+- The date of a report is the [capture date](trend.md#capture-date) that you entered, or else the [capture time](analysis.md#test-conditions) in the export, never the import time. The text says if you entered it. The capture time has no known time zone, so the number of days can be wrong by one. If the capture time or an odometer reading is missing, the page says that the difference is unknown.
 
 Most entries have no comparison. The page then gives the reason for each group of reports. Test providers use other methods, and an equal label such as "usable" does not make two values comparable.
 

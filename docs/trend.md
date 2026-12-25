@@ -38,14 +38,14 @@ The tolerance is a heuristic. Two windows can still differ by 4 points in width,
 
 ### Same recording
 
-A recording that was imported more than once counts once in every series and on both axes, also as `.brc`, long CSV and wide CSV. The copy with a capture time from the file or from you represents it, otherwise the newest import. The table names the copy that counts. Packtrace recognizes a copy in these ways:
+A recording that was imported more than once counts once in every series and on both axes, also as `.brc`, long CSV and wide CSV. The copy with a capture date from you represents it, then one with a capture time from the file, otherwise the newest import. The table names the copy that counts. Packtrace recognizes a copy in these ways:
 
 - **Recordings:** both kWh counters only count up, so equal values belong to the same time. Two recordings are the same if the interval that they show has the same counters and the same odometer at the start and at the end, or if this is true for every measured interval of both. Each end can differ by 5 % of the interval, because the long CSV can have about 3 % more samples than the other exports. Gaps, excluded parts and counter resets are never bridged.
 - **Two snapshots:** both counters and the odometer are equal at the start and at the end.
 - **One snapshot:** the capture time and the readings are equal.
 - **Equal files** of up to 256 KiB, for example a snapshot that an older version imported without its capture time. A larger file is a recording. Packtrace does not read it for this comparison.
 
-Capture times that differ by more than 48 hours keep two reports apart, except for equal files. If the evidence is not clear, both reports count, for example for a short recording inside a long one, or if the counters did not change. A later reading with the same gateway maximum alone is not a copy. A copy in another section is named in the details.
+Capture times that differ by more than 48 hours keep two reports apart, except for equal files. Packtrace compares two dates that you entered, or else the times in two exports. A date that you entered on only one copy never splits a recording, because you enter it if the export states no time or a wrong one. If the evidence is not clear, both reports count, for example for a short recording inside a long one, or if the counters did not change. A later reading with the same gateway maximum alone is not a copy. A copy in another section is named in the details.
 
 ### Independent battery tests
 

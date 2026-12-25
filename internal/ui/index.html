@@ -109,7 +109,7 @@
 <details><summary>Capture date{{with .Corrected}} · {{.}}, entered by the user{{end}}</summary>
 <form method="post" action="/reports/{{.ID}}/captured">
 <input type="hidden" name="binding" value="{{$.Binding}}">{{if .Intervals}}<input type="hidden" name="was" value="{{$.Shown}}">{{end}}
-<p class="hint" id="captured-hint">Enter the day of the readings if the export states none or a wrong one. <a href="{{$.To "/trend"}}">Battery over time</a> then uses it. It belongs to the saved report. The analysis, the export and the PDF stay unchanged. Leave it empty to remove your entry.{{if $.Latest}} After you save, the saved report opens.{{end}}</p>
+<p class="hint" id="captured-hint">Enter the day of the readings if the export states none or a wrong one. <a href="{{$.To "/trend"}}">Battery over time</a> and the comparison with a battery test then use it. It belongs to the saved report. The analysis, the export and the PDF stay unchanged. Leave it empty to remove your entry.{{if $.Latest}} After you save, the saved report opens.{{end}}</p>
 <label for="captured">Capture date</label>
 <input id="captured" name="captured" type="date" min="2000-01-01" value="{{.Corrected}}" aria-describedby="captured-hint">
 <button>Save capture date <span>→</span></button>

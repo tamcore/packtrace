@@ -64,6 +64,19 @@ func TestEveryStateHasItsOwnPrivateTitle(t *testing.T) {
 	}
 }
 
+func TestComparisonLinksToTheReportOfItsReader(t *testing.T) {
+	page := &TestPage{Mode: TestShow, Compared: []Comparison{{Path: "/reports/x?interval=1", Label: "Drive"}}}
+	for prefix, admin := range map[string]bool{"": false, "/admin": true} {
+		w := httptest.NewRecorder()
+		if err := Render(w, New(), View{Suffix: "0001", Admin: admin, Test: page}, 200); err != nil {
+			t.Fatal(err)
+		}
+		if want := `href="` + prefix + `/reports/x?interval=1"`; !strings.Contains(w.Body.String(), want) {
+			t.Error("no", want)
+		}
+	}
+}
+
 func TestSkipLinkComesFirst(t *testing.T) {
 	w := httptest.NewRecorder()
 	if err := Render(w, New(), View{}, 200); err != nil {

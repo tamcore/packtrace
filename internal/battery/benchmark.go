@@ -76,11 +76,17 @@ func (q Quantity) differs(o Quantity, other string) string {
 	return ""
 }
 
+// usesManual reports that accepted dashboard readings replace the contradictory charge channels.
+func (r Report) usesManual() bool { return r.Unresolved && r.Manual != nil && r.Manual.Reason == "" }
+
 // estimate is the only capacity figure of the report that could be compared with a new pack.
 func (r Report) estimate() (Quantity, bool) {
 	raw, q := r.End.Maximum, Quantity{Kind: Undocumented, Unit: unitKWh}
 	if r.Start != nil {
 		raw = r.Projected
+		if r.usesManual() {
+			raw = r.Manual.Projected
+		}
 		q.Kind, q.Method, q.Window = Usable, counterProjection, displayedWindow
 	}
 	var err error
