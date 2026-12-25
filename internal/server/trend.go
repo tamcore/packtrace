@@ -17,7 +17,6 @@ import (
 const trendReports = 200
 
 func (a appServer) trendRoutes(m *http.ServeMux) {
-	m.HandleFunc("GET /trend", a.trend)
 	m.HandleFunc("POST /reports/{id}/captured", a.correct)
 }
 

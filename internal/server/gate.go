@@ -22,6 +22,7 @@ type sessionGate struct {
 	started, shut bool
 	user          store.Account // of an account session
 	accounts      bool          // the server has accounts
+	onlyAccounts  bool
 }
 
 func gateOf(r *http.Request) *sessionGate {
@@ -42,7 +43,7 @@ const signInAgain = "Sign in again"
 func ended(r *http.Request) string {
 	g := gateOf(r)
 	switch {
-	case g != nil && g.user.ID != "":
+	case g != nil && (g.onlyAccounts || g.user.ID != ""):
 		return signInAgain
 	case g != nil && g.accounts && g.check == nil: // nobody knows the kind of the earlier session
 		return "Sign in or open the vehicle again"
@@ -93,7 +94,7 @@ func (g *sessionGate) SetReadDeadline(t time.Time) error {
 
 func (a appServer) gated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		g := &sessionGate{ResponseWriter: w, accounts: a.accounts}
+		g := &sessionGate{ResponseWriter: w, accounts: a.accounts, onlyAccounts: a.onlyAccounts}
 		g.r = r.WithContext(context.WithValue(r.Context(), gateKey{}, g))
 		next.ServeHTTP(g, g.r)
 	})

@@ -19,7 +19,7 @@ import (
 	"github.com/tamcore/packtrace/internal/version"
 )
 
-const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies]" +
+const usage = "usage: packtrace serve [--listen ADDRESS] [--data DIR] [--secure-cookies] [--access vin|both|accounts]" +
 	" | setup-code --vin VIN [--data DIR] | version\n" +
 	"operator: stats | retention --older-than AGE [--yes] | backup --out FILE | restore --from FILE [--yes]" +
 	" | copy-to-postgres [--yes] | admin-code [--login NAME]" +
@@ -79,7 +79,13 @@ func runServer(args []string) int {
 	addr := fs.String("listen", "127.0.0.1:8080", "HTTP address")
 	dir := fs.String("data", "data", "private report directory")
 	secure := fs.Bool("secure-cookies", false, "mark session cookies Secure behind a TLS terminator")
+	mode := fs.String("access", string(server.ByVIN), "who can open reports: vin, both or accounts")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return 2
+	}
+	access, ok := server.AccessFor(*mode)
+	if !ok {
+		fmt.Fprintln(os.Stderr, "--access needs vin, both or accounts")
 		return 2
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
@@ -90,12 +96,16 @@ func runServer(args []string) int {
 		return 1
 	}
 	defer func() { _ = db.Close() }()
-	srv := &http.Server{Addr: *addr, Handler: server.AccessLog(log, server.New(db, *secure)),
+	if err = prepareAccess(context.Background(), access, db, log); err != nil {
+		log.Error(err.Error())
+		return 1
+	}
+	srv := &http.Server{Addr: *addr, Handler: server.AccessLog(log, server.NewFor(access, db, *secure)),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 90 * time.Second,
 		WriteTimeout: 120 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	log.Info("listening", "address", *addr, "version", version.Version, "storage", db.Name())
+	log.Info("listening", "address", *addr, "version", version.Version, "storage", db.Name(), "access", access)
 	if err = serve(ctx, srv); err != nil {
 		log.Error("server stopped", "error", err)
 		return 1

@@ -96,7 +96,7 @@ psql --set=ON_ERROR_STOP=1 --single-transaction --dbname="$(cat url)" \
   --command="DELETE FROM \"$schema\".account_codes"
 ```
 
-**Start Packtrace only if the last command succeeded.** It deletes the sessions and codes of [accounts](accounts-design.md), because an account can be changed or deleted after the dump. `packtrace restore` does this for SQLite. No version creates accounts yet.
+**Start Packtrace only if the last command succeeded.** It deletes the sessions and codes of [accounts](accounts-design.md), because an account can be changed or deleted after the dump. `packtrace restore` does this for SQLite. If the dump has no account, the next start with [accounts](accounts.md#first-admin) creates the first admin again.
 
 These commands show the connection string in the process list. On a shared host use a [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html). The PostgreSQL tools do not accept `default_query_exec_mode` and `search_path` in the connection string. A dump contains the original inputs with coordinates, all reports, password hashes and active sessions with the full VIN. Encrypt it and restrict access. A restore brings back the passwords and sessions from the time of the dump. Test your restore: the checks of `packtrace backup` do not apply to a dump.
 

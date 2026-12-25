@@ -33,7 +33,8 @@ type appServer struct {
 	logins, invites  *throttle // attempts to sign in, and to use the code of an account
 	own              *throttle // attempts with the present password of an account
 
-	accounts bool // adds the routes of accounts and accepts their sessions
+	accounts     bool // adds the routes of accounts and accepts their sessions
+	onlyAccounts bool // a VIN opens nothing, and the sessions of vehicles are ignored
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
@@ -42,14 +43,15 @@ func New(db *store.Store, secure bool) http.Handler { return handler(db, secure,
 func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
 	return appServer{db, ui.New(), secure, make(chan struct{}, argonSlots), profiles, newWaiting(),
 		&notices{items: map[string]notice{}}, passwordLine(), uploadLine(),
-		newThrottle(), newThrottle(), newThrottle(), newThrottle(), newThrottle(), false}
+		newThrottle(), newThrottle(), newThrottle(), newThrottle(), newThrottle(), false, false}
 }
 
 func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {
 	return newApp(db, secure, profiles).routes()
 }
 
-func (a appServer) routes() http.Handler {
+// pages has every route of the access setting.
+func (a appServer) pages() *http.ServeMux {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", a.home)
 	m.HandleFunc("GET /static/app.css", ui.CSS)
@@ -57,10 +59,7 @@ func (a appServer) routes() http.Handler {
 	m.HandleFunc("GET /static/drop.js", ui.DropScript)
 	m.HandleFunc("GET /static/password.js", ui.PasswordScript)
 	m.HandleFunc("GET /static/paste.js", ui.PasteScript)
-	m.HandleFunc("POST /reports", a.create)
 	m.HandleFunc("POST /drop", a.drop)
-	m.HandleFunc("GET /drop", a.ask)
-	m.HandleFunc("POST /drop/open", a.reply)
 	m.HandleFunc("GET /import", a.review)
 	m.HandleFunc("POST /import", a.decide)
 	m.HandleFunc("GET /reports/{id}", a.show)
@@ -70,19 +69,21 @@ func (a appServer) routes() http.Handler {
 	m.HandleFunc("POST /reports/{id}/intervals", a.confirm)
 	m.HandleFunc("POST /reports/{id}/name", a.rename)
 	m.HandleFunc("POST /reports/{id}/dashboard", a.dashboard)
-	m.HandleFunc("POST /open", a.open)
-	m.HandleFunc("POST /close", a.close)
-	m.HandleFunc("POST /enroll", a.enroll)
-	m.HandleFunc("POST /password", a.password)
-	m.HandleFunc("POST /profile", a.prefer)
 	a.testRoutes(m)
 	a.trendRoutes(m)
+	if !a.onlyAccounts {
+		a.vinRoutes(m)
+	}
 	if a.accounts {
 		a.accountRoutes(m)
 	}
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	m.HandleFunc("GET /readyz", a.ready)
-	handler := a.traced(a.gated(http.NewCrossOriginProtection().Handler(m)))
+	return m
+}
+
+func (a appServer) routes() http.Handler {
+	handler := a.traced(a.gated(http.NewCrossOriginProtection().Handler(a.pages())))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
