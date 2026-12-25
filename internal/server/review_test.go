@@ -7,7 +7,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -277,6 +279,30 @@ func TestFailedChoiceKeepsUpload(t *testing.T) {
 	contains(t, check(t, h, answer(c, id, saveAction, defaultProfile), 422).Body.String(), "chronological order", id)
 	check(t, h, answer(c, id, cancelAction, ""), 303)
 	check(t, h, visit(reviewPath, c), 410)
+}
+
+// Nothing in the browser prevents a double click on the button of the form.
+func TestSimultaneousAnswersSaveOnce(t *testing.T) {
+	h, db := appWith(t, twoPacks())
+	c := login(t, h, testVIN)
+	for round := range 10 {
+		id := asked(t, h, c, fixture(t, startFile))
+		codes := make([]int, uploadSlots) // more would only get no slot
+		var wait sync.WaitGroup
+		for i := range codes {
+			req := answer(c, id, saveAction, otherProfile)
+			wait.Go(func() {
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, req)
+				codes[i] = w.Code
+			})
+		}
+		wait.Wait()
+		slices.Sort(codes)
+		if codes[0] != http.StatusSeeOther || codes[1] != http.StatusGone || len(reports(t, db, testVIN)) != round+1 {
+			t.Fatal("one request must save, the other must find nothing", codes)
+		}
+	}
 }
 
 func TestPendingUploadAccess(t *testing.T) {
