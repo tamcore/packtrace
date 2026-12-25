@@ -28,6 +28,10 @@ For private GHCR packages, run `helm registry login ghcr.io` before the install,
 | `resources` | 50m/64Mi requests, 384Mi memory limit | Room for the [largest simultaneous uploads](../../docs/deployment.md#memory-and-simultaneous-uploads). With a lower limit, large uploads can end the process. Commands in the running pod, such as `packtrace backup`, share this limit. Run them at a quiet time or set 512Mi, see [memory of commands](../../docs/operations.md#memory-of-commands-beside-the-server). |
 | `goMemoryLimit` | `300MiB` | `GOMEMLIMIT` of the Go runtime, in the units of Go (`MiB`, not `Mi`). Change it together with `resources.limits.memory` and keep it at no more than about 80 % of it. Empty leaves it out. |
 | `startupProbe`, `readinessProbe`, `livenessProbe` | `/healthz`, `/readyz`, `/healthz` | `/readyz` returns 503 when a save would fail, for example on a full volume. Kubernetes then stops routing traffic but does not restart the pod. `/healthz` only shows that the process responds. |
+| `access` | `vin` | Who can open reports: `vin`, `both` or `accounts`. See [Accounts](#accounts). |
+| `admin.username` | `admin` | Username of the first admin. Set only together with one of the next two. |
+| `admin.generateSecret` | `false` | Creates the Secret `<fullname>-admin` with a random password for the first admin. |
+| `admin.existingSecret`, `key` | empty, `password` | Your own Secret with the password. The schema refuses it together with `generateSecret`. |
 | `secureCookies` | `false` | Pass `--secure-cookies`. Enable when TLS terminates at the ingress or gateway. |
 | `ingress.enabled` | `false` | See below. |
 | `httpRoute.enabled` | `false` | Gateway API route. Needs `httpRoute.parentRefs`. See below. |
@@ -84,6 +88,31 @@ The Gateway listener must allow routes from the release namespace. If it attache
 Allow request bodies of at least 17 MiB. Packtrace accepts uploads up to 16 MiB, but ingress-nginx and NGINX Gateway Fabric stop at 1 MiB by default and answer 413 before the request reaches the app. Use the `proxy-body-size` annotation above, or `body.maxSize` in a `ClientSettingsPolicy` for NGINX Gateway Fabric.
 
 Keep the original Host header. ingress-nginx does this by default. Behind TLS at the ingress or gateway, set `secureCookies: true` so that the browser sends the session cookie over HTTPS only.
+
+## Accounts
+
+With `access: both` or `access: accounts`, people sign in with an account. Read [Accounts](../../docs/accounts.md) first. The default `vin` keeps the access by VIN and vehicle password.
+
+**Set the first admin before the service can be reached.** Without one of the two Secrets, the username and the password are both `admin`, and everyone who reaches the server can take it over.
+
+```sh
+helm upgrade --install packtrace oci://ghcr.io/tamcore/charts/packtrace --version X.Y.Z \
+  --namespace packtrace --reset-then-reuse-values --set access=both --set admin.generateSecret=true
+kubectl -n packtrace get secret packtrace-admin -o jsonpath='{.data.password}' | base64 -d
+```
+
+- **Only the first start uses the Secret.** A changed Secret never changes the account. After a change of the password in the app, the Secret holds an old value.
+- **Your own Secret** needs a password of 12 to 128 characters. Otherwise the first start fails, and the log names the variables:
+
+  ```sh
+  kubectl -n packtrace create secret generic my-admin --from-file=password=./password
+  helm upgrade packtrace ... --set access=both --set admin.existingSecret=my-admin
+  ```
+
+- **GitOps and `helm template`:** the chart finds the generated password with `lookup`, which needs access to the cluster. Tools that render without it create another random value each time, and the Secret then shows a password that does not work. Use `admin.existingSecret` there.
+- **Uninstall:** the generated Secret stays, like the claim. A new release with the same name and namespace finds both. Delete both to remove all data. If you delete only the Secret, its new password does not fit the account, and you need the [recovery](../../docs/accounts.md#lost-access).
+- **After the first sign-in** you can turn `admin.generateSecret` off and then delete the Secret. Turn it off first, or the pod cannot start without its Secret.
+- Everyone who can read Secrets in the namespace can read the password. Helm also stores a generated value in its release data, but not the content of your own Secret.
 
 ## PostgreSQL
 

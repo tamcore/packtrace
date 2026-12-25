@@ -41,6 +41,22 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- default "url" (default dict .Values.postgresql).key }}
 {{- end }}
 
+{{/* The Secret with the password of the first admin, or empty. */}}
+{{- define "packtrace.adminSecret" -}}
+{{- $admin := default dict .Values.admin }}
+{{- if $admin.generateSecret }}
+{{- include "packtrace.fullname" . }}-admin
+{{- else }}
+{{- default "" $admin.existingSecret }}
+{{- end }}
+{{- end }}
+
+{{/* A generated Secret has one fixed key. */}}
+{{- define "packtrace.adminKey" -}}
+{{- $admin := default dict .Values.admin }}
+{{- if $admin.generateSecret }}password{{ else }}{{ default "password" $admin.key }}{{ end }}
+{{- end }}
+
 {{- define "packtrace.claimName" -}}
 {{- default (include "packtrace.fullname" .) .Values.persistence.existingClaim }}
 {{- end }}

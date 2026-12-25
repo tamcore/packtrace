@@ -55,6 +55,19 @@ postgresql:
   existingSecret: ""
   key: url
 
+# Who can open reports: vin, both or accounts. The default is the access by VIN and vehicle password.
+access: vin
+
+# First admin for the access both or accounts. The app uses it only for its first start, so a later change has no effect.
+# Without a Secret, the username and the password are both "admin". See the chart README before you expose the service.
+admin:
+  username: admin
+  # Creates the Secret <fullname>-admin with a random password. Do not use it with tools that render without the cluster.
+  generateSecret: false
+  # Name of your own Secret instead.
+  existingSecret: ""
+  key: password
+
 # Set the Secure attribute on session cookies. Enable behind a TLS-terminating ingress or gateway.
 secureCookies: false
 

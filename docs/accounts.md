@@ -34,6 +34,7 @@ On the first start with `both` or `accounts`, Packtrace creates one admin before
 - The variables work only for the first start. As soon as an account exists, Packtrace ignores them, also if they are invalid. A changed variable never changes an account.
 - If two servers start at the same time with the same database, exactly one admin exists afterwards.
 - There is no flag for the password, because every local user can read the process list.
+- The Helm chart can create the password or take it from your Secret, see its [README](../charts/packtrace/README.md#accounts).
 
 ## Change to accounts
 
