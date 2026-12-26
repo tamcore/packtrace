@@ -23,11 +23,11 @@ const (
 	passkeyTime   = 5 * time.Minute
 	// passkeyForm fits the answer of an authenticator without an attestation.
 	passkeyForm = 16 << 10
-	// maxCeremonies limits those that wait. Everybody can start a sign-in, so more places are for accounts only.
-	maxCeremonies = 1000
-	ownCeremonies = 100
+	// Ceremonies that wait at the same time.
+	maxSignIns     = 1000
+	maxEnrollments = 100
 
-	fullCeremonies = "Too many passkeys are in use now. Try again in a few minutes, or use your password."
+	fullCeremonies = "Too many people add a passkey now. Try again in a few minutes."
 )
 
 // ErrPasskeyOrigin refuses an origin that no browser sends, or that cannot have passkeys.
@@ -62,7 +62,7 @@ func (a appServer) passkeyRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /sign-in/passkey", a.passkeySignIn)
 	m.HandleFunc("POST /account/passkeys/options", a.newPasskey)
 	m.HandleFunc("POST /account/passkeys", a.addPasskey)
-	m.HandleFunc("POST /account/passkeys/{id}/revoke", a.revokePasskey)
+	m.HandleFunc("POST /account/passkeys/revoke", a.revokePasskey)
 }
 
 // ceremony is a challenge that waits for the answer of an authenticator.
@@ -81,22 +81,28 @@ type ceremonies struct {
 
 func newCeremonies() *ceremonies { return &ceremonies{items: map[string]ceremony{}} }
 
-// put replaces the ceremony old. It reports false if too many others wait.
+// put replaces the ceremony old. Everybody can start a sign-in, so a new one takes the place of the oldest sign-in if
+// too many wait. It reports false if too many accounts add a passkey.
 func (s *ceremonies) put(old, key string, c ceremony, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.items, old)
+	n, oldest := 0, ""
 	for k, o := range s.items {
-		if !now.Before(o.until) {
+		switch {
+		case !now.Before(o.until):
 			delete(s.items, k)
+		case (o.own != nil) == (c.own != nil):
+			if n++; oldest == "" || o.until.Before(s.items[oldest].until) {
+				oldest = k
+			}
 		}
 	}
-	most := maxCeremonies
-	if c.own != nil {
-		most += ownCeremonies
-	}
-	if len(s.items) >= most {
+	switch {
+	case c.own != nil && n >= maxEnrollments:
 		return false
+	case c.own == nil && n >= maxSignIns:
+		delete(s.items, oldest)
 	}
 	c.until = now.Add(passkeyTime)
 	s.items[key] = c
@@ -164,10 +170,10 @@ func (u keyUser) WebAuthnName() string                       { return u.Login }
 func (u keyUser) WebAuthnDisplayName() string                { return u.Login }
 func (u keyUser) WebAuthnCredentials() []webauthn.Credential { return u.list }
 
-// kept returns what a later sign-in needs. The attestation can identify the model and proves nothing here.
+// kept returns what a later sign-in needs. The attestation and the AAGUID can identify the model of the device.
 func kept(c *webauthn.Credential) (string, error) {
 	k := *c
-	k.Attestation = webauthn.CredentialAttestation{}
+	k.Attestation, k.Authenticator.AAGUID = webauthn.CredentialAttestation{}, nil
 	data, err := json.Marshal(k)
 	return string(data), err
 }

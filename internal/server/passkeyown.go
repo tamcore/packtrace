@@ -117,6 +117,7 @@ func (a appServer) addPasskey(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, accountPath+"?saved="+savedPasskey, http.StatusSeeOther)
 }
 
+// revokePasskey gets the ID from the form, because an address is in the log.
 func (a appServer) revokePasskey(w http.ResponseWriter, r *http.Request) {
 	who, ok := a.owned(w, r)
 	if !ok {
@@ -126,7 +127,7 @@ func (a appServer) revokePasskey(w http.ResponseWriter, r *http.Request) {
 	if hash == "" {
 		return
 	}
-	err := a.db.RevokePasskey(r.Context(), session(r), who, hash, r.PathValue("id"), time.Now())
+	err := a.db.RevokePasskey(r.Context(), session(r), who, hash, r.PostForm.Get("id"), time.Now())
 	if errors.Is(err, sql.ErrNoRows) {
 		a.ownForm(w, r, "Your account does not have this passkey any more.", http.StatusNotFound)
 		return

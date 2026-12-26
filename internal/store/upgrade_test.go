@@ -197,10 +197,10 @@ inputs_expired,profile FROM reports WHERE id=?`, old, a.Key, o.report)
 	put(t, raw, "INSERT INTO summaries SELECT ?,engine,profile,data,intervals FROM summaries WHERE report=?", old,
 		o.report)
 	kept := slices.DeleteFunc(tablesOf(t, raw), func(s string) bool { return slices.Contains(formerTables, s) })
-	rows := func() (out []string) {
+	rows := func(from *sql.DB) (out []string) { // PostgreSQL refuses an old statement after the change of a table
 		for _, table := range kept {
 			if table != "schema_version" {
-				for _, row := range dump(t, raw, table) {
+				for _, row := range dump(t, from, table) {
 					if table == accountTable { // the upgrade adds an empty handle
 						row = strings.Replace(row, " <nil>]", "]", 1)
 					}
@@ -210,10 +210,10 @@ inputs_expired,profile FROM reports WHERE id=?`, old, a.Key, o.report)
 		}
 		return out
 	}
-	want := rows()
+	want := rows(raw)
 	db := openDB(t, dir)
 	wantNoOldAccess(t, db)
-	if got := rows(); !slices.Equal(got, want) || !slices.Equal(without(tablesOf(t, raw), passkeyTable), kept) {
+	if got := rows(db.db.pool); !slices.Equal(got, want) || !slices.Equal(without(tablesOf(t, raw), passkeyTable), kept) {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	for v, id := range map[Vehicle]string{a: old, {Key: o.vehicle, Owner: o.account, Suffix: a.Suffix}: o.report} {
@@ -221,9 +221,9 @@ inputs_expired,profile FROM reports WHERE id=?`, old, a.Key, o.report)
 			t.Error("lost a report", err)
 		}
 	}
-	upgraded := state(t, raw)
+	upgraded := state(t, db.db.pool)
 	openDB(t, dir)
-	wantState(t, raw, upgraded)
+	wantState(t, db.db.pool, upgraded)
 }
 
 func TestEveryOldVersionWithoutReportsWorks(t *testing.T) {

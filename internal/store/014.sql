@@ -2,7 +2,7 @@
 ALTER TABLE accounts ADD COLUMN handle TEXT;
 CREATE UNIQUE INDEX account_handle ON accounts(handle);
 CREATE TABLE account_passkeys (
-    id TEXT PRIMARY KEY NOT NULL,       -- randomID(), for the addresses. The ID of the credential is never in one
+    id TEXT PRIMARY KEY NOT NULL,       -- randomID(), for the form that revokes it
     account TEXT NOT NULL REFERENCES accounts(id),
     credential_id TEXT NOT NULL,        -- base64url
     credential TEXT NOT NULL CHECK (json_valid(credential)), -- the public key and what its check needs

@@ -40,6 +40,7 @@ addEventListener("DOMContentLoaded", () => {
         const answer = await fetch(form.dataset.passkey, { method: "POST", body: new URLSearchParams(new FormData(form)) });
         if (!answer.ok) {
           status.textContent = await answer.text();
+          button.disabled = false;
           return;
         }
         const { publicKey } = await answer.json();
@@ -48,12 +49,12 @@ addEventListener("DOMContentLoaded", () => {
           authenticatorAttachment: key.authenticatorAttachment ?? undefined, clientExtensionResults: {},
           response: { ...response, clientDataJSON: text(key.response.clientDataJSON) } });
         if (form.elements.current) form.elements.current.value = "";
-        form.submit();
+        form.submit(); // the button stays off, because another start would end this one
+        return;
       } catch (error) {
         status.textContent = reason(error);
-      } finally {
-        button.disabled = false;
       }
+      button.disabled = false;
     });
   }
   for (const note of document.querySelectorAll("[data-no-passkey]")) note.hidden = true;

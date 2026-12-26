@@ -26,6 +26,7 @@ var raw64 = base64.RawURLEncoding
 type device struct {
 	key            *ecdsa.PrivateKey
 	id, handle     []byte
+	model          []byte // the AAGUID, or empty
 	origin, host   string
 	kind           string // of the client data, or empty for the right one
 	flags          byte
@@ -88,7 +89,9 @@ func (d *device) create(t *testing.T, options []byte) string {
 	}
 	cose := append([]byte{0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21}, cborBytes(public[1:33])...)
 	cose = append(append(cose, 0x22), cborBytes(public[33:])...)
-	more := append(make([]byte, 16), 0, byte(len(d.id))) // no model
+	var model [16]byte
+	copy(model[:], d.model)
+	more := append(model[:], 0, byte(len(d.id)))
 	data := d.data(append(append(more, d.id...), cose...)...)
 	object := append([]byte{0xa3}, append(cborText("fmt"), cborText("none")...)...)
 	object = append(append(object, cborText("attStmt")...), 0xa0)

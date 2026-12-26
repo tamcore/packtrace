@@ -2,13 +2,13 @@ package server
 
 import (
 	"bytes"
-	"crypto/rand"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"reflect"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -20,9 +20,12 @@ import (
 const (
 	keyStart, keySignIn = "/sign-in/passkey/options", "/sign-in/passkey"
 	keyNew, keyAdd      = "/passkeys/options", "/passkeys"
+	keyRevoke           = "/passkeys/revoke"
 	keyName             = "Synthetic phone"
 	fieldResponse       = "response"
 )
+
+var reportLink = regexp.MustCompile(`href="/reports/[0-9a-f-]{36}"`)
 
 func keySite(t *testing.T) site {
 	t.Helper()
@@ -51,6 +54,10 @@ func added(c, ceremony *http.Cookie, answer string) *http.Request {
 	r := ownReq(c, keyAdd, url.Values{fieldResponse: {answer}})
 	r.AddCookie(ceremony)
 	return r
+}
+
+func revokeReq(c *http.Cookie, id, current string) *http.Request {
+	return ownReq(c, keyRevoke, url.Values{"id": {id}, fieldCurrent: {current}})
 }
 
 func (s site) enroll(t *testing.T, c *http.Cookie) *device {
@@ -112,10 +119,10 @@ func TestTwoPasskeysSignInWithoutAUsername(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	revoke := "/passkeys/" + owner.Passkeys[0].ID + "/revoke"
-	check(t, s.h, ownReq(c, revoke, url.Values{fieldCurrent: {wrong}}), http.StatusUnauthorized)
+	id := owner.Passkeys[0].ID
+	check(t, s.h, revokeReq(c, id, wrong), http.StatusUnauthorized)
 	s.with(t, first, http.StatusSeeOther)
-	check(t, s.h, ownReq(c, revoke, url.Values{fieldCurrent: {password}}), http.StatusSeeOther)
+	check(t, s.h, revokeReq(c, id, password), http.StatusSeeOther)
 	s.with(t, first, http.StatusUnauthorized)
 	s.with(t, second, http.StatusSeeOther)
 	signIn(t, s.h, ownLogin)
@@ -194,18 +201,27 @@ func TestAChallengeWorksOnce(t *testing.T) {
 
 func TestCeremoniesAreBounded(t *testing.T) {
 	s, now := newCeremonies(), time.Now()
-	for range maxCeremonies {
-		if !s.put("", rand.Text(), ceremony{}, now) {
-			t.Fatal("refused too early")
+	for i := range maxSignIns + 5 {
+		if !s.put("", strconv.Itoa(i), ceremony{}, now.Add(time.Duration(i))) {
+			t.Fatal("refused a sign-in")
 		}
 	}
-	if s.put("", rand.Text(), ceremony{}, now) || !s.put("", "own", ceremony{own: &enrollment{}}, now) {
-		t.Error("sign-ins must leave places for accounts")
+	for i := range maxEnrollments {
+		if !s.put("", "own"+strconv.Itoa(i), ceremony{own: &enrollment{}}, now) {
+			t.Fatal("refused an account")
+		}
 	}
-	if _, ok := s.take("own", false, now); ok {
+	if s.put("", "one more", ceremony{own: &enrollment{}}, now) || len(s.items) != maxSignIns+maxEnrollments {
+		t.Error("no limit", len(s.items))
+	}
+	_, first := s.items["4"]
+	if _, next := s.items["5"]; first || !next {
+		t.Error("a new sign-in must replace the oldest one")
+	}
+	if _, ok := s.take("own0", false, now); ok {
 		t.Error("an enrollment answered a sign-in")
 	}
-	later := now.Add(passkeyTime)
+	later := now.Add(2 * passkeyTime)
 	if !s.put("", "new", ceremony{}, later) || len(s.items) != 1 {
 		t.Error("old ceremonies stay", len(s.items))
 	}
@@ -214,80 +230,29 @@ func TestCeremoniesAreBounded(t *testing.T) {
 	}
 }
 
-func TestNoEnrollmentWithoutTheSamePassword(t *testing.T) {
+func TestAttemptsWithOnePasskeyAreLimited(t *testing.T) {
 	s := keySite(t)
 	c := signIn(t, s.h, ownLogin)
-	for status, form := range map[int]url.Values{http.StatusUnauthorized: {fieldCurrent: {wrong}, fieldName: {keyName}},
-		http.StatusUnprocessableEntity: {fieldCurrent: {password}, fieldName: {" "}}} {
-		if w := check(t, s.h, ownReq(c, keyNew, form), status); len(given(w)) != 0 {
-			t.Error("started an enrollment", status)
-		}
+	d, other, unknown := s.enroll(t, c), s.enroll(t, c), newDevice(t)
+	unknown.handle = d.handle
+	d.wrongSignature = true
+	for range maxFailures {
+		s.with(t, d, http.StatusUnauthorized)
+		s.with(t, unknown, http.StatusUnauthorized)
 	}
-	form := keyForm(c)
-	form.Set(fieldBinding, "x")
-	check(t, s.h, post(accountPath+keyNew, form, c), http.StatusConflict)
-	check(t, s.h, post(accountPath+keyNew, form, nil), http.StatusUnauthorized)
-	for name, spoil := range map[string]func(*device){
-		"another site":    func(d *device) { d.origin = "https://example.test:8443" },
-		"no verification": func(d *device) { d.flags = userPresent },
-		"no presence":     func(d *device) { d.flags = userVerified },
-		"a sign-in":       func(d *device) { d.kind = "webauthn.get" },
-		"old challenge":   func(d *device) { d.challenge = raw64.EncodeToString(make([]byte, 32)) },
-	} {
-		d := newDevice(t)
-		options, ceremony := s.offered(t, c)
-		spoil(d)
-		if code := serveTo(s.h, httptest.NewRecorder(), added(c, ceremony, d.create(t, options))); code != 422 {
-			t.Error(name, code)
-		}
+	if n := len(s.a.tries.fails); n != 1 {
+		t.Error("an invented passkey counts", n)
 	}
-	contains(t, page(t, s.h, c, accountPath), "You have no passkey yet")
-}
-
-func TestDefaultPasswordCannotAddAPasskey(t *testing.T) {
-	s := keySite(t)
-	s.exec(t, "UPDATE accounts SET hash='"+store.HashPassword("admin")+"' WHERE id='"+idB+"'")
-	c := &http.Cookie{Name: cookieName, Value: s.token(t, otherLogin)}
-	form := keyForm(c)
-	form.Set(fieldCurrent, "admin")
-	contains(t, check(t, s.h, ownReq(c, keyNew, form), http.StatusForbidden).Body.String(), "default password")
-}
-
-// Something ends the access between the options and the answer of the device.
-func TestStaleEnrollment(t *testing.T) {
-	for name, end := range map[string]func(*testing.T, site, *http.Cookie) *http.Cookie{
-		"signed out": func(t *testing.T, s site, c *http.Cookie) *http.Cookie {
-			check(t, s.h, post("/sign-out", nil, c), http.StatusSeeOther)
-			return c
-		},
-		"password changed": func(t *testing.T, s site, c *http.Cookie) *http.Cookie {
-			return given(check(t, s.h, passwordReq(c, password), http.StatusSeeOther))[0]
-		},
-		"another account": func(t *testing.T, s site, _ *http.Cookie) *http.Cookie { return signIn(t, s.h, otherLogin) },
-		"password behind the back": func(t *testing.T, s site, c *http.Cookie) *http.Cookie {
-			s.exec(t, "UPDATE accounts SET hash='x' WHERE id='"+idA+"'")
-			return c
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := keySite(t)
-			c, d := signIn(t, s.h, ownLogin), newDevice(t)
-			options, ceremony := s.offered(t, c)
-			now := end(t, s, c)
-			code := serveTo(s.h, httptest.NewRecorder(), added(now, ceremony, d.create(t, options)))
-			if code != http.StatusUnauthorized && code != http.StatusConflict {
-				t.Error(code)
-			}
-			s.with(t, d, http.StatusUnauthorized)
-		})
-	}
+	d.wrongSignature = false
+	s.with(t, d, http.StatusUnauthorized) // the same answer as before
+	s.with(t, other, http.StatusSeeOther)
 }
 
 func TestServerWithoutAnOriginHasNoPasskeys(t *testing.T) {
 	s := accountSite(t)
 	c := signIn(t, s.h, ownLogin)
 	for _, path := range []string{keyStart, keySignIn, accountPath + keyNew, accountPath + keyAdd,
-		accountPath + keyAdd + "/x/revoke"} {
+		accountPath + keyRevoke} {
 		check(t, s.h, post(path, nil, c), http.StatusNotFound)
 	}
 	lacks(t, page(t, s.h, c, accountPath)+page(t, s.h, &http.Cookie{Name: "x", Value: "x"}, "/"), "assk")
@@ -310,73 +275,53 @@ func TestPasskeysAreNotInTheLog(t *testing.T) {
 	s := keySite(t)
 	var log bytes.Buffer
 	s.h = AccessLog(slog.New(slog.NewJSONHandler(&log, nil)), s.h)
-	d := s.enroll(t, signIn(t, s.h, ownLogin))
-	options, ceremony := s.challenged(t)
-	answer := d.get(t, options)
-	check(t, s.h, keyReq(ceremony, answer), http.StatusSeeOther)
-	s.with(t, d, http.StatusSeeOther)
-	d.origin = "https://example.test"
-	s.with(t, d, http.StatusUnauthorized)
-	contains(t, log.String(), `"path":"/sign-in/passkey"`, `"username":"`+ownLogin+`"`)
-	lacks(t, log.String(), raw64.EncodeToString(d.id), raw64.EncodeToString(d.handle), keyName, ceremony.Value,
-		"clientData")
-	if strings.Count(log.String(), `"username"`) != 5 {
-		t.Error("a line has a wrong account", log.String())
-	}
-}
-
-func TestRecoveryCodeRevokesPasskeysOnlyWhenUsed(t *testing.T) {
-	s := keySite(t)
-	d := s.enroll(t, signIn(t, s.h, ownLogin))
-	code, err := s.db.IssueAccountCode(t.Context(), store.Acting{Token: s.token(t, otherLogin)}, idA, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.with(t, d, http.StatusSeeOther)
-	options, ceremony := s.challenged(t)
-	answer := d.get(t, options)
-	form := url.Values{fieldLogin: {ownLogin}, "code": {code}, fieldNew: {nextPassword}, fieldRepeat: {nextPassword}}
-	check(t, s.h, post("/code", form, nil), http.StatusSeeOther)
-	check(t, s.h, keyReq(ceremony, answer), http.StatusUnauthorized)
-	s.with(t, d, http.StatusUnauthorized)
-}
-
-func TestPasskeyFollowsTheAccountAndNotTheName(t *testing.T) {
-	s := keySite(t)
 	c := signIn(t, s.h, ownLogin)
 	d := s.enroll(t, c)
-	check(t, s.h, usernameReq(c, password, newName), http.StatusSeeOther)
-	contains(t, page(t, s.h, s.with(t, d, http.StatusSeeOther), "/"), "signed in as "+newName)
-	admin := store.Acting{Token: s.token(t, otherLogin)}
-	if err := s.db.DeleteAccount(t.Context(), admin.Token, idA, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.db.AddAccount(t.Context(), admin, newName, store.RoleUser, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	before := contents(t, s.dir)
-	s.with(t, d, http.StatusUnauthorized)
-	if !reflect.DeepEqual(contents(t, s.dir), before) {
-		t.Error("a refused passkey changed something")
-	}
-}
-
-func TestOnlyTheOwnerRevokesAPasskey(t *testing.T) {
-	s := keySite(t)
-	c, other := signIn(t, s.h, ownLogin), signIn(t, s.h, otherLogin)
-	d := s.enroll(t, c)
+	options, ceremony := s.challenged(t)
+	check(t, s.h, keyReq(ceremony, d.get(t, options)), http.StatusSeeOther)
 	owner, err := s.db.PasskeyUser(t.Context(), d.id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	revoke, form := "/passkeys/"+owner.Passkeys[0].ID+"/revoke", url.Values{fieldCurrent: {password}}
-	check(t, s.h, ownReq(other, revoke, form), http.StatusNotFound) // an admin has no right to it
-	lacks(t, page(t, s.h, other, accountPath), keyName)
-	for _, id := range []string{"x", raw64.EncodeToString(d.id), strings.Repeat("0", 48)} {
-		check(t, s.h, ownReq(c, "/passkeys/"+id+"/revoke", form), http.StatusNotFound)
+	const canary = "canary"
+	id := owner.Passkeys[0].ID
+	for _, r := range []*http.Request{revokeReq(c, canary, password), revokeReq(c, id, wrong), revokeReq(c, id, password),
+		revokeReq(c, id, password)} {
+		r.Header.Set("Referer", "https://"+keyHost+accountPath)
+		serveTo(s.h, httptest.NewRecorder(), r)
 	}
-	r := ownReq(c, revoke, form)
-	check(t, s.h, post("/sign-out", nil, c), http.StatusSeeOther)
-	check(t, s.h, r, http.StatusUnauthorized)
-	s.with(t, d, http.StatusSeeOther)
+	s.with(t, d, http.StatusUnauthorized)
+	contains(t, log.String(), `"path":"/sign-in/passkey"`, `"path":"/account/passkeys/revoke"`,
+		`"username":"`+ownLogin+`"`)
+	lacks(t, log.String(), raw64.EncodeToString(d.id), raw64.EncodeToString(d.handle), id, canary, keyName,
+		ceremony.Value, "clientData")
+	text := log.String()
+	if strings.Count(text, `"username"`) != 8 || strings.Contains(text[strings.LastIndex(text, "{"):], "username") {
+		t.Error("a line has a wrong account", text)
+	}
+}
+
+// The session of a passkey sees what every session of its account sees.
+func TestPasskeySessionIsIsolated(t *testing.T) {
+	s := keySite(t)
+	a, b := signIn(t, s.h, ownLogin), signIn(t, s.h, otherLogin)
+	d := s.enroll(t, b)
+	s.exec(t, "UPDATE accounts SET role='user'")
+	reports := map[*http.Cookie]string{a: "", b: ""}
+	for c := range reports {
+		check(t, s.h, dropped(t, nativeFor(t, testVIN).BRC(), c), http.StatusSeeOther)
+		found := reportLink.FindString(page(t, s.h, c, "/"))
+		reports[c] = strings.TrimSuffix(strings.TrimPrefix(found, `href="`), `"`)
+	}
+	guest := published(t, s.h, native(t).BRC())
+	id, err := s.db.Linked(t.Context(), strings.TrimPrefix(guest, linkPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.with(t, d, http.StatusSeeOther)
+	check(t, s.h, visit(reports[b], c), http.StatusOK)
+	for _, path := range []string{reports[a], "/reports/" + id, "/admin/reports", "/admin/reports/" + id} {
+		check(t, s.h, visit(path, c), http.StatusNotFound)
+	}
+	lacks(t, page(t, s.h, c, "/"), reports[a], id)
 }

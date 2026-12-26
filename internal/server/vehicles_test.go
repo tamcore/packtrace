@@ -213,8 +213,7 @@ func TestIDsOfAnotherAccountAreUnknown(t *testing.T) {
 		pair, ok := starts[strings.Join(strings.SplitN(path, "/", 4)[:min(3, strings.Count(path, "/")+1)], "/")]
 		if !ok {
 			if pathValue.MatchString(path) && !strings.HasPrefix(path, "/admin/") && // only for an admin
-				!strings.HasPrefix(path, linkPath) &&
-				!strings.HasPrefix(path, accountPath+keyAdd) { // public
+				!strings.HasPrefix(path, linkPath) { // public
 				t.Errorf("%s has an unknown kind of ID", route)
 			}
 			continue

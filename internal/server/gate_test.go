@@ -191,7 +191,7 @@ var withoutVehicleData = map[string]string{
 	"POST /account/username":             ownAccount,
 	"POST /account/passkeys/options":     ownAccount,
 	"POST /account/passkeys":             ownAccount,
-	"POST /account/passkeys/{id}/revoke": ownAccount,
+	"POST /account/passkeys/revoke":      ownAccount,
 	"POST /sign-in/passkey/options":      "a challenge without data",
 	"POST /sign-in/passkey":              newSession,
 	"POST /account/password":             ownAccount,

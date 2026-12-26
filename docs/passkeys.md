@@ -36,16 +36,17 @@ An admin sees no passkeys of other people. For a person who lost a device and th
 
 ## What the server stores and checks
 
-- For each passkey: a random ID, the ID and the public key of the credential, its counter, the name, and the dates of its creation and last use. The first passkey gives the account a random handle of 64 bytes. It says nothing about the person. The server asks for no attestation and stores none.
+- For each passkey: a random ID, the ID and the public key of the credential, its counter, the name, and the dates of its creation and last use. The first passkey gives the account a random handle of 64 bytes. It says nothing about the person. The server asks for no attestation and stores neither one nor the model of the device.
 - A sign-in needs the correct address, host name, challenge, operation, handle and signature, and a device that verified the person. A counter that does not increase is refused, because it can be a copy of the key. All refusals look the same.
 - A challenge has 32 random bytes and works once, for 5 minutes, in the browser and for the operation that started it. Adding a passkey also needs the same session and the same password until the end.
 - The server checks the account and the passkey again in the transaction that opens the session.
-- The log has no name, ID, challenge or answer of a passkey.
+- The log has no name, credential, handle, challenge or answer of a passkey.
 
 | Limit | Value | Answer above it |
 | --- | --- | --- |
-| Challenges that wait | 1,000, and 100 more for people who are signed in | 503 for at most 5 minutes |
-| Attempts with one passkey | 5 in one minute | 429 for the rest of the minute |
+| Sign-ins that wait for a device | 1,000 | A new one replaces the oldest, which then fails like a wrong passkey |
+| People who add a passkey at the same time | 100 | 503 for at most 5 minutes |
+| Attempts with one passkey | 5 in one minute | The same refusal as for a wrong passkey, for the rest of the minute |
 
 The limits are in memory. A restart also discards all challenges, and people start again.
 

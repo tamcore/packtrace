@@ -10,8 +10,8 @@
 <p>A passkey on your phone, computer or security key signs you in without a username and a password. Your password still works.</p>
 {{range .Passkeys}}<details><summary>{{.Name}}</summary>
 <p>Added {{.Created.Format "02 Jan 2006"}} · {{if .Used.IsZero}}Not used yet{{else}}Last used {{.Used.Format "02 Jan 2006 15:04"}} UTC{{end}}</p>
-<form action="/account/passkeys/{{.ID}}/revoke" method="post">
-<input type="hidden" name="binding" value="{{$.Binding}}">
+<form action="/account/passkeys/revoke" method="post">
+<input type="hidden" name="binding" value="{{$.Binding}}"><input type="hidden" name="id" value="{{.ID}}">
 <p class="hint" id="revoke-{{.ID}}">After this, the passkey cannot sign in any more. Sessions that it opened stay. If you lost the device, also use <b>Sign out everywhere</b>.</p>
 <label for="current-{{.ID}}">Present password</label>
 <input id="current-{{.ID}}" name="current" type="password" required maxlength="128" autocomplete="current-password" aria-describedby="revoke-{{.ID}}">

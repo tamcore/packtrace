@@ -107,11 +107,11 @@ var withoutSession = map[string]string{
 	"POST /account/password": ownAccount,
 	"POST /account/sign-out": ownAccount,
 
-	"POST /account/passkeys/options":     passkeyOnly,
-	"POST /account/passkeys":             passkeyOnly,
-	"POST /account/passkeys/{id}/revoke": passkeyOnly,
-	"POST /sign-in/passkey/options":      "writes nothing",
-	"POST /sign-in/passkey":              "opens a session with a passkey",
+	"POST /account/passkeys/options": passkeyOnly,
+	"POST /account/passkeys":         passkeyOnly,
+	"POST /account/passkeys/revoke":  passkeyOnly,
+	"POST /sign-in/passkey/options":  "writes nothing",
+	"POST /sign-in/passkey":          "opens a session with a passkey",
 
 	"POST /admin/accounts":               adminOnly,
 	"POST /admin/accounts/{id}/code":     adminOnly,

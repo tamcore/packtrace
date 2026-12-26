@@ -1,9 +1,7 @@
 package server
 
 import (
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"time"
@@ -46,27 +44,24 @@ func (a appServer) passkeySignIn(w http.ResponseWriter, r *http.Request) {
 		a.welcome(w, r, who, token, remember)
 	case http.StatusInternalServerError:
 		fail(w, r, storeSignIn, "Cannot sign in", err)
-	case http.StatusUnauthorized:
-		a.signInForm(w, r, deniedPasskey, status)
 	default:
-		a.signInForm(w, r, failure[status], status)
+		a.signInForm(w, r, deniedPasskey, status)
 	}
 }
 
-// admitPasskey returns the same as admitAccount. A known and an unknown passkey count and answer the same.
+// admitPasskey returns the same as admitAccount. Every refused passkey gets the same status. Only known ones count, so
+// that invented ones cannot fill the counter.
 func (a appServer) admitPasskey(r *http.Request, c ceremony, remember bool) (store.Account, string, int, error) {
 	var none store.Account
 	parsed, err := protocol.ParseCredentialRequestResponseBytes([]byte(r.PostForm.Get("response")))
 	if err != nil {
 		return none, "", http.StatusUnauthorized, nil
 	}
-	sum := sha256.Sum256(parsed.RawID)
-	attempt := hex.EncodeToString(sum[:])
-	if !a.tries.reserve(attempt, time.Now()) {
-		return none, "", http.StatusTooManyRequests, nil
-	}
 	owner, err := a.db.PasskeyUser(r.Context(), parsed.RawID)
 	if errors.Is(err, sql.ErrNoRows) {
+		return none, "", http.StatusUnauthorized, nil
+	}
+	if err == nil && !a.tries.reserve(owner.Passkeys[0].ID, time.Now()) {
 		return none, "", http.StatusUnauthorized, nil
 	}
 	var user keyUser
@@ -87,7 +82,7 @@ func (a appServer) admitPasskey(r *http.Request, c ceremony, remember bool) (sto
 	if err != nil {
 		return none, "", refused(err), err
 	}
-	a.tries.reset(attempt)
+	a.tries.reset(owner.Passkeys[0].ID)
 	return owner.Account, token, 0, nil
 }
 
