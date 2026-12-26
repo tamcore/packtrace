@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -98,27 +99,84 @@ func passkeyOf(t *testing.T, s site, d *device) string {
 	return owner.Passkeys[0].ID
 }
 
-// Two people sign in without a pause for an hour. A replay stays refused until the end of its challenge.
+// spent is a use that the server accepted.
+type spent struct {
+	webauthn.SessionData
+	at time.Time
+}
+
+// Two people sign in without a pause for an hour. The time only moves forward, so that the server forgets a used
+// challenge at its end and not before.
 func TestUsedChallengesAreBounded(t *testing.T) {
-	const windows = int(passkeyTime/failureWindow) + 1
+	const windows = int(passkeyTime / failureWindow)
 	a, start := newApp(nil, true, battery.Shipped), time.Now()
+	var kept []spent // those before their end
 	accepted, most := 0, 0
 	for at := time.Duration(0); at < time.Hour; at += time.Second {
 		now := start.Add(at)
+		kept = slices.DeleteFunc(kept, func(o spent) bool { return !now.Before(o.Expires) })
 		for _, passkey := range []string{"a", "b"} {
 			c := webauthn.SessionData{Challenge: passkey + at.String(), Expires: now.Add(passkeyTime)}
-			if !a.spend(passkey, c, now) {
-				continue
+			if a.spend(passkey, c, now) {
+				kept, accepted = append(kept, spent{c, now}), accepted+1
 			}
-			accepted++
-			if a.ceremonies.use(c, now) || a.ceremonies.use(c, c.Expires.Add(-1)) {
-				t.Fatal("a replay works")
+		}
+		for _, o := range kept { // also the oldest one in its last second
+			if a.ceremonies.use(o.SessionData, now) {
+				t.Fatalf("a replay works %v after the use", now.Sub(o.at))
 			}
 		}
 		most = max(most, len(a.ceremonies.used))
 	}
-	if accepted < 2*59*maxFailures || accepted > 2*60*maxFailures || most > 2*windows*maxFailures {
-		t.Error("accepted", accepted, "kept", most)
+	if accepted < 2*59*maxFailures || accepted > 2*60*maxFailures {
+		t.Error("accepted", accepted)
+	}
+	if most < 2*(windows-1)*maxFailures || most > 2*(windows+1)*maxFailures {
+		t.Error("kept", most)
+	}
+}
+
+func TestUsedChallengeStaysUntilItsEnd(t *testing.T) {
+	c, start := newCeremonies(), time.Now()
+	first := webauthn.SessionData{Challenge: "first", Expires: start.Add(passkeyTime)}
+	next := webauthn.SessionData{Challenge: "next", Expires: start.Add(2 * passkeyTime)}
+	if !c.use(first, start) || !c.use(next, start.Add(time.Minute)) {
+		t.Fatal("refused a new challenge")
+	}
+	if c.use(first, first.Expires.Add(-1)) || len(c.used) != 2 {
+		t.Error("forgot a challenge before its end", len(c.used))
+	}
+	if c.use(first, first.Expires) || c.use(next, first.Expires.Add(time.Second)) || len(c.used) != 1 {
+		t.Error("only the first one has ended", len(c.used))
+	}
+	last := webauthn.SessionData{Challenge: "last", Expires: start.Add(3 * passkeyTime)}
+	if !c.use(last, next.Expires) || len(c.used) != 1 {
+		t.Error("an ended challenge keeps memory", len(c.used))
+	}
+}
+
+// Other passkeys sign in during each minute, as many as the counter allows and as often as possible.
+func TestUsedChallengesOfChangingPasskeysAreBounded(t *testing.T) {
+	const windows = int(passkeyTime / failureWindow)
+	a, start := newApp(nil, true, battery.Shipped), time.Now()
+	most := 0
+	for minute := range 2 * windows {
+		now := start.Add(time.Duration(minute) * (failureWindow + time.Second))
+		accepted := 0
+		for i := range (maxCounted + 10) * (maxFailures + 1) {
+			passkey := strconv.Itoa(minute) + "-" + strconv.Itoa(i%(maxCounted+10))
+			if a.spend(passkey, webauthn.SessionData{Challenge: passkey + "-" + strconv.Itoa(i),
+				Expires: now.Add(passkeyTime)}, now) {
+				accepted++
+			}
+		}
+		if accepted != maxCounted*maxFailures {
+			t.Fatal("accepted", accepted)
+		}
+		most = max(most, len(a.ceremonies.used))
+	}
+	if most != windows*maxCounted*maxFailures {
+		t.Error("kept", most)
 	}
 }
 

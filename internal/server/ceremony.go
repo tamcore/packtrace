@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ type ceremonies struct {
 	key       [32]byte
 	mu        sync.Mutex
 	used      map[string]time.Time  // challenges of sign-ins until their end
+	swept     time.Time             // the last search for ended ones in used
 	enrolling map[string]enrollment // at most one for each account, by its ID
 }
 
@@ -64,10 +66,9 @@ func (c *ceremonies) open(cookie string, now time.Time) (webauthn.SessionData, b
 func (c *ceremonies) use(s webauthn.SessionData, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for challenge, end := range c.used {
-		if !now.Before(end) {
-			delete(c.used, challenge)
-		}
+	if now.Sub(c.swept) >= time.Second { // a search for each use would cost too much with many
+		maps.DeleteFunc(c.used, func(_ string, end time.Time) bool { return !now.Before(end) })
+		c.swept = now
 	}
 	if _, used := c.used[s.Challenge]; used || !now.Before(s.Expires) {
 		return false
