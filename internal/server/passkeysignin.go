@@ -62,7 +62,7 @@ func (a appServer) admitPasskey(r *http.Request, c webauthn.SessionData, remembe
 	if errors.Is(err, sql.ErrNoRows) {
 		return none, "", http.StatusUnauthorized, nil
 	}
-	if now := time.Now(); err == nil && (!a.tries.reserve(owner.Passkeys[0].ID, now) || !a.ceremonies.use(c, now)) {
+	if err == nil && !a.spend(owner.Passkeys[0].ID, c, time.Now()) {
 		return none, "", http.StatusUnauthorized, nil
 	}
 	var user keyUser
@@ -83,8 +83,14 @@ func (a appServer) admitPasskey(r *http.Request, c webauthn.SessionData, remembe
 	if err != nil {
 		return none, "", refused(err), err
 	}
-	a.tries.reset(owner.Passkeys[0].ID)
 	return owner.Account, token, 0, nil
+}
+
+// spend uses up the challenge for an attempt with a stored passkey, before the check of its signature. A success does
+// not start the counter again. It allows maxFailures attempts with each of at most maxCounted passkeys in a minute, so
+// it also bounds the signatures to check and the used challenges to keep.
+func (a appServer) spend(passkey string, c webauthn.SessionData, now time.Time) bool {
+	return a.tries.reserve(passkey, now) && a.ceremonies.use(c, now)
 }
 
 // proved checks the answer of the device and returns the credential with its new counter, or errPasskey. A counter that

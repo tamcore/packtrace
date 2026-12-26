@@ -35,7 +35,7 @@ type appServer struct {
 
 	keys       *webauthn.WebAuthn // empty without passkeys
 	ceremonies *ceremonies
-	tries      *throttle // attempts with a passkey
+	tries      *throttle // attempts with a passkey, also successful ones
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.

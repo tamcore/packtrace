@@ -46,7 +46,9 @@ An admin sees no passkeys of other people. For a person who lost a device and th
 | --- | --- | --- |
 | Sign-ins that wait for a device | No limit. The browser keeps its signed challenge, and the server stores only used ones | – |
 | Passkeys that an account adds at the same time | 1 | The earlier one must start again |
-| Attempts with one passkey | 5 in one minute | The same refusal as for a wrong passkey, for the rest of the minute |
+| Sign-ins with one passkey, also successful ones | 5 in one minute | The same refusal as for a wrong passkey, for the rest of the minute. The password works |
+| Passkeys that sign in | 1,000 different ones in one minute | The same refusal for a further one |
+| Used challenges in memory | At most 30 for each passkey and 30,000 for the server, until they end after 5 minutes. This follows from the two limits above | – |
 
 The used challenges, the attempts and the key of the signature are in memory. A restart ends all started sign-ins, and people start again.
 
