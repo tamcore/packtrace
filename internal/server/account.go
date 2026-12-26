@@ -76,6 +76,11 @@ func (a appServer) signIn(w http.ResponseWriter, r *http.Request) {
 		a.signInForm(w, r, accountFailure(status), status)
 		return
 	}
+	a.welcome(w, r, who, token, remember)
+}
+
+// welcome hands a new session to the browser.
+func (a appServer) welcome(w http.ResponseWriter, r *http.Request, who store.Account, token string, remember bool) {
 	logAccount(r, who)
 	lifetime := 0 // the browser forgets the cookie when it closes
 	if remember {

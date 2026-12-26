@@ -81,7 +81,7 @@ var inconsistent = map[string]struct{ statement, word string }{
 	"report with another owner":   {"UPDATE reports SET owner=(SELECT max(id) FROM accounts) WHERE owner<>''", "table"},
 	"entry without its report":    {"INSERT INTO confirmations VALUES('canary','x',1,2,NULL,3)", "confirmations has"},
 	"report with missing account": {"UPDATE reports SET owner='canary' WHERE owner IS NULL", reportTable},
-	"unreadable account ID":       {"INSERT INTO accounts VALUES('canary','canary','user','',0,1)", "account"},
+	"unreadable account ID":       {insertAccount + "VALUES('canary','canary','user','',0,1)", "account"},
 }
 
 // twoAccounts writes a SQLite database with a VIN history and two accounts that have the same VIN.

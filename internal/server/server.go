@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/tamcore/packtrace/internal/battery"
 	"github.com/tamcore/packtrace/internal/report"
 	"github.com/tamcore/packtrace/internal/store"
@@ -31,6 +32,10 @@ type appServer struct {
 	uploads         *line     // has a slot for the work on an upload
 	logins, invites *throttle // attempts to sign in, and to use the code of an account
 	own             *throttle // attempts with the present password of an account
+
+	keys       *webauthn.WebAuthn // empty without passkeys
+	ceremonies *ceremonies
+	tries      *throttle // attempts with a passkey, also successful ones
 }
 
 // New serves the app. secure marks cookies Secure for deployments behind a TLS terminator.
@@ -39,7 +44,7 @@ func New(db *store.Store, secure bool) http.Handler { return handler(db, secure,
 func newApp(db *store.Store, secure bool, profiles battery.Registry) appServer {
 	return appServer{db, ui.New(), secure, make(chan struct{}, argonSlots), profiles, newWaiting(),
 		&notices{items: map[string]notice{}}, passwordLine(), uploadLine(),
-		newThrottle(), newThrottle(), newThrottle()}
+		newThrottle(), newThrottle(), newThrottle(), nil, newCeremonies(), newThrottle()}
 }
 
 func handler(db *store.Store, secure bool, profiles battery.Registry) http.Handler {
@@ -55,6 +60,7 @@ func (a appServer) pages() *http.ServeMux {
 	m.HandleFunc("GET /static/drop.js", ui.DropScript)
 	m.HandleFunc("GET /static/password.js", ui.PasswordScript)
 	m.HandleFunc("GET /static/paste.js", ui.PasteScript)
+	m.HandleFunc("GET /static/passkey.js", ui.PasskeyScript)
 	m.HandleFunc("POST /drop", a.drop)
 	m.HandleFunc("GET /import", a.review)
 	m.HandleFunc("POST /import", a.decide)
@@ -69,6 +75,9 @@ func (a appServer) pages() *http.ServeMux {
 	a.trendRoutes(m)
 	a.publicRoutes(m)
 	a.accountRoutes(m)
+	if a.keys != nil {
+		a.passkeyRoutes(m)
+	}
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	m.HandleFunc("GET /readyz", a.ready)
 	return m
@@ -81,7 +90,8 @@ func (a appServer) routes() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy",
-			"default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'")
+			"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; "+
+				"frame-ancestors 'none'")
 		handler.ServeHTTP(w, r)
 	})
 }

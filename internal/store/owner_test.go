@@ -51,11 +51,15 @@ const (
 )
 
 // withoutOwner has the methods that use no owner, each with a reason.
+const passkeyRows = "rows of an account, see passkey_test.go"
+
 var withoutOwner = map[string]string{
 	"Publish":          "saves a public report, which has no owner",
 	"Linked":           "finds only the public report of a link",
 	"CreateFirstAdmin": accountRow, "DefaultPasswordWarning": accountRow, "AccountCredential": accountRow,
-	"SignIn": accountSession, "SignedIn": accountSession, "SignOut": accountSession,
+	"PasskeysOf": passkeyRows, "PasskeyUser": passkeyRows, "AddPasskey": passkeyRows, "RevokePasskey": passkeyRows,
+	"SignInWithPasskey": passkeyRows,
+	"SignIn":            accountSession, "SignedIn": accountSession, "SignOut": accountSession,
 	"SessionEnd": accountSession, "Ready": noRows, "Close": noRows, "Name": noRows,
 	"AddVehicle": ownTest, "Vehicles": ownTest, "VehicleByID": ownTest, "VehicleByVIN": ownTest,
 	"VehicleOfReport": ownTest, "VehicleOfTest": ownTest, "NameVehicle": ownTest,

@@ -39,6 +39,7 @@ The history shows UTC **import** times. The ID of a report alone opens nothing. 
 - [Independent battery tests](docs/independent-tests.md): record a workshop test beside the reports
 - [Public reports](docs/public-reports.md): upload without an account and a permanent link
 - [Accounts](docs/accounts.md): first admin, roles, assignment of reports, limits, TLS and recovery
+- [Passkeys](docs/passkeys.md): sign in without a password, setup, hostname changes and lost devices
 - [Storage and deployment](docs/deployment.md): data at rest, backups, container image, Helm chart
 - [PostgreSQL](docs/postgresql.md): optional storage, TLS, limits and the copy from SQLite
 - [Operator data lifecycle](docs/operations.md): stats, opt-in retention, verified backup and restore, scoped deletion, sanitized PDF

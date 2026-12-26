@@ -39,6 +39,7 @@ Versions before the first release let people open a history with a VIN and an op
 - **My reports** shows the reports and battery tests of all own vehicles. The VIN in a `.brc` file selects the vehicle, or adds it. For a file without a VIN, Packtrace asks for the vehicle. To compare two snapshots, open the vehicle first.
 - Two people can have the same VIN, for example before and after a sale. Each one has an own vehicle and sees nothing of the other.
 - A person can [delete](operations.md#deletion-in-an-account) own reports, own battery tests and an empty vehicle. This needs no admin.
+- If the operator turned on [passkeys](passkeys.md), a person can add them under **Account** and sign in without a username and a password.
 - The page **Account** changes the password and the username, both with the present password. **Sign out everywhere** ends all sessions, also the one in this browser.
 
 ## What an admin can do
@@ -62,7 +63,7 @@ Open a report or a battery test under **Admin** and select the link to assign it
 ## Lost access
 
 - **A person forgot the password:** an admin issues a new code on the page of the account.
-- **No admin can sign in:** run `packtrace admin-code --data ./data` on the host, with the storage of the server. It lists the usernames of the admins. With `--login NAME` it prints a one-time code for this admin, who enters it on the page `/code`. The command creates no account and gives nobody the role. It can run while the server runs.
+- **No admin can sign in:** run `packtrace admin-code --data ./data` on the host, with the storage of the server. It lists the usernames of the admins. With `--login NAME` it prints a one-time code for this admin, who enters it on the page `/code`. A used code also revokes the [passkeys](passkeys.md) of the account. The command creates no account and gives nobody the role. It can run while the server runs.
 - **Somebody else used the default password:** use the recovery above. Then check all accounts and the owners of the reports.
 
 ## Sessions and log

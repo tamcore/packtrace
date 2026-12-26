@@ -39,19 +39,34 @@ func (a appServer) ownForm(w http.ResponseWriter, r *http.Request, msg string, s
 	saved := ""
 	if r.Method == http.MethodGet {
 		saved = map[string]string{savedLogin: "The username was changed. Use the new one the next time that you sign in.",
-			savedPass: "The password was changed. All other sessions of this account have ended."}[r.URL.Query().Get("saved")]
+			savedPass:    "The password was changed. All other sessions of this account have ended.",
+			savedPasskey: "The passkey was added. You can sign in with it now.",
+			savedRevoked: "The passkey was revoked. It cannot sign in any more."}[r.URL.Query().Get("saved")]
 	}
-	a.render(w, r, ui.View{Page: ui.PageAccount, Binding: binding(r), Error: msg, Saved: saved}, status)
+	page := ui.View{Page: ui.PageAccount, Binding: binding(r), Error: msg, Saved: saved}
+	if a.keys != nil {
+		owner, err := a.db.PasskeysOf(r.Context(), gateOf(r).user)
+		if err != nil {
+			fail(w, r, storePasskeys, "Cannot read the passkeys", err)
+			return
+		}
+		page.Passkeys = owner.Passkeys
+	}
+	a.render(w, r, page, status)
 }
 
 // owned checks the session, size and binding of a form of the account.
 func (a appServer) owned(w http.ResponseWriter, r *http.Request) (store.Account, bool) {
+	return a.ownedWithin(w, r, formLimit)
+}
+
+func (a appServer) ownedWithin(w http.ResponseWriter, r *http.Request, size int64) (store.Account, bool) {
 	who, ok := a.account(r)
 	if !ok {
 		http.Error(w, signInAgain, http.StatusUnauthorized)
 		return who, false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
+	r.Body = http.MaxBytesReader(w, r.Body, size)
 	if r.ParseForm() != nil {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return who, false

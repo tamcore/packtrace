@@ -34,7 +34,8 @@ WHERE a.login=? AND c.digest=? AND c.expires>?`
 	return a, err
 }
 
-// UseAccountCode consumes the code and stores the new password. It returns the token of the only session that is left.
+// UseAccountCode consumes the code, stores the new password and revokes all passkeys, because the code is also the way
+// back after somebody else used the account. It returns the token of the only session that is left.
 func (s *Store) UseAccountCode(ctx context.Context, a Account, code, hash string, now time.Time) (string, error) {
 	if a.ID == "" || hash == "" {
 		return "", ErrDenied
@@ -50,6 +51,9 @@ AND EXISTS(SELECT 1 FROM accounts WHERE id=?1 AND login=?4)`
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE accounts SET hash=? WHERE id=?", hash, a.ID); err != nil {
+			return err
+		}
+		if err = revokePasskeys(ctx, tx, a.ID); err != nil {
 			return err
 		}
 		token, err = replaceAccess(ctx, tx, a.ID, now)
@@ -86,13 +90,9 @@ func (s *Store) SetAccountPassword(ctx context.Context, token string, a Account,
 // SetOwnLogin changes the login while the hash is still the one that the caller has checked. All sessions stay. Two
 // accounts can want the same login, so it keeps out all writes.
 func (s *Store) SetOwnLogin(ctx context.Context, token string, a Account, checked, login string, now time.Time) error {
-	if checked == "" {
-		return ErrDenied
-	}
 	return s.inAccount(ctx, everything, token, a, now, func(tx *sql.Tx, _ time.Time) error {
 		// This check must be the first one. The errors of freeLogin tell which logins exist.
-		const same = "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND hash=?)"
-		if err := allowed(tx.QueryRowContext(ctx, same, a.ID, checked)); err != nil {
+		if err := samePassword(ctx, tx, a.ID, checked); err != nil {
 			return err
 		}
 		login, err := freeLogin(ctx, tx, a.ID, login)

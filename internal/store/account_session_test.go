@@ -77,7 +77,7 @@ func TestEveryWebWriteOfAnAccountNeedsItsSession(t *testing.T) {
 func ownedRows(t *testing.T, db *Store) []string {
 	t.Helper()
 	out := make([]string, 0, len(replacedTables)+2)
-	for _, table := range append([]string{"accounts", "vehicles"}, replacedTables...) {
+	for _, table := range append([]string{accountTable, "vehicles"}, replacedTables...) {
 		out = append(out, dump(t, db.db.pool, table)...)
 	}
 	return out

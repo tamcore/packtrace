@@ -51,8 +51,10 @@ var (
 	summaries string
 	//go:embed 013.sql
 	onlyAccounts string
-	migrations   = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards, profiles,
-		independentTests, captures, accounts, summaries, onlyAccounts}
+	//go:embed 014.sql
+	passkeys   string
+	migrations = []string{original, credentials, confirmations, sessionVIN, names, expiry, dashboards, profiles,
+		independentTests, captures, accounts, summaries, onlyAccounts, passkeys}
 )
 
 type Entry struct {
