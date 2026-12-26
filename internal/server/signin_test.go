@@ -52,7 +52,7 @@ func accountSite(t *testing.T) site {
 	hash := store.HashPassword(password)
 	for id, row := range map[string]string{idA: "'" + ownLogin + "','user','" + hash + "'",
 		idB: "'" + otherLogin + "','admin','" + hash + "'", idC: "'" + noPassword + "','user',''"} {
-		s.exec(t, "INSERT INTO accounts VALUES('"+id+"',"+row+",0,1)")
+		s.exec(t, "INSERT INTO accounts(id,login,role,hash,last_vehicle,created) VALUES('"+id+"',"+row+",0,1)")
 	}
 	return s
 }

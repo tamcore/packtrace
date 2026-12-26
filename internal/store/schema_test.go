@@ -35,7 +35,7 @@ func accountWithReport(t *testing.T, db *sql.DB, login string, v Vehicle) owned 
 	if err != nil {
 		t.Fatal(err)
 	}
-	put(t, db, "INSERT INTO accounts VALUES(?,?,'user','',1,1)", o.account, login)
+	put(t, db, insertAccount+"VALUES(?,?,'user','',1,1)", o.account, login)
 	put(t, db, "INSERT INTO account_codes VALUES(?,?,1)", o.account, digest(login))
 	put(t, db, "INSERT INTO account_sessions VALUES(?,?,1)", digest(login), o.account)
 	put(t, db, "INSERT INTO vehicles VALUES(?,?,?,?,1,NULL,1)", o.vehicle, o.account, v.Key, v.Suffix)

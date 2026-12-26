@@ -32,6 +32,10 @@ Schema 12 adds a summary of each report. The vehicle history, the page of a batt
 
 Schema 13 deletes the passwords, setup codes and sessions of the [earlier access by VIN](accounts.md#upgrade-from-the-access-by-vin). Reports, entries and accounts stay as they are. An older release refuses the database afterwards, so make a backup before the upgrade.
 
+## Upgrade to schema 14
+
+Schema 14 adds a table for [passkeys](passkeys.md) and an empty column to the accounts. All other data stays as it is. An older release refuses the database afterwards, so make a backup before the upgrade.
+
 ## Counts and size by age
 
 ```sh
@@ -135,7 +139,7 @@ A refused backup leaves passwords, sessions, reports and original inputs of the 
 
 The temporary directory is removed at the end, also after Ctrl-C or SIGTERM. An interrupt before step 5 leaves the live database unchanged. If the command has already moved an unreadable database aside, run it again. If the process is killed (SIGKILL), delete a leftover `restore-*` directory, because it contains private data.
 
-Restore does not accept a backup with a newer schema, or one from before schema 11 with reports or entries. For these, use the release that made the backup, see [Start with a new database](#start-with-a-new-database). The restore brings back the passwords and sessions that were valid at backup time. [Account](accounts-design.md) sessions and codes are the exception: the restore removes them, because the account can be changed or deleted since then. If the backup has no account, the next start with [accounts](accounts.md#first-admin) creates the first admin again.
+Restore does not accept a backup with a newer schema, or one from before schema 11 with reports or entries. For these, use the release that made the backup, see [Start with a new database](#start-with-a-new-database). The restore brings back the passwords and sessions that were valid at backup time. [Account](accounts-design.md) sessions and codes are the exception: the restore removes them, because the account can be changed or deleted since then. [Passkeys](passkeys.md#backup-and-restore) come back like passwords, also those revoked since the backup. If the backup has no account, the next start with [accounts](accounts.md#first-admin) creates the first admin again.
 
 ## WAL limitations
 

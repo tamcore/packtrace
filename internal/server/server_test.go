@@ -23,7 +23,7 @@ func upload(t *testing.T, cookie *http.Cookie, files ...string) *http.Request {
 
 func uploadNamed(t *testing.T, cookie *http.Cookie, name string, files ...string) *http.Request {
 	t.Helper()
-	return uploadForm(t, cookie, map[string]string{"name": name}, files...)
+	return uploadForm(t, cookie, map[string]string{fieldName: name}, files...)
 }
 
 func uploadForm(t *testing.T, cookie *http.Cookie, fields map[string]string, files ...string) *http.Request {
@@ -183,7 +183,8 @@ const javascript = "text/javascript; charset=utf-8"
 func TestTheme(t *testing.T) {
 	h, _ := app(t)
 	page := check(t, h, httptest.NewRequest("GET", "/", nil), 200)
-	want := "default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'"
+	want := "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; " +
+		"frame-ancestors 'none'"
 	if got := page.Header().Get("Content-Security-Policy"); got != want {
 		t.Fatalf("CSP %q", got)
 	}

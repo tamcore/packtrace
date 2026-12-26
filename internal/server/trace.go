@@ -43,6 +43,8 @@ const (
 	storeEndSession   cause = "store: end a session"
 	storeEnroll       cause = "store: set a password with a code"
 	storePassword     cause = "store: change the password"
+	storePasskeys     cause = "store: read the passkeys of an account"
+	storePasskeyWrite cause = "store: add or revoke a passkey"
 	storeImport       cause = "store: save reports"
 	storeReport       cause = "store: read a report"
 	storeReports      cause = "store: list reports"
@@ -66,6 +68,7 @@ const (
 	pdfWrite          cause = "pdf: write a report"
 	templateRender    cause = "template: render a page"
 	overloadPassword  cause = overload + "wait for a password check"
+	passkeyOptions    cause = "passkey: write or read the data of a passkey"
 	overloadHeld      cause = overload + "uploads that wait for a decision"
 	overloadUpload    cause = overload + "work on other uploads"
 	timeoutPassword   cause = "timeout: wait for a password check"
@@ -183,6 +186,7 @@ func errorClass(err error) string {
 }
 
 func (a appServer) render(w http.ResponseWriter, r *http.Request, v ui.View, status int) {
+	v.HasPasskeys = a.keys != nil
 	if g := gateOf(r); g != nil {
 		v.User = g.user // so that every page of a session shows it
 	}

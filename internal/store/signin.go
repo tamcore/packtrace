@@ -20,25 +20,31 @@ func (s *Store) SignIn(ctx context.Context, a Account, hash string, remember boo
 	if a.ID == "" || hash == "" { // an account without a password stores an empty hash
 		return "", ErrDenied
 	}
+	const same = "SELECT EXISTS(SELECT 1 FROM accounts WHERE id=? AND login=? AND hash=?)"
+	return s.openAccount(ctx, a, remember, now, func(tx *sql.Tx, _ time.Time) error {
+		return allowed(tx.QueryRowContext(ctx, same, a.ID, a.Login, hash))
+	})
+}
+
+// openAccount opens a session if check allows it in the same transaction.
+func (s *Store) openAccount(ctx context.Context, a Account, remember bool, now time.Time,
+	check func(*sql.Tx, time.Time) error) (string, error) {
 	ttl := AccountTTL
 	if remember {
 		ttl = RememberTTL
 	}
 	token, current := randomID(), clock(now)
-	const query = "INSERT INTO account_sessions SELECT ?1,id,?2 FROM accounts WHERE id=?3 AND login=?4 AND hash=?5"
 	err := s.exclusive(ctx, a.ID, func(tx *sql.Tx) error {
 		now := current()
 		if err := s.deleteEnded(ctx, tx, "account_sessions", "digest", now); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, query, digest(token), now.Add(ttl).Unix(), a.ID, a.Login, hash)
-		if err != nil {
+		if err := check(tx, now); err != nil {
 			return err
 		}
-		if n, err := res.RowsAffected(); err != nil || n != 1 {
-			return errors.Join(ErrDenied, err)
-		}
-		return nil
+		_, err := tx.ExecContext(ctx, "INSERT INTO account_sessions VALUES(?,?,?)", digest(token), a.ID,
+			now.Add(ttl).Unix())
+		return err
 	})
 	if err != nil {
 		return "", err

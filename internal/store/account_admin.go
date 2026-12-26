@@ -130,11 +130,11 @@ func (s *Store) SetRole(ctx context.Context, by Acting, id, role string, now tim
 	})
 }
 
-// DeleteAccount deletes an account with its sessions and its code. Its vehicles, reports and all other data stay
-// without an owner, so that only admins see them.
+// DeleteAccount deletes an account with its sessions, its code and its passkeys. Its vehicles, reports and all other
+// data stay without an owner, so that only admins see them.
 func (s *Store) DeleteAccount(ctx context.Context, token, id string, now time.Time) error {
 	return s.changeAccess(ctx, Acting{Token: token}, id, "", now, func(tx *sql.Tx) error {
-		if err := removeOwner(ctx, tx, id); err != nil {
+		if err := errors.Join(removeOwner(ctx, tx, id), revokePasskeys(ctx, tx, id)); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id=?", id)

@@ -36,6 +36,12 @@ var chooser string
 //go:embed drop.html
 var drop string
 
+//go:embed passkeys.html
+var passkeys string
+
+//go:embed passkey.js
+var passkeyScript string
+
 //go:embed public.html
 var public string
 
@@ -213,6 +219,9 @@ type View struct {
 	Listing  Listing
 	// User is empty without a session.
 	User store.Account
+	// HasPasskeys says that the server accepts passkeys. Passkeys are those of User on the page of the account.
+	HasPasskeys bool
+	Passkeys    []store.Passkey
 	// Page names a page of an account. Saved says what the request before has changed.
 	Page, Saved string
 	// Accounts is for an admin. Managed is the one of the address, and Code was issued by this request.
@@ -265,7 +274,7 @@ func New() *template.Template {
 		"version":  func() string { return version.Version },
 		"exact":    func(v float64) string { return strconv.FormatFloat(v, 'g', -1, 64) }}
 	return template.Must(template.New("app").Funcs(funcs).Parse(markup + review + tests + drop + trend + batch +
-		account + admin + listing + filed + move + removal + chooser + public))
+		account + admin + listing + filed + move + removal + chooser + public + passkeys))
 }
 
 func CSS(w http.ResponseWriter, _ *http.Request) {
@@ -282,6 +291,10 @@ func DropScript(w http.ResponseWriter, _ *http.Request) {
 
 func PasswordScript(w http.ResponseWriter, _ *http.Request) {
 	serve(w, "text/javascript; charset=utf-8", passwordScript)
+}
+
+func PasskeyScript(w http.ResponseWriter, _ *http.Request) {
+	serve(w, "text/javascript; charset=utf-8", passkeyScript)
 }
 
 func PasteScript(w http.ResponseWriter, _ *http.Request) {

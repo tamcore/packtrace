@@ -30,7 +30,7 @@ func carOf(t *testing.T, db *Store, login string, car Vehicle) Vehicle {
 	err := db.db.QueryRowContext(t.Context(), query, login).Scan(&v.Key, &v.Owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		v.Key, v.Owner = randomID(), newReportID()
-		put(t, db.db.pool, "INSERT INTO accounts VALUES(?,?,'user','',1,1)", v.Owner, login)
+		put(t, db.db.pool, insertAccount+"VALUES(?,?,'user','',1,1)", v.Owner, login)
 		put(t, db.db.pool, "INSERT INTO vehicles VALUES(?,?,?,?,1,NULL,1)", v.Key, v.Owner, car.Key, v.Suffix)
 		return v
 	}

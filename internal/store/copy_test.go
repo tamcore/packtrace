@@ -77,6 +77,7 @@ func fullData(t *testing.T, dir string) {
 	}
 	put(t, db.db.pool, "INSERT INTO confirmations VALUES(?,'y',?,?,NULL,1)", single, -1.5, math.MaxFloat64)
 	accountWithReport(t, db.db.pool, "first", a)
+	withKey(t, db, join(t, db, "with a key", RoleUser), "key")
 	if err = db.Close(); err != nil {
 		t.Fatal(err)
 	}

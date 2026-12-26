@@ -48,6 +48,9 @@ spec:
             {{- if .Values.secureCookies }}
             - --secure-cookies
             {{- end }}
+            {{- with .Values.passkeyOrigin }}
+            - --passkey-origin={{ . }}
+            {{- end }}
           {{- if or (include "packtrace.postgresqlSecret" .) (include "packtrace.adminSecret" .) .Values.goMemoryLimit }}
           env:
             {{- if include "packtrace.postgresqlSecret" . }}

@@ -101,7 +101,8 @@ func asBefore(t *testing.T, db *Store) {
 	if onLite(db.db.pool) {
 		version = fmt.Sprintf("PRAGMA user_version=%d", summarySchema-1)
 	}
-	for _, q := range []string{"DROP TABLE summaries", "DROP INDEX vehicle_history",
+	for _, q := range []string{"DROP TABLE account_passkeys", "DROP INDEX account_handle",
+		"ALTER TABLE accounts DROP COLUMN handle", "DROP TABLE summaries", "DROP INDEX vehicle_history",
 		"CREATE INDEX vehicle_history ON reports(vehicle, created DESC)", "CREATE TABLE sessions(x TEXT)",
 		"CREATE TABLE credentials(x TEXT)", "CREATE TABLE setup_codes(x TEXT)", version} {
 		put(t, db.db.pool, q)

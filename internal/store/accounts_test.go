@@ -48,7 +48,7 @@ func firstAdmin(t *testing.T, db *Store, login, password string) {
 }
 
 func addAccount(ctx context.Context, tx *sql.Tx, id, login, hash string) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO accounts VALUES(?,?,'user',?,0,1)", id, login, hash)
+	_, err := tx.ExecContext(ctx, insertAccount+"VALUES(?,?,'user',?,0,1)", id, login, hash)
 	return err
 }
 

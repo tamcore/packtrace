@@ -70,6 +70,18 @@ tests:
       imagePullSecrets: [{name: ghcr-pull}]
     asserts:
       - equal: {path: spec.template.spec.imagePullSecrets, value: [{name: ghcr-pull}]}
+  - it: passes the origin for passkeys
+    set: {passkeyOrigin: "https://packtrace.example.test:8443"}
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].args"
+          content: --passkey-origin=https://packtrace.example.test:8443
+  - it: has no passkeys by default
+    asserts:
+      - notContains: {path: "spec.template.spec.containers[0].args", content: --passkey-origin=}
+  - it: refuses an origin that cannot have passkeys
+    set: {passkeyOrigin: "http://packtrace.example.test/"}
+    asserts: [{failedTemplate: {errorPattern: "/passkeyOrigin"}}]
   - it: sets Secure cookies when enabled
     set: {secureCookies: true}
     asserts:
