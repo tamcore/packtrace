@@ -8,12 +8,12 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/tamcore/packtrace/internal/store"
 )
 
@@ -189,44 +189,77 @@ func TestAChallengeWorksOnce(t *testing.T) {
 	if n != 1 {
 		t.Error(n, "of the simultaneous answers got a session")
 	}
-	options, first := s.challenged(t)
-	r := post(keyStart, nil, first) // the same browser starts again
-	check(t, s.h, r, http.StatusOK)
-	check(t, s.h, keyReq(first, d.get(t, options)), http.StatusUnauthorized)
 	options, _ = s.challenged(t)
 	_, foreign := s.challenged(t)
 	check(t, s.h, keyReq(foreign, d.get(t, options)), http.StatusUnauthorized)
 	check(t, s.h, post(keySignIn, url.Values{fieldResponse: {d.get(t, options)}}, nil), http.StatusUnauthorized)
 }
 
-func TestCeremoniesAreBounded(t *testing.T) {
+// No number of other sign-ins may end one that waits for its device, or keep memory.
+func TestStartedSignInsDoNotBlockEachOther(t *testing.T) {
+	s := keySite(t)
+	d := s.enroll(t, signIn(t, s.h, ownLogin))
+	options, ceremony := s.challenged(t)
+	answer := d.get(t, options)
+	for range 3000 {
+		serveTo(s.h, httptest.NewRecorder(), post(keyStart, nil, nil))
+	}
+	if n := len(s.a.ceremonies.used) + len(s.a.ceremonies.enrolling); n != 0 {
+		t.Error("started sign-ins keep memory", n)
+	}
+	stranger := newDevice(t)
+	stranger.handle = d.handle
+	s.with(t, stranger, http.StatusUnauthorized)
+	if n := len(s.a.ceremonies.used); n != 0 {
+		t.Error("an invented passkey keeps memory", n)
+	}
+	check(t, s.h, keyReq(ceremony, answer), http.StatusSeeOther)
+}
+
+func TestCookieOfASignIn(t *testing.T) {
 	s, now := newCeremonies(), time.Now()
-	for i := range maxSignIns + 5 {
-		if !s.put("", strconv.Itoa(i), ceremony{}, now.Add(time.Duration(i))) {
-			t.Fatal("refused a sign-in")
+	data := webauthn.SessionData{Challenge: "synthetic", Expires: now.Add(passkeyTime)}
+	cookie, err := s.seal(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := s.open(cookie, now); !ok || got.Challenge != data.Challenge {
+		t.Error("refused the own cookie")
+	}
+	for name, open := range map[string]func() (webauthn.SessionData, bool){
+		"too old":               func() (webauthn.SessionData, bool) { return s.open(cookie, data.Expires) },
+		"after a restart":       func() (webauthn.SessionData, bool) { return newCeremonies().open(cookie, now) },
+		"changed":               func() (webauthn.SessionData, bool) { return s.open("A"+cookie, now) },
+		"without its signature": func() (webauthn.SessionData, bool) { return s.open(strings.Split(cookie, ".")[0], now) },
+		"no text":               func() (webauthn.SessionData, bool) { return s.open("", now) },
+	} {
+		if _, ok := open(); ok {
+			t.Error("accepted a cookie", name)
 		}
 	}
-	for i := range maxEnrollments {
-		if !s.put("", "own"+strconv.Itoa(i), ceremony{own: &enrollment{}}, now) {
-			t.Fatal("refused an account")
+	if !s.use(data, now) || s.use(data, now) || s.use(data, data.Expires) {
+		t.Error("a challenge works once and until its end")
+	}
+	next := webauthn.SessionData{Challenge: "next", Expires: now.Add(2 * passkeyTime)}
+	if !s.use(next, data.Expires) || len(s.used) != 1 {
+		t.Error("an old challenge keeps memory", len(s.used))
+	}
+}
+
+func TestPasskeysNeedSecureCookies(t *testing.T) {
+	s := keySite(t)
+	h := NewWithPasskeys(s.db, false, s.a.keys) // the TLS terminator sends plain HTTP
+	for _, r := range []*http.Request{post(keyStart, nil, nil), signInReq(ownLogin, password)} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if list := w.Result().Cookies(); len(list) != 2 || !list[0].Secure || !list[1].Secure {
+			t.Error(r.URL.Path, list)
 		}
 	}
-	if s.put("", "one more", ceremony{own: &enrollment{}}, now) || len(s.items) != maxSignIns+maxEnrollments {
-		t.Error("no limit", len(s.items))
-	}
-	_, first := s.items["4"]
-	if _, next := s.items["5"]; first || !next {
-		t.Error("a new sign-in must replace the oldest one")
-	}
-	if _, ok := s.take("own0", false, now); ok {
-		t.Error("an enrollment answered a sign-in")
-	}
-	later := now.Add(2 * passkeyTime)
-	if !s.put("", "new", ceremony{}, later) || len(s.items) != 1 {
-		t.Error("old ceremonies stay", len(s.items))
-	}
-	if _, ok := s.take("new", false, later.Add(passkeyTime)); ok {
-		t.Error("an old ceremony works")
+	for _, c := range check(t, NewWithPasskeys(s.db, false, nil), signInReq(ownLogin, password), 303).Result().Cookies() {
+		if c.Secure {
+			t.Error("a server without passkeys changed", c)
+		}
 	}
 }
 

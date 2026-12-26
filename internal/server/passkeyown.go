@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
-	"github.com/tamcore/packtrace/internal/report"
 	"github.com/tamcore/packtrace/internal/store"
 )
 
@@ -17,18 +16,11 @@ const (
 	savedPasskey   = "passkey"
 	savedRevoked   = "revoked"
 	handleLength   = 64
-	namelessKey    = "Enter a name for the passkey, for example the device."
 	defaultFirst   = "Change the default password first. Then add a passkey."
 	enoughPasskeys = "This account has the largest number of passkeys. Revoke one first."
 	stalePasskey   = "This took too long, or the session changed. No passkey was added. Try again."
 	refusedPasskey = "The answer of the device is not valid here. No passkey was added. Try again."
 )
-
-// enrollment is what the session proved before the device made a key.
-type enrollment struct {
-	user                   keyUser
-	binding, checked, name string
-}
 
 // newPasskey checks the present password and sends the options for a new passkey.
 func (a appServer) newPasskey(w http.ResponseWriter, r *http.Request) {
@@ -37,13 +29,9 @@ func (a appServer) newPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	refuse := func(msg string, status int) { http.Error(w, msg, status) }
-	name, err := report.Name(r.PostForm.Get("name"))
-	if err != nil {
-		refuse(err.Error(), http.StatusUnprocessableEntity)
-		return
-	}
-	if name == "" {
-		refuse(namelessKey, http.StatusUnprocessableEntity)
+	name, msg := passkeyName(r.PostForm.Get("name"))
+	if msg != "" {
+		refuse(msg, http.StatusUnprocessableEntity)
 		return
 	}
 	hash := a.present(w, r, who, refuse)
@@ -73,11 +61,11 @@ func (a appServer) newPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	options, session, err := a.keys.BeginRegistration(user, webauthn.WithExclusions(user.list.CredentialDescriptors()))
-	if err != nil {
-		fail(w, r, passkeyOptions, "Cannot start with a passkey", err)
-		return
+	token := rand.Text()
+	if err == nil {
+		a.ceremonies.enroll(enrollment{*session, user, token, binding(r), hash, name}, time.Now())
 	}
-	a.begin(w, r, ceremony{SessionData: *session, own: &enrollment{user, binding(r), hash, name}}, options)
+	a.begin(w, r, token, options, err)
 }
 
 // addPasskey stores the key that the device made for newPasskey, in the same session.
@@ -86,15 +74,15 @@ func (a appServer) addPasskey(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	c, ok := a.answered(w, r, true)
-	if !ok || c.own.binding != binding(r) || c.own.user.ID != who.ID {
+	e, ok := a.ceremonies.enrolled(who.ID, a.answered(w, r), time.Now())
+	if !ok || e.binding != binding(r) {
 		a.ownForm(w, r, stalePasskey, http.StatusConflict)
 		return
 	}
 	var key *webauthn.Credential
 	parsed, err := protocol.ParseCredentialCreationResponseBytes([]byte(r.PostForm.Get("response")))
 	if err == nil {
-		key, err = a.keys.CreateCredential(c.own.user, c.SessionData, parsed)
+		key, err = a.keys.CreateCredential(e.user, e.SessionData, parsed)
 	}
 	if err != nil {
 		a.ownForm(w, r, refusedPasskey, http.StatusUnprocessableEntity)
@@ -105,8 +93,8 @@ func (a appServer) addPasskey(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, passkeyOptions, "Cannot save the passkey", err)
 		return
 	}
-	err = a.db.AddPasskey(r.Context(), session(r), c.own.user.PasskeyOwner, c.own.checked,
-		store.Passkey{Name: c.own.name, CredentialID: key.ID, Credential: data}, time.Now())
+	err = a.db.AddPasskey(r.Context(), session(r), e.user.PasskeyOwner, e.checked,
+		store.Passkey{Name: e.name, CredentialID: key.ID, Credential: data}, time.Now())
 	if errors.Is(err, store.ErrPasskeyLimit) {
 		a.ownForm(w, r, enoughPasskeys, http.StatusConflict)
 		return

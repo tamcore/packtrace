@@ -19,11 +19,11 @@ var errPasskey = errors.New("refused passkey")
 // passkeyChallenge sends a challenge without a username. The device then offers its passkeys for this site.
 func (a appServer) passkeyChallenge(w http.ResponseWriter, r *http.Request) {
 	options, session, err := a.keys.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
-	if err != nil {
-		fail(w, r, passkeyOptions, "Cannot start with a passkey", err)
-		return
+	cookie := ""
+	if err == nil {
+		cookie, err = a.ceremonies.seal(*session)
 	}
-	a.begin(w, r, ceremony{SessionData: *session}, options)
+	a.begin(w, r, cookie, options, err)
 }
 
 func (a appServer) passkeySignIn(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +32,7 @@ func (a appServer) passkeySignIn(w http.ResponseWriter, r *http.Request) {
 		a.signInForm(w, r, "Invalid request", http.StatusBadRequest)
 		return
 	}
-	c, ok := a.answered(w, r, false)
+	c, ok := a.ceremonies.open(a.answered(w, r), time.Now())
 	if !ok {
 		a.signInForm(w, r, deniedPasskey, http.StatusUnauthorized)
 		return
@@ -49,9 +49,10 @@ func (a appServer) passkeySignIn(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// admitPasskey returns the same as admitAccount. Every refused passkey gets the same status. Only known ones count, so
-// that invented ones cannot fill the counter.
-func (a appServer) admitPasskey(r *http.Request, c ceremony, remember bool) (store.Account, string, int, error) {
+// admitPasskey returns the same as admitAccount. Every refused passkey gets the same status. Only known ones count and
+// use up the challenge, so that invented ones cannot fill the memory.
+func (a appServer) admitPasskey(r *http.Request, c webauthn.SessionData, remember bool) (store.Account, string, int,
+	error) {
 	var none store.Account
 	parsed, err := protocol.ParseCredentialRequestResponseBytes([]byte(r.PostForm.Get("response")))
 	if err != nil {
@@ -61,7 +62,7 @@ func (a appServer) admitPasskey(r *http.Request, c ceremony, remember bool) (sto
 	if errors.Is(err, sql.ErrNoRows) {
 		return none, "", http.StatusUnauthorized, nil
 	}
-	if err == nil && !a.tries.reserve(owner.Passkeys[0].ID, time.Now()) {
+	if now := time.Now(); err == nil && (!a.tries.reserve(owner.Passkeys[0].ID, now) || !a.ceremonies.use(c, now)) {
 		return none, "", http.StatusUnauthorized, nil
 	}
 	var user keyUser
@@ -88,9 +89,10 @@ func (a appServer) admitPasskey(r *http.Request, c ceremony, remember bool) (sto
 
 // proved checks the answer of the device and returns the credential with its new counter, or errPasskey. A counter that
 // does not increase shows that somebody copied the key.
-func (a appServer) proved(user keyUser, c ceremony, parsed *protocol.ParsedCredentialAssertionData) (string, error) {
+func (a appServer) proved(user keyUser, c webauthn.SessionData,
+	parsed *protocol.ParsedCredentialAssertionData) (string, error) {
 	find := func(_, _ []byte) (webauthn.User, error) { return user, nil } // the package compares the handle
-	_, key, err := a.keys.ValidatePasskeyLogin(find, c.SessionData, parsed)
+	_, key, err := a.keys.ValidatePasskeyLogin(find, c, parsed)
 	if err != nil || key.Authenticator.CloneWarning {
 		return "", errPasskey
 	}

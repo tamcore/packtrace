@@ -43,7 +43,8 @@ func runServer(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("listen", "127.0.0.1:8080", "HTTP address")
 	dir := fs.String("data", "data", "private report directory")
-	origin := fs.String("passkey-origin", "", "public address for passkeys, for example https://packtrace.example.test")
+	origin := fs.String("passkey-origin", "",
+		"public HTTPS address for passkeys, for example https://packtrace.example.test; implies --secure-cookies")
 	secure := fs.Bool("secure-cookies", false, "mark session cookies Secure behind a TLS terminator")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return 2

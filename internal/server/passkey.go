@@ -1,15 +1,15 @@
 package server
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -22,12 +22,8 @@ const (
 	passkeyCookie = "packtrace_passkey"
 	passkeyTime   = 5 * time.Minute
 	// passkeyForm fits the answer of an authenticator without an attestation.
-	passkeyForm = 16 << 10
-	// Ceremonies that wait at the same time.
-	maxSignIns     = 1000
-	maxEnrollments = 100
-
-	fullCeremonies = "Too many people add a passkey now. Try again in a few minutes."
+	passkeyForm    = 16 << 10
+	maxPasskeyName = 80
 )
 
 // ErrPasskeyOrigin refuses an origin that no browser sends, or that cannot have passkeys.
@@ -50,9 +46,10 @@ func Passkeys(origin string) (*webauthn.WebAuthn, error) {
 		Timeouts: webauthn.TimeoutsConfig{Login: limit, Registration: limit}})
 }
 
-// NewWithPasskeys is New for a server with an origin for passkeys. Without keys, both are the same.
+// NewWithPasskeys is New for a server with an origin for passkeys. The origin has HTTPS, so all cookies are Secure,
+// also behind a TLS terminator. Without keys, both are the same.
 func NewWithPasskeys(db *store.Store, secure bool, keys *webauthn.WebAuthn) http.Handler {
-	a := newApp(db, secure, battery.Shipped)
+	a := newApp(db, secure || keys != nil, battery.Shipped)
 	a.keys = keys
 	return a.routes()
 }
@@ -65,88 +62,44 @@ func (a appServer) passkeyRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /account/passkeys/revoke", a.revokePasskey)
 }
 
-// ceremony is a challenge that waits for the answer of an authenticator.
-type ceremony struct {
-	webauthn.SessionData
-	own   *enrollment // empty for a sign-in
-	until time.Time
-}
-
-// ceremonies holds at most one ceremony for each browser. Each one can be used once.
-// ponytail: in-memory state fits the documented single replica, like waiting. A restart discards it.
-type ceremonies struct {
-	mu    sync.Mutex
-	items map[string]ceremony
-}
-
-func newCeremonies() *ceremonies { return &ceremonies{items: map[string]ceremony{}} }
-
-// put replaces the ceremony old. Everybody can start a sign-in, so a new one takes the place of the oldest sign-in if
-// too many wait. It reports false if too many accounts add a passkey.
-func (s *ceremonies) put(old, key string, c ceremony, now time.Time) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.items, old)
-	n, oldest := 0, ""
-	for k, o := range s.items {
-		switch {
-		case !now.Before(o.until):
-			delete(s.items, k)
-		case (o.own != nil) == (c.own != nil):
-			if n++; oldest == "" || o.until.Before(s.items[oldest].until) {
-				oldest = k
-			}
-		}
+// begin gives the browser its cookie for the ceremony and sends the options to the script.
+func (a appServer) begin(w http.ResponseWriter, r *http.Request, cookie string, options any, err error) {
+	var data []byte
+	if err == nil {
+		data, err = json.Marshal(options)
 	}
-	switch {
-	case c.own != nil && n >= maxEnrollments:
-		return false
-	case c.own == nil && n >= maxSignIns:
-		delete(s.items, oldest)
-	}
-	c.until = now.Add(passkeyTime)
-	s.items[key] = c
-	return true
-}
-
-// take returns the ceremony and removes it, also if it is too old or of the other kind.
-func (s *ceremonies) take(key string, own bool, now time.Time) (ceremony, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	c, ok := s.items[key]
-	delete(s.items, key)
-	return c, ok && now.Before(c.until) && (c.own != nil) == own
-}
-
-// begin remembers the ceremony for this browser and sends the options to its script.
-func (a appServer) begin(w http.ResponseWriter, r *http.Request, c ceremony, options any) {
-	old, key := "", rand.Text()
-	if o, err := r.Cookie(passkeyCookie); err == nil {
-		old = o.Value
-	}
-	if !a.ceremonies.put(old, key, c, time.Now()) {
-		note(r.Context(), overloadPasskeys, "")
-		http.Error(w, fullCeremonies, http.StatusServiceUnavailable)
-		return
-	}
-	data, err := json.Marshal(options)
 	if err != nil {
 		fail(w, r, passkeyOptions, "Cannot start with a passkey", err)
 		return
 	}
-	a.setCookie(w, r, passkeyCookie, key, int(passkeyTime.Seconds()))
+	a.setCookie(w, r, passkeyCookie, cookie, int(passkeyTime.Seconds()))
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(data)
 }
 
-// answered returns the ceremony of this browser, which nobody can use again.
-func (a appServer) answered(w http.ResponseWriter, r *http.Request, own bool) (ceremony, bool) {
-	o, err := r.Cookie(passkeyCookie)
+// answered returns the cookie of the ceremony and removes it from the browser.
+func (a appServer) answered(w http.ResponseWriter, r *http.Request) string {
+	c, err := r.Cookie(passkeyCookie)
 	if err != nil {
-		return ceremony{}, false
+		return ""
 	}
 	a.setCookie(w, r, passkeyCookie, "", -1)
-	return a.ceremonies.take(o.Value, own, time.Now())
+	return c.Value
+}
+
+// passkeyName trims the name of a passkey. The message says what is wrong with it. No PDF shows it, so it can have the
+// letters of every language.
+func passkeyName(s string) (name, msg string) {
+	name = strings.TrimSpace(s)
+	switch hidden := func(r rune) bool { return !unicode.IsPrint(r) }; {
+	case name == "":
+		return "", "Enter a name for the passkey, for example the device."
+	case utf8.RuneCountInString(name) > maxPasskeyName:
+		return "", "Use at most 80 characters for the name of the passkey."
+	case !utf8.ValidString(name) || strings.ContainsFunc(name, hidden):
+		return "", "Use only visible characters in the name of the passkey."
+	}
+	return name, ""
 }
 
 // keyUser is an account for the package webauthn.

@@ -32,7 +32,7 @@ For private GHCR packages, run `helm registry login ghcr.io` before the install,
 | `admin.generateSecret` | `false` | Creates the Secret `<fullname>-admin` with a random password for the first admin. |
 | `admin.existingSecret`, `key` | empty, `password` | Your own Secret with the password. The schema refuses it together with `generateSecret`. |
 | `secureCookies` | `false` | Pass `--secure-cookies`. Enable when TLS terminates at the ingress or gateway. |
-| `passkeyOrigin` | empty | Public address for [passkeys](../../docs/passkeys.md), for example `https://packtrace.example.test`. Empty turns them off. |
+| `passkeyOrigin` | empty | Public address for [passkeys](../../docs/passkeys.md), for example `https://packtrace.example.test`. Empty turns them off. All cookies are then `Secure`, also without `secureCookies`. |
 | `ingress.enabled` | `false` | See below. |
 | `httpRoute.enabled` | `false` | Gateway API route. Needs `httpRoute.parentRefs`. See below. |
 

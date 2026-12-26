@@ -152,3 +152,37 @@ func TestPasskeyFollowsTheAccountAndNotTheName(t *testing.T) {
 		t.Error("a refused passkey changed something")
 	}
 }
+
+func TestPasskeyNames(t *testing.T) {
+	s := keySite(t)
+	c := signIn(t, s.h, ownLogin)
+	for name, fits := range map[string]bool{"Pracovný kľúč": true, "Телефон": true, "手机 📱": true, "  Phone ": true,
+		strings.Repeat("ž", 80): true, strings.Repeat("ž", 81): false, "": false, " \t ": false, "\x00": false,
+		"a\nb": false, "a\u202eb": false, "a\xffb": false} {
+		form := keyForm(c)
+		form.Set(fieldName, name)
+		if !fits {
+			w := check(t, s.h, ownReq(c, keyNew, form), http.StatusUnprocessableEntity)
+			contains(t, w.Body.String(), "passkey")
+			lacks(t, w.Body.String(), "report")
+			continue
+		}
+		w := check(t, s.h, ownReq(c, keyNew, form), http.StatusOK)
+		answer := newDevice(t).create(t, w.Body.Bytes())
+		check(t, s.h, added(c, cookieOf(t, w, passkeyCookie), answer), http.StatusSeeOther)
+		contains(t, page(t, s.h, c, accountPath), "<summary>"+strings.TrimSpace(name)+"</summary>")
+	}
+}
+
+// Another browser of the account starts later, so the first one must repeat the step.
+func TestOneEnrollmentForEachAccount(t *testing.T) {
+	s := keySite(t)
+	first, second := signIn(t, s.h, ownLogin), signIn(t, s.h, ownLogin)
+	options, ceremony := s.offered(t, first)
+	next, last := s.offered(t, second)
+	if n := len(s.a.ceremonies.enrolling); n != 1 {
+		t.Error("enrollments of one account", n)
+	}
+	check(t, s.h, added(first, ceremony, newDevice(t).create(t, options)), http.StatusConflict)
+	check(t, s.h, added(second, last, newDevice(t).create(t, next)), http.StatusSeeOther)
+}

@@ -7,10 +7,10 @@ A passkey on a phone, computer or security key signs a person in to an existing 
 Start the server with its public address:
 
 ```sh
-packtrace serve --secure-cookies --passkey-origin https://packtrace.example.test
+packtrace serve --passkey-origin https://packtrace.example.test
 ```
 
-In the Helm chart, set `passkeyOrigin`. Without the setting, the server has no routes and no forms for passkeys.
+In the Helm chart, set `passkeyOrigin`. The address has HTTPS, so all cookies get the attribute `Secure`, also without `--secure-cookies` or `secureCookies`. Without the setting, the server has no routes and no forms for passkeys.
 
 - **Exact address.** Use the address that the browser shows, with `https`, the host name in lower case and the port if it is not 443. No path and no IP address. The server refuses other values at the start.
 - **The server compares every answer with this address**, and never with a header of the request. So a wrong or changed proxy cannot move a passkey to another site. Give people only this address. Under another address of the same server, passkeys fail and the password works.
@@ -21,7 +21,7 @@ In the Helm chart, set `passkeyOrigin`. Without the setting, the server has no r
 
 ## Add, use and revoke
 
-- **Add:** under **Account**, enter a name and the present password. The device asks for its PIN, fingerprint or face. An account can have 20 passkeys. Change the default password of the first admin before you add one.
+- **Add:** under **Account**, enter a name in any language and the present password. The device asks for its PIN, fingerprint or face. An account can have 20 passkeys. Change the default password of the first admin before you add one.
 - **Sign in:** use **Sign in with a passkey**. The session is the same as with a password: 12 hours, or 30 days with **Remember me**, and with the present role.
 - **Revoke:** open the passkey under **Account** and enter the present password. It cannot sign in any more. Sessions that it opened stay, so use **Sign out everywhere** for a lost device.
 
@@ -44,11 +44,11 @@ An admin sees no passkeys of other people. For a person who lost a device and th
 
 | Limit | Value | Answer above it |
 | --- | --- | --- |
-| Sign-ins that wait for a device | 1,000 | A new one replaces the oldest, which then fails like a wrong passkey |
-| People who add a passkey at the same time | 100 | 503 for at most 5 minutes |
+| Sign-ins that wait for a device | No limit. The browser keeps its signed challenge, and the server stores only used ones | – |
+| Passkeys that an account adds at the same time | 1 | The earlier one must start again |
 | Attempts with one passkey | 5 in one minute | The same refusal as for a wrong passkey, for the rest of the minute |
 
-The limits are in memory. A restart also discards all challenges, and people start again.
+The used challenges, the attempts and the key of the signature are in memory. A restart ends all started sign-ins, and people start again.
 
 ## Backup and restore
 

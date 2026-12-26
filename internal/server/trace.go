@@ -68,7 +68,6 @@ const (
 	pdfWrite          cause = "pdf: write a report"
 	templateRender    cause = "template: render a page"
 	overloadPassword  cause = overload + "wait for a password check"
-	overloadPasskeys  cause = overload + "passkeys that wait for a device"
 	passkeyOptions    cause = "passkey: write or read the data of a passkey"
 	overloadHeld      cause = overload + "uploads that wait for a decision"
 	overloadUpload    cause = overload + "work on other uploads"
