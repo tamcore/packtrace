@@ -132,6 +132,9 @@ func (g Registry) Apply(want Ref, how Provenance) (Profile, error) {
 func (g Registry) Describe(p Profile) string {
 	switch {
 	case p.Provenance == Unidentified:
+		if name := p.Mapping.LeafLayout(); name != "" {
+			return name + " recording, unknown pack"
+		}
 		return "Unknown vehicle"
 	case p.Variant == (Ref{}):
 		return "No vehicle profile stored"
@@ -186,8 +189,12 @@ func (g Registry) Analyze(files []string, p Profile) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
+	m, _ := g.mapping(p.Mapping)
+	if m.BRCProfile != "" && (len(files) != 1 || connection(files[0]) != m.BRCProfile) {
+		return Report{}, errors.New("this mapping requires a native recording with the matching connection profile")
+	}
 	if p.Provenance == Unidentified {
-		return g.observe(files, p.Mapping)
+		return observe(files, m)
 	}
 	rules, err := resolve(g.Mappings, g.Variants, p.Variant)
 	if err != nil {
@@ -199,11 +206,14 @@ func (g Registry) Analyze(files []string, p Profile) (Report, error) {
 
 // observe reads the files without any expectation about the pack. Evidence for a mapping does not cover an unknown
 // vehicle, so its currents have no direction and its counters stay unverified.
-func (g Registry) observe(files []string, mapping Ref) (Report, error) {
-	m, _ := g.mapping(mapping)
+func observe(files []string, m Mapping) (Report, error) {
 	rules, err := m.compile()
 	if err != nil {
 		return Report{}, err
 	}
-	return analyze(files, &profile{rules: rules, signs: m.signs(), unknown: true})
+	r, err := analyze(files, &profile{rules: rules, signs: m.signs(), unknown: true})
+	if err == nil && m.LeafLayout() != "" {
+		return leafReport(r)
+	}
+	return r, err
 }

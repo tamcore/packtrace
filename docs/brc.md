@@ -1,6 +1,6 @@
 # Native Car Scanner recordings (.brc)
 
-Packtrace can import the file in which Car Scanner saves a recording, without a CSV export. [Drop it on the start page](#drop-a-recording) or upload it in the form of an open vehicle. A [ZIP archive](#drop-a-zip-archive) can hold several recordings. Packtrace finds the format from the content, never from the file name, and reads it on the server without any other service. A `.brc` file gives the same signals, intervals, energy and warnings as the CSV of the same recording.
+Packtrace can import the file in which Car Scanner saves a recording, without a CSV export. [Drop it on the start page](#drop-a-recording) or upload it in the form of an open vehicle. A [ZIP archive](#drop-a-zip-archive) can hold several recordings. Packtrace finds the format from the content, never from the file name, and reads it on the server without any other service. For mappings that support both formats, a `.brc` file gives the same signals, intervals, energy and warnings as the CSV of the same recording. The [Nissan Leaf mappings](profiles.md#nissan-leaf-recordings) require the original native file.
 
 **Only format version 2 is supported.** The vendor publishes no description of the format. The description below comes from recordings of one vehicle, made with one installation of the app with English labels, compared with their CSV exports. If Packtrace rejects a file, export the recording as CSV, and upload the CSV.
 
@@ -94,7 +94,7 @@ A `.brc` file contains the VIN, the name of the vehicle in the app, the type and
 - Packtrace skips the vehicle name, the adapter, the fault codes and the location. They do not appear in a report, a log or an error, and are not saved outside the original file.
 - Packtrace uses the VIN to find the vehicle. It shows only the last four characters and never puts the VIN into an address or an error. The [access log](deployment.md) contains no VIN, no file name and no name from an archive.
 - The original file stays unchanged in the database for recalculation, like every upload. [Retention, deletion and backups](operations.md) work in the same way.
-- The name of the connection profile is a [hint for the profile matching](import.md#matching-rule), like the same line in a TXT snapshot. It is not saved or shown.
+- The connection profile helps [match a layout](import.md#matching-rule). The Leaf mappings require an exact match. Packtrace shows a fixed label from the mapping and keeps the original header only in the source file.
 
 ## How Packtrace reads it
 

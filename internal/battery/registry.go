@@ -32,6 +32,8 @@ const (
 type Mapping struct {
 	Ref
 	Sources []Source
+	// BRCProfile restricts generic labels to this exact native connection profile.
+	BRCProfile string `json:",omitzero"`
 }
 
 // Source maps alternative labels to one signal. Min and Max limit the value in canonical unit and sign.

@@ -25,8 +25,10 @@
 {{range $i, $ref := .Review.Mappings}}
 <div class="option">
 <input type="radio" name="profile" id="unknown-{{$i}}" value="unknown:{{.}}"{{if eq (print "unknown:" .) $.Review.Chosen}} checked{{end}} required aria-describedby="unknown-why-{{$i}}">
-<div><label for="unknown-{{$i}}">Unknown vehicle{{if gt (len $.Review.Mappings) 1}}, read with {{.}}{{end}}</label>
-<ul id="unknown-why-{{$i}}"><li>Shows the readings and, if the values support it, the changes of the counters. The report assumes no model, pack size or number of channels. It has no projection.</li></ul></div>
+<div>{{with .LeafLayout}}<label for="unknown-{{$i}}">{{.}} recording, unknown pack</label>
+<ul id="unknown-why-{{$i}}"><li>Shows battery readings only. The connection profile cannot identify the pack. Charge, health and capacity are unverified.</li></ul>
+{{else}}<label for="unknown-{{$i}}">Unknown vehicle{{if gt (len $.Review.Mappings) 1}}, read with {{.}}{{end}}</label>
+<ul id="unknown-why-{{$i}}"><li>Shows the readings and, if the values support it, the changes of the counters. The report assumes no model, pack size or number of channels. It has no projection.</li></ul>{{end}}</div>
 </div>
 {{end}}
 </fieldset>
