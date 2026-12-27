@@ -35,6 +35,31 @@ func (f Fit) detected() bool {
 	return f.signals >= minSignals && f.foreign == 0 && f.exact && f.named && !f.misnamed
 }
 
+// connection reads only a native header. Full validation still runs in gather, even for an unknown profile.
+func connection(src string) string {
+	if isBRC(src) {
+		if b, err := brcHeader(src); err == nil {
+			return b.model
+		}
+	}
+	return ""
+}
+
+// rulesFor keeps the indexes used by Join. A native layout with its own rules never falls back to another pack.
+func (g Registry) rulesFor(src string) []map[string]rule {
+	name := connection(src)
+	if !slices.ContainsFunc(g.Mappings, func(m Mapping) bool { return m.BRCProfile == name }) {
+		name = ""
+	}
+	sets := make([]map[string]rule, len(g.Mappings))
+	for i, m := range g.Mappings {
+		if m.BRCProfile == name {
+			sets[i], _ = m.compile() // validated in Match
+		}
+	}
+	return sets
+}
+
 // Match gathers evidence and rejects files that nothing can read and snapshots that do not belong together.
 func (g Registry) Match(files []string) (Match, error) {
 	if len(files) < 1 || len(files) > 2 {
@@ -44,10 +69,7 @@ func (g Registry) Match(files []string) (Match, error) {
 		return Match{}, err
 	}
 	g = g.Current()
-	sets := make([]map[string]rule, len(g.Mappings))
-	for i, m := range g.Mappings {
-		sets[i], _ = m.compile() // validated above
-	}
+	sets := g.rulesFor(files[0])
 	found := make([]evidence, len(files))
 	for i, f := range files {
 		text, err := prepare(f)
@@ -73,6 +95,12 @@ func (g Registry) compare(found []evidence) (Match, error) {
 	for i, mapping := range g.Mappings {
 		if slices.ContainsFunc(found, func(e evidence) bool { return len(e.coverages[i].fits) == 0 }) {
 			continue
+		}
+		if mapping.LeafLayout() != "" && slices.ContainsFunc(found, func(e evidence) bool {
+			fits := e.coverages[i].fits
+			return !fits[PackVoltage] && !fits[CellVoltage] && !fits[Temperature]
+		}) {
+			return Match{}, errLeafReadings
 		}
 		m.Mappings = append(m.Mappings, mapping.Ref)
 		for _, v := range g.Variants {

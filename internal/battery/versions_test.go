@@ -171,7 +171,7 @@ func TestOnlyNewestVersionMatches(t *testing.T) {
 			t.Errorf("%s: %+v %v", name, m.Fits, m.Mappings)
 		}
 	}
-	if g := Shipped.Current(); len(g.Variants) != 1 || len(g.Mappings) != 1 || len(Shipped.Variants) != 3 {
+	if g := Shipped.Current(); len(g.Variants) != 1 || len(g.Mappings) != 3 || len(Shipped.Variants) != 3 {
 		t.Errorf("%+v", g)
 	}
 }

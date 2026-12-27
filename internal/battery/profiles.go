@@ -46,6 +46,11 @@ var mappings = []Mapping{
 	{Ref: enyaqLabels, Sources: enyaqSources(Unverified)},
 	{Ref: enyaqLabelsAh, Sources: enyaqSourcesAh(0)},
 	{Ref: enyaqLabelsStep, Sources: enyaqSourcesAh(displayStep)},
+	{Ref: leafZE1, BRCProfile: "Nissan Leaf ZE1 (2017-2025)", Sources: append(
+		leafSources("Cell Voltage ", "Battery Temperature ", "Total Battery Voltage", "HV Battery Current"),
+		Source{Signal: Odometer, Labels: []string{"Odometer"}, Units: []string{unitKm}, Max: 1e7})},
+	{Ref: leafZE0, BRCProfile: "Nissan Leaf ZE0/AZE0 (2010-2017)",
+		Sources: leafSources("Cell #", "Battery temperature #", "Battery voltage", "Battery current")},
 }
 
 // directions rests on recordings of an external charge and of a discharge while parked. One short drive

@@ -2,28 +2,37 @@
 
 ## Vehicle compatibility
 
-Choose the connection profile for your vehicle in Car Scanner and use English sensor names. Packtrace currently reads one set of signal names, units and counter conventions, the default [signal mapping](profiles.md). Packtrace [selects or asks for the vehicle profile](import.md) at import. The VIN opens a vehicle’s history. It does not select a parser or battery size.
+Choose the connection profile for your vehicle in Car Scanner and use English sensor names. Packtrace reads [signal mappings](profiles.md) for the Škoda Enyaq and [native recordings of the Nissan Leaf](#nissan-leaf). Packtrace [selects or asks for the vehicle profile](import.md) at import. The VIN opens a vehicle’s history. It does not select a parser or battery size.
 
-**Field testing so far.** We’ve checked real exports of one Škoda Enyaq with a 77 kWh pack: a snapshot, a recording of an external DC charge, a recording of a discharge while parked with active heating and a recording of one short drive. These files stay outside the repository, which uses synthetic examples only. Other vehicles remain unverified, even if they share a platform.
+**Field testing so far.** We’ve checked real exports of one Škoda Enyaq with a 77 kWh pack: a snapshot, a recording of an external DC charge, a recording of a discharge while parked with active heating and a recording of one short drive. We also checked three native recordings from one Nissan Leaf. The repository contains synthetic examples only. A shared platform alone cannot establish compatibility.
 
 | Capability | Field evidence |
 | --- | --- |
-| Labels and units, English names | Exports of a Škoda Enyaq, 77 kWh |
+| Labels and units, English names | Exports of a Škoda Enyaq, 77 kWh, and the Leaf signals below |
 | kWh and Ah counters, direction of both currents | One external DC charge and one discharge while parked, same vehicle |
 | Cross-check in Ah | The external DC charge, same vehicle: agreement within about one percent |
 | Both CSV layouts | Long and wide exports of the same two recordings give the same intervals and energy |
 | Regeneration | One short drive, same vehicle, showed signals consistent with regeneration. The amount recovered has not been independently verified |
 | Projection from a drive | None. Synthetic data only |
 | Native `.brc` recordings, version 2 | The [format](brc.md) comes from recordings of one vehicle and their CSV exports |
-| Reports of an unknown vehicle, larger or sparse packs | None. Synthetic data only |
+| Reports without a pack variant | Nissan Leaf. Larger or sparse grids have synthetic tests only |
 | State of health reported by the vehicle | None. No shipped mapping has it |
-| Opel Corsa-e ([#13](https://github.com/tamcore/packtrace/issues/13)) and Nissan Leaf ([#14](https://github.com/tamcore/packtrace/issues/14)) | None. No export was checked. Only an import as [unknown vehicle](import.md#unknown-vehicle) is possible, if the signal names match |
+| Opel Corsa-e ([#13](https://github.com/tamcore/packtrace/issues/13)) | None. No export was checked. Only an import as [unknown vehicle](import.md#unknown-vehicle) is possible, if the signal names match |
 
 Start with a short export and compare it with the [supported data](#supported-data) below.
 
 - **For a parked snapshot**, look for recognized battery readings such as pack voltage. A snapshot can show individual readings without the three drive signals.
 - **For a drive or charge**, check all three signals in the table, including their units and the direction in which each counter changes. A successful import alone cannot verify their meaning.
 - **For a different battery configuration**, check the [reference and channel limits](analysis.md#reference-and-channel-limits) before interpreting percentages or missing channels.
+
+## Nissan Leaf
+
+1. In Car Scanner, choose the connection profile for your car and English labels. Record the numbered cell voltages, battery temperatures and pack voltage. For a useful cell comparison, park first and keep the load steady.
+2. Disconnect to save the recording and share the original [version 2 `.brc` file](brc.md). A CSV or TXT file lacks the native header these [Leaf mappings](profiles.md#nissan-leaf-recordings) require.
+3. If the recordings have no VIN, unpack the ZIP and import **one recording at a time**. For a private history, sign in and choose your vehicle. An upload without an account creates a [public report](public-reports.md) accessible to anyone with its link.
+4. Choose the **Nissan Leaf** recording option with **unknown pack** on the review page. Check the final pack voltage, spread across available cell groups and temperature map. Channels can be sampled at different times.
+
+[Field validation (#14)](https://github.com/tamcore/packtrace/issues/14) covers saved and recalculated HTML and PDF reports for both observed layouts. The recordings do not establish the model year, battery variant or expected number of sensors. Charge, health, capacity, energy intervals and projections remain unavailable.
 
 ## Record a drive
 

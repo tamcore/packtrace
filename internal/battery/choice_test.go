@@ -135,6 +135,9 @@ func TestProfileText(t *testing.T) {
 // Stored reports refer to released entries. Never change a digest here. Add the next version beside the entry.
 func TestReleasedEntriesAreImmutable(t *testing.T) {
 	released := map[string]string{
+		"nissan-leaf-ze1-en@1": "702025a65f96f51885a7a9c436c66269becf7c2febfe6ede5f01882369499f0d",
+		"nissan-leaf-ze0-en@1": "f15c670e340f24a7fc759882231c2420e31458e557a4c63518686b219bdfa166",
+
 		"skoda-enyaq-en@1": "1dda32fa6fbe02a5984192eebf6acb2781a0a7fce5868cc2bc74e3fd0e4bf857",
 		"skoda-enyaq-77@1": "446ab34eee3216579e111679fcf08e8885a869804ecebf4b00c44223c2de185d",
 		"skoda-enyaq-en@2": "0804e63ed8041bc1b686032941c134bc0472197e914b0e2b07b78a6e4dbd8adc",

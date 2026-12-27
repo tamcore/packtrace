@@ -48,7 +48,7 @@ The default mapping reads channel numbers up to 999, the limit of the registry. 
 
 A capacity reference has a value in kWh or Ah, a source and one kind: `Gross`, `Net`, `Usable`, `Nominal` or `Undocumented`. `Net` is the net capacity as stated by the manufacturer. `Usable` is reserved for a value whose source defines the usable window, for example from displayed 100 % to 0 %. Never record a net value as usable, or the reverse. See [energy terms](protocol.md#energy-terms). Reports store the net reference in kWh. It sets the [plausibility limits](analysis.md#what-the-numbers-mean) of energy figures. No percentage uses it yet. An `Undocumented` value must never become the basis of a percentage.
 
-The only shipped vehicle is the Škoda Enyaq with a 77 kWh pack, 96 cell groups and 24 temperature sensors. Škoda states both capacities in its [technical specifications of the Enyaq iV](https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf) of 28 March 2022: "Battery capacity brutto (netto)" is 82 (77) kWh for the Enyaq iV 80 and 80x. The [sheet for the Enyaq iV 4×4](https://cdn.skoda-storyboard.com/2023/01/Technical_data_Enyaq_iV_4%C3%974_1e0ac647.pdf) of 17 January 2023 repeats the values for the 80x. The registry records 82 kWh as `Gross` and 77 kWh as `Net`. The sheets do not define "netto" and do not say how the value was measured. Battery test providers publish a usable value below the net value, so the two are different quantities. No usable value is recorded. The model years of the variant stay unknown, because the sheets do not state them.
+The only shipped variant with a pack reference is the Škoda Enyaq with a 77 kWh pack, 96 cell groups and 24 temperature sensors. Škoda states both capacities in its [technical specifications of the Enyaq iV](https://www.skoda-storyboard.com/direct-download/2022/04/TD-ENYAQ-iV-en.pdf) of 28 March 2022: "Battery capacity brutto (netto)" is 82 (77) kWh for the Enyaq iV 80 and 80x. The [sheet for the Enyaq iV 4×4](https://cdn.skoda-storyboard.com/2023/01/Technical_data_Enyaq_iV_4%C3%974_1e0ac647.pdf) of 17 January 2023 repeats the values for the 80x. The registry records 82 kWh as `Gross` and 77 kWh as `Net`. The sheets do not define "netto" and do not say how the value was measured. Battery test providers publish a usable value below the net value, so the two are different quantities. No usable value is recorded. The model years of the variant stay unknown, because the sheets do not state them.
 
 ### Shipped versions
 
@@ -56,11 +56,30 @@ The only shipped vehicle is the Škoda Enyaq with a 77 kWh pack, 96 cell groups 
 | --- | --- | --- |
 | `skoda-enyaq-77@1` | `skoda-enyaq-en@1` | The first released rules. For saved reports only |
 | `skoda-enyaq-77@2` | `skoda-enyaq-en@2` | Adds both Ah counters and the sign of `DC Battery Current #2`. The vehicle and all other signals are the same. For saved reports only |
-| `skoda-enyaq-77@3` | `skoda-enyaq-en@3` | Accepts a displayed charge that is [slightly above 100 %](analysis.md#displayed-charge-above-100-). Everything else is the same. For all new imports |
+| `skoda-enyaq-77@3` | `skoda-enyaq-en@3` | Accepts a displayed charge that is [slightly above 100 %](analysis.md#displayed-charge-above-100-). Everything else is the same. For new Enyaq imports |
 
 Real exports of this vehicle confirm the labels, the units, the counting directions of the kWh and Ah counters and the [direction of both currents](#verified-current-direction): a snapshot, one external DC charge and one discharge while parked with active heating. They stay outside the repository. One short drive showed signals consistent with regeneration. The amount recovered has not been independently verified. The [cross-check](analysis.md#integrated-cross-check) is still withheld if a recording contradicts the declared sign.
 
 An export without Ah counters gives the same figures with versions 1 and 2. Only the text about the second current differs. An export without a displayed charge above 100 % gives the same report with versions 2 and 3, except for the version number.
+
+### Nissan Leaf recordings
+
+Two English [native recording](brc.md) mappings have **no vehicle variant**. Import requires the exact connection profile in the version 2 header and a pack voltage, numbered cell voltage or temperature in the expected unit and range. The name selects a layout only. A matching Leaf header excludes the default mapping, even if the file also has Enyaq labels. Recalculation checks the header again.
+
+| Field | `nissan-leaf-ze1-en@1` | `nissan-leaf-ze0-en@1` |
+| --- | --- | --- |
+| Connection profile | `Nissan Leaf ZE1 (2017-2025)` | `Nissan Leaf ZE0/AZE0 (2010-2017)` |
+| Cell group in mV | `Cell Voltage 1`, … | `Cell #1`, … |
+| Sensor in °C | `Battery Temperature 1`, … | `Battery temperature #1`, … |
+| Pack in V | `Total Battery Voltage` | `Battery voltage` |
+| Current in A, direction unknown | `HV Battery Current` | `Battery current` |
+| Odometer in km | `Odometer` | Unavailable |
+
+We checked two ZE1 recordings and one ZE0/AZE0 recording from the same car. This verifies two layouts on one car. Its generation, model year, pack, replacement history and app version remain unconfirmed. Both layouts had 96 cell channels, with three temperature channels in ZE1 and four in ZE0/AZE0. These are observations only. The grids end at the highest valid reading and preserve gaps.
+
+- The numbered channels used whole mV. Dividing by 1,000 gave a sum close to the pack voltage in each recording. The spread uses individual readings. Shunt flags and separate extrema never fill gaps. Temperatures used whole °C, voltage had up to two decimals and current up to three. These are export resolutions. Sensor accuracy is unknown.
+- The ZE1 layout can contain another voltage and several current channels. Only the labels above are used. The current appears as the second current channel with its original sign and unknown direction. No paired charge and discharge establish its sign convention. Trip energy cannot supply the two cumulative pack counters.
+- The charge and health fields were missing or outside their percentage ranges. The charge field did not corroborate a dashboard observation. The Ah field varied implausibly. Packtrace ignores these fields even if a single value looks plausible. There is no conversion from Ah to kWh and no capacity reference. See [evidence for support](#evidence-for-support) before extending these mappings.
 
 ## Profile stored with a report
 
